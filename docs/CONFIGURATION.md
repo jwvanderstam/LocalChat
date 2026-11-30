@@ -331,7 +331,6 @@ to empty, in which case the router falls back to the active model.
 | `GPU_BACKEND` | `auto` | `auto` / `nvidia` / `apple` / `cpu`. Forces the detection result (MM-1) |
 | `MODEL_VRAM_HEADROOM_MB` | `1500` | VRAM left free when deciding whether a model fits |
 | `SHARED_POOL_OS_RESERVE_MB` | `3000` | RAM reserved for the OS on shared-memory GPUs |
-| `MODEL_ALLOW_OVERSIZED` | `false` | Permit loading a model the guard says will not fit |
 
 ### Cloud fallback
 
