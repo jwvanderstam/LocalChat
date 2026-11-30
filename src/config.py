@@ -425,8 +425,6 @@ QUERY_PLANNER_ENABLED: bool = os.environ.get('QUERY_PLANNER_ENABLED', 'True').lo
 LONG_TERM_MEMORY_ENABLED: bool = os.environ.get('LONG_TERM_MEMORY_ENABLED', 'False').lower() == 'true'
 
 # ============================================================================
-
-# ============================================================================
 # MCP SERVER CONFIGURATION
 # ============================================================================
 # Set MCP_ENABLED=true to route retrieval and web search through separate
