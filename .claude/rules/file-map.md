@@ -20,7 +20,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/exceptions.py` | `LocalChatException` hierarchy (`OllamaConnectionError`, `DatabaseConnectionError`, `DocNotFoundError`, etc.) + `EXCEPTION_STATUS_CODES` |
 | **Routes** | |
 | `src/routes_fastapi/api_routes.py` | Chat (SSE), status — HTTP plumbing only; delegates business logic to `src/services/chat.py` |
-| `src/services/chat.py` | Chat business logic: context retrieval, RAG, planning, memory, model routing, message persistence; `ChatService`, which the chat route gets by `Depends` so it never holds the database |
+| `src/services/chat.py` | Chat business logic: context retrieval, RAG, planning, memory, the user's model override, message persistence; `ChatService`, which the chat route gets by `Depends` so it never holds the database |
 | `src/services/users.py` | `UsersService` — QP-4's first aggregate: sign-in, sign-out, `/users/me`'s identity, the admin's user and membership management, and changing your own password. Holds the rules a guard cannot express: the last administrator, the last owner of a workspace, and proving the current password |
 | `src/services/annotations.py` | `AnnotationsService` — add, list per chunk (a chunk outside the scope reads as not found before any annotation is fetched) and retire |
 | `src/services/connectors.py` | `ConnectorsService` — QP-4's sixth aggregate and CONN-1's rules: a connector spends only its creator's token (`user_id` refused in config), `local_folder` needs a global admin at creation and every config change, a config is validated by its own class, and the registry follows the database. `OAuthAccountsService` — store, inspect and remove a user's provider tokens |
@@ -57,7 +57,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/rag/loaders.py` | `Loader` — multi-format document loading |
 | `src/rag/injection_flags.py` | GR-1c — `scan()`: five kinds of instruction-shaped text, run over every chunk at ingest; the kinds found are stored in `documents.metadata.injection_flags` and shown on the Documents page. A heuristic; never blocks |
 | `src/rag/active_learning.py` | `suggest_documents()` — knowledge-gap topic suggestions from low-confidence queries |
-| `src/rag/planner.py` | `QueryPlanner` — decomposes query into `QueryPlan` |
+| `src/rag/planner.py` | `QueryPlanner` — splits a query into sub-questions (`QueryPlan`); a plan with more than one is retrieved per sub-question in parallel |
 | `src/rag/doc_type.py` | `DocType` enum, `DocTypeClassifier`, `ChunkerRegistry` |
 | `src/rag/reranker.py` | `RerankerModel` singleton; fine-tuned cross-encoder with base fallback |
 | `src/rag/feedback_pipeline.py` | Weekly export + cross-encoder fine-tune; `promote_model`, `rollback_model` |
@@ -120,7 +120,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `tests/unit/test_documents_service.py` | QP-4 — `DocumentsService` hands the authorised scope to every repository call unchanged (a chunk's neighbours too), records who retired what, and turns an unavailable database into a 503 |
 | `tests/unit/test_memories_service.py` | QP-4 — `MemoriesService` passes the scope to every call, records who retired what, counts an extraction batch across conversations, and skips a failed or vanished conversation without abandoning the rest |
 | `tests/unit/test_workspaces_service.py` | QP-4 — `WorkspacesService`'s caller-dependent decisions: a member sees their own workspaces and an admin all of them (the role read from the database), the creator becomes owner and `anonymous` records nobody, the last owner is a 409 with a constant message |
-| `tests/unit/test_chat_knowledge_scope.py` | GKB-3 — `ChatRequest.knowledge_scope` (local by default), a workspace API key refused `global`/`hybrid` before any retrieval, the tier threaded to retrieval, MCP and the aggregator skipped for a non-local question, and each source naming its tier |
+| `tests/unit/test_chat_knowledge_scope.py` | GKB-3 — `ChatRequest.knowledge_scope` (local by default), a workspace API key refused `global`/`hybrid` before any retrieval, the tier threaded to retrieval, MCP skipped for a non-local question, and each source naming its tier |
 | `tests/unit/test_frontend_knowledge_scope.py` | GKB-3 in the chat under node — the tier selector restored and sent, and a contribution never folded into a workspace document sharing its filename |
 | `tests/unit/test_global_knowledge_retrieval.py` | GKB-1 — `knowledge_scope` `local`/`global`/`hybrid` read the right tier through the caller's scope; a global and a workspace chunk sharing a filename both survive; a document filter keeps `hybrid` local; the SQL each tier sends |
 | `tests/unit/test_frontend_gkb_contribution.py` | GKB-2 — the Documents page shows the contribute and withdraw controls only when `/api/users/me` says so (hidden by default, and without an active workspace), selectors only for a contributor, and the "shared globally" tag on exactly the shared document |
@@ -164,12 +164,6 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 
 | `docs/history/ROADMAP_LOG.md` | Dated notes on how the roadmap changed — sprint completions, re-orderings, tickets added or re-scoped — moved out of ROADMAP verbatim (P2-7) |
 | `docs/SETTINGS.md` | Per-RAG-parameter descriptions — source of truth for `templates/settings.html`'s help text via `DocsService` |
-| **Agent** | |
-| `src/agent/router.py` | `ModelRouter` — rule-based classifier (VISION/CODE/LARGE/FAST/BASE); <1 ms |
-| `src/agent/aggregator.py` | `AggregatorAgent` — parallel tool dispatch, retry, dedup |
-| `src/agent/tool_router.py` | `ToolRouter` — maps tool names to MCP or direct handlers |
-| `src/agent/result.py` | `AgentResult`, `ToolCall` dataclasses; `to_trace_dict()` |
-| `src/agent/models.py` | `ModelRegistry` — env-driven model class → Ollama ID mapping |
 | **Tools** | |
 | `src/tools/executor.py` | Ollama tool-call loop (multi-turn until final response) |
 | `src/tools/registry.py` | Tool registration with JSON schemas |
@@ -230,7 +224,6 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `tests/unit/test_oauth_state_and_pkce.py` | P1-3 — the OAuth `state` carries the user who began the flow (the callback cannot read the session: the provider's redirect is cross-site and the cookie is SameSite=strict), expires, is single-use, is not interchangeable between providers, and its PKCE challenge is the S256 of a per-flow verifier |
 | `tests/unit/test_security_headers.py` | P1-4 — every response carries a CSP, nosniff, a referrer policy and framing denial; HSTS only over TLS; and CORS never falls back to a wildcard or a scheme-less origin. Asserts the remaining `'unsafe-inline'` too, so removing it is a visible change |
 | `tests/unit/test_upload_isolation_and_size.py` | P1-1/P1-5 — each upload stages into its own directory so two of the same filename cannot collide or delete each other (H4), `MAX_CONTENT_LENGTH` is enforced while the body streams (M2), and more than one uvicorn worker aborts the boot (M7) |
-| `tests/unit/test_aggregator_carries_request_scope.py` | With the aggregator on, retrieval runs in the caller's workspace: the chat route binds the scope before retrieval, not only for the stream, and each `ThreadPoolExecutor` job runs in a copy of the caller's context. Both were missing, and every `local_docs` job came back empty |
 | `tests/unit/test_chat_additional_workspaces_authorised.py` | Chat's `additional_workspace_ids` are authorised like the primary workspace — a member may name their own, an admin any, a workspace API key none — and one foreign id refuses the request before any retrieval; the guard used to authorise the primary workspace only |
 | `tests/unit/test_multi_hop_keeps_the_request_scope.py` | ADR-6 — a question the planner splits passes the chat's `source_ids` and `additional_workspace_ids` to every sub-question, and its citations name their tier and weak relevance like the single-query path's |
 | `tests/unit/test_chat_conversation_is_authorised.py` | R-3 (QP-9 review) — a chat naming a conversation outside the authorised scope is a 404 before any retrieval or write, the lookup uses that scope, and the caller's own conversation is still answered |

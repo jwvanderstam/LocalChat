@@ -70,7 +70,6 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/services/` | Use cases and the rules that depend on the caller; routes reach the database only through them (ADR-7) |
 | `src/rag/` | Ingest pipeline, hybrid retrieval, reranker, query planning |
 | `src/db/` | All SQL — one repository class per aggregate, held on `Database` (`db.documents`, `db.users`, …) |
-| `src/agent/` | Model routing, parallel tool dispatch, result tracing |
 | `src/tools/` | Function-calling loop, tool registry, built-ins, plugin loader |
 | `src/memory/` | Long-term memory extraction + vector retrieval |
 | `src/connectors/` | Document sources: local folder, SharePoint, OneDrive, Google Drive, webhook |
