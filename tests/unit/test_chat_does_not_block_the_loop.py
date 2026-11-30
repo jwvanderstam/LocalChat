@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -42,7 +42,7 @@ async def _fake_plan_and_memory(*args, **kwargs):
 
 
 async def _fake_stream(*args, **kwargs):
-    yield "ok", "test-model"
+    yield "ok"
 
 
 def _app():
@@ -53,6 +53,8 @@ def _app():
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.state = authenticated_state()
+    app.state.ollama_client = MagicMock()
+    app.state.ollama_client.generate_chat_response = _fake_stream
     return app
 
 
@@ -92,7 +94,6 @@ def chat_service():
         svc.apply_model_override.return_value = ("test-model", None)
         svc.persist_user_message.return_value = ("conv-1", 1)
         svc.get_tool_executor.return_value = None
-        svc.stream_chunks_with_fallback = _fake_stream
         svc.persist_assistant_message.return_value = 2
         yield svc
 

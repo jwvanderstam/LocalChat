@@ -228,9 +228,8 @@ def record_llm_usage(
     path: str,
     prompt_tokens: int,
     completion_tokens: int,
-    cost_usd: float | None = None,
 ) -> None:
-    """Count one model call's tokens, and its cost when the backend bills per token."""
+    """Count one model call's tokens."""
     # Labelled by model and path only, never by user or workspace: those are
     # unbounded label values, and /api/metrics is readable by any METRICS_TOKEN holder.
     labels = {"model": model, "path": path}
@@ -238,8 +237,6 @@ def record_llm_usage(
     metrics.increment("llm_calls_total", labels=labels)
     metrics.increment("llm_prompt_tokens_total", prompt_tokens, labels=labels)
     metrics.increment("llm_completion_tokens_total", completion_tokens, labels=labels)
-    if cost_usd is not None:
-        metrics.increment("llm_cost_usd_total", cost_usd, labels=labels)
 
 
 class MetricsMiddleware(BaseHTTPMiddleware):

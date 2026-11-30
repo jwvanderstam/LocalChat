@@ -135,13 +135,6 @@ export async function sendMessage() {
                         mc.appendChild(buildSourcesPanel(data.sources));
                     }
 
-                    if (data.model_used === 'cloud' && msgText) {
-                        const badge = document.createElement('span');
-                        badge.className   = 'badge bg-warning me-1 align-middle';
-                        badge.textContent = 'cloud';
-                        msgText.insertBefore(badge, msgText.firstChild);
-                    }
-
                     if (data.routed_model && msgText) {
                         const badge = document.createElement('span');
                         badge.className      = 'badge model-routed-badge me-1 align-middle';

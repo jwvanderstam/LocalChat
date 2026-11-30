@@ -113,10 +113,6 @@ REASONS: dict[str, str] = {
         "GET /api/gkb/documents, admin-only",
     "src/services/admin_stats.py:_collect_document_stats":
         "admin statistics, gathered only for a caller the database says is an admin (R-6)",
-    # Errs toward the safe answer.
-    "src/db/documents.py:DocumentsRepository.any_local_only_sources":
-        "a yes or no that can only block the cloud fallback, never allow it; a namesake in "
-        "another workspace can block it, one bit that errs safe",
     "mcp_servers/cloud_connectors/server.py:list_sources": _MCP_LIST,
     "mcp_servers/local_docs/server.py:list_sources": _MCP_LIST,
 }

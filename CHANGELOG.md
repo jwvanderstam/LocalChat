@@ -10,6 +10,21 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Removed
 
+- **The cloud fallback (DEL-3c).** When the local model's answer looked like a refusal, chat
+  sent the question and its retrieved context to a cloud model on an OpenAI-compatible
+  endpoint. That conflicts with LocalChat's local-first premise, and it was off by default.
+  `src/llm_client.py`, the refusal detection and routing in chat, and the `cloud` badge on an
+  answer are gone, with the settings `CLOUD_FALLBACK_ENABLED`, `CLOUD_BASE_URL`,
+  `CLOUD_API_KEY`, `CLOUD_MODEL`, `CLOUD_TIMEOUT`, `CLOUD_PRICE_INPUT_PER_MTOK` and
+  `CLOUD_PRICE_OUTPUT_PER_MTOK`. ADR-4, which chose how the fallback reached a provider, is
+  withdrawn. The `documents.local_only` column, which kept a document from that path, stays,
+  unused, because migrations are additive; a contribution to the global tier no longer copies
+  it. **Upgrading:** the seven settings are ignored and can be removed from `.env`; an API key
+  in `CLOUD_API_KEY` is no longer read, so it can be revoked at the provider. A chat's `done`
+  event no longer carries `model_used`. `/api/metrics` no longer has `llm_cost_usd_total`, so
+  a Prometheus alert or Grafana panel on it goes quiet; the bundled dashboard's "Cloud spend"
+  panel is removed.
+
 - **The agent layer (DEL-3b).** `src/agent/`: the aggregator, which fanned retrieval out to
   tools in parallel with retries (`AGGREGATOR_AGENT_ENABLED`, `AGENT_MAX_RETRIES`), the
   `ToolRouter` it dispatched through, with its own MCP branches, and the rule-based model

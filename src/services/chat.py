@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import AsyncGenerator
 from typing import Any
 
 from starlette.concurrency import run_in_threadpool
@@ -436,20 +435,6 @@ def get_tool_executor(app_state: Any) -> Any:
     return None
 
 
-def any_local_only_sources(sources: list[dict[str, Any]] | None, app_state: Any) -> bool:
-    if not sources or not app_state.startup_status.get("database", False):
-        return False
-    filenames = list({s["filename"] for s in sources if s.get("filename")})
-    if not filenames:
-        return False
-    try:
-        local_only: bool = app_state.db.documents.any_local_only_sources(filenames)
-        return local_only
-    except Exception as exc:  # noqa: BLE001 — returns True — the conservative answer keeps the query local rather than sending it to a cloud model
-        logger.warning("[CloudFallback] local_only check failed: %s", exc)
-        return True
-
-
 def update_chunk_stats(app_state: Any, sources: list[dict[str, Any]]) -> None:
     if not sources or not app_state.startup_status.get("database", False):
         return
@@ -459,37 +444,6 @@ def update_chunk_stats(app_state: Any, sources: list[dict[str, Any]]) -> None:
             app_state.db.feedback.count_retrieved(chunk_ids)
         except Exception as exc:  # noqa: BLE001 — chunk_stats is feedback telemetry written after the answer is served
             logger.debug("[Feedback] chunk_stats update failed: %s", exc)
-
-
-async def stream_chunks_with_fallback(
-    local_stream: Any,
-    cloud_client: Any,
-    sources: list[dict[str, Any]] | None,
-    app_state: Any,
-    messages: list[dict[str, Any]],
-    temperature: float,
-) -> AsyncGenerator[tuple[str, str], None]:
-    from ..llm_client import is_refusal
-
-    if cloud_client is None:
-        async for chunk in local_stream:
-            yield chunk, "local"
-        return
-
-    buffered_chunks: list[str] = []
-    async for chunk in local_stream:
-        buffered_chunks.append(chunk)
-    buffered = "".join(buffered_chunks)
-
-    if is_refusal(buffered) and not any_local_only_sources(sources, app_state):
-        logger.info("[CloudFallback] Local refusal detected — routing to cloud")
-        for chunk in cloud_client.generate_chat_response(
-            config.CLOUD_MODEL, messages, stream=True, temperature=temperature
-        ):
-            yield chunk, "cloud"
-    else:
-        for chunk in buffered_chunks:
-            yield chunk, "local"
 
 
 async def retrieve_plan_and_memory(

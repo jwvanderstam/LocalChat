@@ -11,7 +11,7 @@ Chat with your own documents, using a language model that runs on your own hardw
 Upload PDF, Word, PowerPoint, Excel, text, Markdown, email (`.eml`), source code (`.py`,
 `.js`, `.ts`) or images. LocalChat chunks and embeds them into PostgreSQL with pgvector and
 answers from what it retrieves, with citations. Nothing leaves the machine unless you turn
-on web search or a cloud fallback.
+on web search.
 
 **What it is for.** A single-node, self-hosted appliance for a small team, up to 25 users
 ([ADR-1](docs/ADR.md)). Multi-tenant SaaS and horizontal scaling are out of scope: a second
