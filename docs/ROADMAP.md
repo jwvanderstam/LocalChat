@@ -1402,7 +1402,7 @@ recorded and the rest continue) and resume after a kill or sleep, which had ende
 - **DEL-3.** **Decided 2026-11-30 by the maintainer: three subsystems removed on usage grounds, not measurement.** Each is off by default or does nothing, and an unused subsystem costs more than its recovery from git would. One PR each:
   - **(a) Dead configuration** (#579): three settings nothing read. The model-fit escape hatch let an oversized model through a guard that #485 had already removed, and the two query-expansion settings outlived the expansion.
   - **(b) The agent layer** (#580): `src/agent/` (the aggregator and the model router), and the planner's `tools` field, which the chat showed as badges for tools that never ran. ADR-6 stands; a harness experiment starts from the pipeline.
-  - **(c) The cloud fallback:** `src/llm_client.py` and its refusal routing, which sent a question to a cloud endpoint against LocalChat's local-first premise. `documents.local_only` stays, unused.
+  - **(c) The cloud fallback** (#581): `src/llm_client.py` and its refusal routing, which sent a question to a cloud endpoint against LocalChat's local-first premise. `documents.local_only` stays, unused.
 
   Not in scope: the MCP servers, the plugin framework, long-term memory and the cloud connectors.
 - **Nightly.** Needs a machine with a model; the command is the same when there is one.
