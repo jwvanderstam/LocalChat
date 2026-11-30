@@ -26,7 +26,6 @@ pytestmark = pytest.mark.unit
 def _direct_retrieval(monkeypatch):
     # Either flag sends retrieval down another path before multi-hop is reached, and the
     # single-query control would then pass for the wrong reason.
-    monkeypatch.setattr(config, "AGGREGATOR_AGENT_ENABLED", False)
     monkeypatch.setattr(config, "MCP_ENABLED", False)
 
 WS = "11111111-1111-1111-1111-111111111111"
@@ -53,7 +52,7 @@ def _retrieve(processor: MagicMock, plan: QueryPlan, **kwargs: Any) -> list[dict
               "conversation_id": None, "knowledge_scope": kwargs.pop("knowledge_scope", "local")}
     db = MagicMock()
     db.conversations.document_filter.return_value = []
-    _, _, sources, _ = chat.retrieve_contexts(
+    _, _, sources = chat.retrieve_contexts(
         fields, processor, db, [0], plan=plan, scope=WS, **kwargs,
     )
     return sources

@@ -41,7 +41,6 @@ def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
         for c in (cfg, chat_cfg):
             c.WEB_SEARCH_ENABLED = False
             c.MCP_ENABLED = False
-            c.AGGREGATOR_AGENT_ENABLED = False
             c.QUERY_PLANNER_ENABLED = False
             c.LONG_TERM_MEMORY_ENABLED = False
         resp = client.post(

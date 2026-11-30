@@ -330,8 +330,6 @@ class TestApiStatusRoute:
 
         with patch("src.routes_fastapi.api_routes.config") as mc:
             mc.app_state.get_active_model.return_value = "llama3.2"
-            mc.MODEL_ROUTER_ENABLED = False
-            mc.AGGREGATOR_AGENT_ENABLED = False
             mc.MCP_ENABLED = False
             mc.LONG_TERM_MEMORY_ENABLED = False
             client = _make_client(router, "/api", state)
@@ -354,8 +352,6 @@ class TestApiStatusRoute:
             "src.mcp_client.mcp_registry.health_summary", side_effect=RuntimeError(secret_detail)
         ):
             mc.app_state.get_active_model.return_value = "llama3.2"
-            mc.MODEL_ROUTER_ENABLED = False
-            mc.AGGREGATOR_AGENT_ENABLED = False
             mc.MCP_ENABLED = True
             mc.LONG_TERM_MEMORY_ENABLED = False
             client = _make_client(router, "/api", state)

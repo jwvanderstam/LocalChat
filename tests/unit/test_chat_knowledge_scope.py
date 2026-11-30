@@ -81,7 +81,6 @@ def _post(client: TestClient, body: dict, headers: dict[str, str]):
         for c in (cfg, chat_cfg):
             c.WEB_SEARCH_ENABLED = False
             c.MCP_ENABLED = False
-            c.AGGREGATOR_AGENT_ENABLED = False
             c.QUERY_PLANNER_ENABLED = False
             c.LONG_TERM_MEMORY_ENABLED = False
         return client.post("/api/chat", json=body, headers=headers)
@@ -142,16 +141,3 @@ class TestTheService:
              patch.object(chat, "try_mcp_rag", return_value=("ctx", [])) as mcp:
             chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="local")
         assert mcp.called is True
-
-    def test_a_hybrid_question_does_not_go_through_the_aggregator(self):
-        fields = {"use_rag": True, "enhance": False, "message": "q", "knowledge_scope": "hybrid",
-                  "conversation_id": None}
-        processor = MagicMock()
-        processor.retrieve_context.return_value = []
-        db = MagicMock()
-        with patch.object(chat.config, "AGGREGATOR_AGENT_ENABLED", True), \
-             patch.object(chat.config, "MCP_ENABLED", False), \
-             patch.object(chat, "retrieve_via_aggregator") as agg, \
-             patch.object(chat, "get_filename_filter", return_value=[]):
-            chat.retrieve_contexts(fields, processor, db, [0], scope=WS)
-        assert (agg.called, processor.retrieve_context.call_args.kwargs["knowledge_scope"]) == (False, "hybrid")

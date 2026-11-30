@@ -24,7 +24,6 @@ from ..utils.logging_config import get_logger
 from ..utils.scope import (
     Scope,
     bind_request_scope,
-    request_scope,
     reset_request_scope,
 )
 from ..utils.workspace import get_caller, get_scope, get_workspace_id
@@ -161,7 +160,6 @@ def _build_done_payload(
     sources: list[dict] | None,
     cloud_client: Any,
     model_used: str,
-    agent_result: Any,
     routed_model: str | None,
     routed_rationale: str | None,
 ) -> dict:
@@ -178,10 +176,6 @@ def _build_done_payload(
             payload["answer_confidence"] = round(min(1.0, max(0.0, sum(scores) / len(scores))), 4)
     if cloud_client is not None:
         payload["model_used"] = model_used
-    if agent_result is not None:
-        payload["tool_trace"] = agent_result.to_trace_dict()
-        if agent_result.partial:
-            payload["partial_results"] = True
     if routed_model:
         payload["routed_model"] = routed_model
         payload["routed_rationale"] = routed_rationale
@@ -198,7 +192,6 @@ async def _generate_sse(
     sources: list[dict] | None,
     cloud_client: Any,
     conversation_id: str | None,
-    agent_result: Any,
     routed_rationale: str | None,
     workspace_scope: Scope,
     caller: RequestCaller | None = None,
@@ -242,7 +235,7 @@ async def _generate_sse(
         await run_in_threadpool(chat.update_chunk_stats, app_state, sources or [])
         done_payload = _build_done_payload(
             conversation_id, asst_message_id, sources, cloud_client, model_used,
-            agent_result, active_model if routed_rationale else None, routed_rationale,
+            active_model if routed_rationale else None, routed_rationale,
         )
         yield f"data: {json.dumps(done_payload)}\n\n"
 
@@ -284,8 +277,6 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
         "active_model": active_model,
         "document_count": doc_count,
         "features": {
-            "model_router": config.MODEL_ROUTER_ENABLED,
-            "aggregator_agent": config.AGGREGATOR_AGENT_ENABLED,
             "mcp": config.MCP_ENABLED,
             "long_term_memory": config.LONG_TERM_MEMORY_ENABLED,
         },
@@ -302,13 +293,6 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
         except Exception as mcp_err:  # noqa: BLE001 — MCP health is a sub-report; status answers with an 'unavailable' marker instead
             logger.warning("[MCP] health_summary failed: %s", mcp_err)
             response["mcp_servers"] = {"error": "unavailable"}
-
-    if config.MODEL_ROUTER_ENABLED:
-        try:
-            from ..agent.models import model_registry
-            response["model_routing"] = model_registry.summary()
-        except Exception:  # noqa: BLE001 — model routing is an optional report; status must answer without it
-            logger.debug("Could not read model routing summary", exc_info=True)
 
     return response
 
@@ -382,21 +366,15 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         # inline in an async route it holds the event loop for the whole retrieval, so
         # one slow query stalls every other request — including SSE streams mid-flight.
         # Per ADR-2 the threadpool is the final answer here, not a stopgap.
-        #
-        # The scope is bound for retrieval as well as for the stream: with
-        # AGGREGATOR_AGENT_ENABLED the tools run here, and they read the request's
-        # workspace from the contextvar. It used to be bound only in _generate_sse, after
-        # retrieval, so every aggregator local_docs job refused and came back empty.
-        with request_scope(scope):
-            local_ctx, web_ctx, sources, agent_result = await run_in_threadpool(
-                chat_svc.contexts,
-                fields, chunks_retrieved_ref,
-                plan=plan, scope=scope,
-                additional_workspace_ids=fields.get("additional_workspace_ids") or None,
-                source_ids=fields.get("active_source_ids") or None,
-            )
+        local_ctx, web_ctx, sources = await run_in_threadpool(
+            chat_svc.contexts,
+            fields, chunks_retrieved_ref,
+            plan=plan, scope=scope,
+            additional_workspace_ids=fields.get("additional_workspace_ids") or None,
+            source_ids=fields.get("active_source_ids") or None,
+        )
 
-        active_model, routed_rationale = chat.apply_model_routing(fields, active_model, sources, plan)
+        active_model, routed_rationale = chat.apply_model_override(fields, active_model)
         messages, final_message = _build_context_prompt(
             fields["message"], local_ctx, web_ctx, messages, fields["use_rag"], fields["enhance"],
             memory_context=memory_context,
@@ -406,7 +384,7 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         conversation_id, _msg_id = await run_in_threadpool(
             chat.persist_user_message,
             app_state, fields["conversation_id"], fields["message"],
-            plan=plan, agent_result=agent_result, workspace_id=workspace_id, scope=scope,
+            plan=plan, workspace_id=workspace_id, scope=scope,
         )
 
         tool_executor = None if (local_ctx or web_ctx) else chat.get_tool_executor(app_state)
@@ -415,7 +393,7 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         return StreamingResponse(
             _generate_sse(
                 plan, tool_executor, active_model, app_state, messages, fields,
-                sources, cloud_client, conversation_id, agent_result, routed_rationale,
+                sources, cloud_client, conversation_id, routed_rationale,
                 scope, get_caller(request),
             ),
             media_type="text/event-stream",

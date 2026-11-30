@@ -5,18 +5,11 @@ Before the fix, `get_web_context()` returned only a formatted text blob: the
 title/url/snippet that `WebSearchProvider.search()` produced were discarded, and
 `retrieve_contexts()` built `sources` solely from local documents. The answer was
 genuinely grounded in fetched web content, but nothing attributed it.
-
-The same omission existed independently in the aggregator path
-(`ToolRouter._web_search` returned `"sources": []` on both branches), so both are
-covered here — fixing only one leaves the bug reachable by flipping
-AGGREGATOR_AGENT_ENABLED.
 """
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
-
-import pytest
 
 from src.utils.scope import ALL_WORKSPACES
 
@@ -198,8 +191,6 @@ class TestGetWebContextMcpPath:
 class TestRetrieveContextsAppendsWebSources:
     def test_web_sources_appear_alongside_document_sources(self, monkeypatch):
         from src.services import chat
-
-        monkeypatch.setattr(chat.config, "AGGREGATOR_AGENT_ENABLED", False)
         monkeypatch.setattr(
             chat, "get_rag_context",
             lambda *a, **k: ("local ctx", [{"filename": "doc.pdf", "chunk_id": 7}]),
@@ -211,7 +202,7 @@ class TestRetrieveContextsAppendsWebSources:
         )
 
         fields = {"message": "q", "use_rag": True, "enhance": True}
-        local_ctx, web_ctx, sources, _ = chat.retrieve_contexts(
+        local_ctx, web_ctx, sources = chat.retrieve_contexts(
             fields, MagicMock(), MagicMock(), [0], scope=ALL_WORKSPACES
         )
 
@@ -221,8 +212,6 @@ class TestRetrieveContextsAppendsWebSources:
 
     def test_enhance_off_produces_no_web_sources(self, monkeypatch):
         from src.services import chat
-
-        monkeypatch.setattr(chat.config, "AGGREGATOR_AGENT_ENABLED", False)
         monkeypatch.setattr(
             chat, "get_rag_context",
             lambda *a, **k: ("local ctx", [{"filename": "doc.pdf", "chunk_id": 7}]),
@@ -230,15 +219,13 @@ class TestRetrieveContextsAppendsWebSources:
         monkeypatch.setattr(chat, "get_filename_filter", lambda *a, **k: [])
 
         fields = {"message": "q", "use_rag": True, "enhance": False}
-        _, web_ctx, sources, _ = chat.retrieve_contexts(fields, MagicMock(), MagicMock(), [0], scope=ALL_WORKSPACES)
+        _, web_ctx, sources = chat.retrieve_contexts(fields, MagicMock(), MagicMock(), [0], scope=ALL_WORKSPACES)
 
         assert web_ctx == ""
         assert [s["filename"] for s in sources] == ["doc.pdf"]
 
     def test_web_search_failure_leaves_document_sources_intact(self, monkeypatch):
         from src.services import chat
-
-        monkeypatch.setattr(chat.config, "AGGREGATOR_AGENT_ENABLED", False)
         monkeypatch.setattr(
             chat, "get_rag_context",
             lambda *a, **k: ("local ctx", [{"filename": "doc.pdf", "chunk_id": 7}]),
@@ -251,54 +238,7 @@ class TestRetrieveContextsAppendsWebSources:
         monkeypatch.setattr(chat, "get_web_context", _boom)
 
         fields = {"message": "q", "use_rag": True, "enhance": True}
-        _, web_ctx, sources, _ = chat.retrieve_contexts(fields, MagicMock(), MagicMock(), [0], scope=ALL_WORKSPACES)
+        _, web_ctx, sources = chat.retrieve_contexts(fields, MagicMock(), MagicMock(), [0], scope=ALL_WORKSPACES)
 
         assert web_ctx == ""
         assert [s["filename"] for s in sources] == ["doc.pdf"]
-
-
-# ---------------------------------------------------------------------------
-# Aggregator path — the second, independent instance
-# ---------------------------------------------------------------------------
-
-class TestToolRouterWebSearchReturnsSources:
-    def test_direct_path_returns_sources(self, monkeypatch):
-        from src.agent.tool_router import ToolRouter
-
-        monkeypatch.setattr("src.config.MCP_ENABLED", False)
-        provider = MagicMock()
-        provider.search.return_value = [_Result("First", "https://a.example")]
-        provider.format_web_context.return_value = "ctx"
-        monkeypatch.setattr(
-            "src.rag.web_search.WebSearchProvider", MagicMock(return_value=provider)
-        )
-
-        out = ToolRouter()._web_search("q")
-        assert out["context"] == "ctx"
-        assert [s["url"] for s in out["sources"]] == ["https://a.example"]
-
-    def test_mcp_path_returns_sources(self, monkeypatch):
-        from src.agent.tool_router import ToolRouter
-
-        monkeypatch.setattr("src.config.MCP_ENABLED", True)
-        registry = MagicMock()
-        registry.web_search.call_tool.return_value = {
-            "context": "ctx",
-            "results": [{"title": "MCP Page", "url": "https://m.example", "snippet": "s"}],
-        }
-        monkeypatch.setattr("src.mcp_client.mcp_registry", registry)
-
-        out = ToolRouter()._web_search("q")
-        assert out["context"] == "ctx"
-        assert [s["filename"] for s in out["sources"]] == ["MCP Page"]
-
-
-@pytest.mark.parametrize("chunk_id,expected", [(None, True), (5, False)])
-def test_only_web_sources_survive_dedup_unkeyed(chunk_id, expected):
-    """Aggregator dedup keys on chunk_id; web entries must land in the unkeyed bucket."""
-    from src.agent.aggregator import AggregatorAgent
-
-    src = {"filename": "X", "chunk_id": chunk_id, "similarity": 0.5}
-    out = AggregatorAgent._dedup_sources([src, src])
-    # Unkeyed (web) entries are preserved as-is, so duplicates both survive.
-    assert (len(out) == 2) is expected

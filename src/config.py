@@ -460,32 +460,6 @@ CLOUD_REFUSAL_PATTERNS: list[str] = [
 ]
 
 # ============================================================================
-# MULTI-MODEL ROUTER CONFIGURATION
-# ============================================================================
-# Set MODEL_ROUTER_ENABLED=true to activate rule-based model selection.
-# When a model class is not configured (empty env var) the router falls
-# back to the currently active model — zero-risk opt-in.
-MODEL_ROUTER_ENABLED: bool = os.environ.get('MODEL_ROUTER_ENABLED', 'false').lower() == 'true'
-# Model IDs per class — leave empty to use the active model for that class.
-MODEL_FAST: str = os.environ.get('MODEL_FAST', '')
-MODEL_BASE: str = os.environ.get('MODEL_BASE', '')
-MODEL_LARGE: str = os.environ.get('MODEL_LARGE', '')
-MODEL_CODE: str = os.environ.get('MODEL_CODE', '')
-MODEL_VISION: str = os.environ.get('MODEL_VISION', '')
-
-# ============================================================================
-# AGGREGATOR AGENT CONFIGURATION
-# ============================================================================
-# Set AGGREGATOR_AGENT_ENABLED=true to route all retrieval through the
-# AggregatorAgent instead of the direct pipeline.  The agent dispatches
-# tools in parallel, retries failures, and deduplicates results.
-# Safe to leave false during transition; falls back to the direct path on
-# any agent-level error.
-AGGREGATOR_AGENT_ENABLED: bool = os.environ.get('AGGREGATOR_AGENT_ENABLED', 'false').lower() == 'true'
-# Max retry attempts per tool call (1 = 2 total tries).
-AGENT_MAX_RETRIES: int = int(os.environ.get('AGENT_MAX_RETRIES', '1'))
-
-# ============================================================================
 # MCP SERVER CONFIGURATION
 # ============================================================================
 # Set MCP_ENABLED=true to route retrieval and web search through separate

@@ -34,7 +34,7 @@ SERIALISED_FLOOR = BLOCK_SECONDS * 1.75
 def _blocking_retrieve(*args, **kwargs):
     """Stands in for sync psycopg + embedding + reranking. Really blocks the thread."""
     time.sleep(BLOCK_SECONDS)
-    return ("", "", [], None)
+    return ("", "", [])
 
 
 async def _fake_plan_and_memory(*args, **kwargs):
@@ -89,7 +89,7 @@ def chat_service():
         }
         svc.retrieve_plan_and_memory = _fake_plan_and_memory
         svc.retrieve_contexts = _blocking_retrieve
-        svc.apply_model_routing.return_value = ("test-model", None)
+        svc.apply_model_override.return_value = ("test-model", None)
         svc.persist_user_message.return_value = ("conv-1", 1)
         svc.get_tool_executor.return_value = None
         svc.stream_chunks_with_fallback = _fake_stream

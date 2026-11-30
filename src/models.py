@@ -86,7 +86,7 @@ class ChatRequest(BaseModel):
     model_override: str | None = Field(
         default=None,
         max_length=100,
-        description="Override the model router selection — use this exact Ollama model ID"
+        description="Answer with this exact Ollama model ID instead of the active model"
     )
     # Typed: a malformed one reached Postgres in the membership check and chat answered 500.
     additional_workspace_ids: list[UuidId] | None = Field(
