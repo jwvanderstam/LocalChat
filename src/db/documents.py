@@ -180,24 +180,6 @@ class DocumentsRepository:
             conn.commit()
         logger.info(f"Retired existing chunks for document {doc_id}")
 
-    def any_local_only_sources(self, filenames: list[str]) -> bool:
-        """Used by cloud fallback to block cloud calls when context includes local-only documents."""
-        if not filenames or not self._db.is_connected:
-            return False
-        try:
-            with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        "SELECT 1 FROM documents WHERE filename = ANY(%s)"
-                        " AND local_only = TRUE AND deleted_at IS NULL LIMIT 1",
-                        (filenames,),
-                    )
-                    return cursor.fetchone() is not None
-        except Exception as e:  # noqa: BLE001 — returns the conservative answer (local-only) when the query cannot be run
-            logger.warning(f"any_local_only_sources query failed: {e}")
-            return True  # Conservative: treat as local-only on error
-
-
     def retire(
         self, doc_id: int, deleted_by: str | None = None, *, scope: Scope
     ) -> bool:

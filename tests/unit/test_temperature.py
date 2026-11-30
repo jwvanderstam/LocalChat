@@ -335,7 +335,6 @@ class TestStreamChatResponseTemperature:
                 yield chunk
 
         test_app.state.ollama_client.generate_chat_response.side_effect = _default_gen
-        test_app.state.cloud_client = None
         test_app.state.embedding_cache = None
         test_app.state.query_cache = None
         test_app.state.connector_registry = None
@@ -358,7 +357,6 @@ class TestStreamChatResponseTemperature:
                 cfg.LONG_TERM_MEMORY_ENABLED = False
                 cfg.TOOL_CALLING_ENABLED = False
                 cfg.PLUGINS_ENABLED = False
-                cfg.CLOUD_REFUSAL_PATTERNS = []
                 cfg.TOP_K_RESULTS = 5
                 cfg.DEFAULT_TEMPERATURE = 0.7
                 # chat.py reads from its own config reference

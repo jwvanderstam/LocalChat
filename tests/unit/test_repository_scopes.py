@@ -126,11 +126,6 @@ class TestAConnectorRetiresOnlyInItsWorkspace:
 
 
 class TestDocumentChecksAreInstallationWide:
-    def test_the_local_only_check(self):
-        host = _Host(fetchone=None)
-        assert DocumentsRepository(host).any_local_only_sources(["a.pdf"]) is False
-        assert host.scopes == [ALL_WORKSPACES]
-
     def test_marking_a_reingest(self):
         host = _Host()
         DocumentsRepository(host).mark_ingested(7)

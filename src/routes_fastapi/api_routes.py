@@ -158,8 +158,6 @@ def _build_done_payload(
     conversation_id: str | None,
     asst_message_id: int | None,
     sources: list[dict] | None,
-    cloud_client: Any,
-    model_used: str,
     routed_model: str | None,
     routed_rationale: str | None,
 ) -> dict:
@@ -174,8 +172,6 @@ def _build_done_payload(
         scores = [s["combined_score"] for s in sources if s.get("combined_score") is not None]
         if scores:
             payload["answer_confidence"] = round(min(1.0, max(0.0, sum(scores) / len(scores))), 4)
-    if cloud_client is not None:
-        payload["model_used"] = model_used
     if routed_model:
         payload["routed_model"] = routed_model
         payload["routed_rationale"] = routed_rationale
@@ -190,14 +186,12 @@ async def _generate_sse(
     messages: list,
     fields: dict,
     sources: list[dict] | None,
-    cloud_client: Any,
     conversation_id: str | None,
     routed_rationale: str | None,
     workspace_scope: Scope,
     caller: RequestCaller | None = None,
 ) -> AsyncGenerator[str, None]:
     full_response: list[str] = []
-    model_used = "local"
     # Bound for the life of this generator, because the tool executor runs inside
     # it: the model may call a retrieval tool, and those read the workspace from
     # the request rather than from their arguments. Unbound they refuse, which is
@@ -218,11 +212,8 @@ async def _generate_sse(
             )
         )
 
-        async for chunk, chunk_model in chat.stream_chunks_with_fallback(
-            local_stream, cloud_client, sources, app_state, messages, fields["temperature"]
-        ):
+        async for chunk in local_stream:
             full_response.append(chunk)
-            model_used = chunk_model
             yield f"data: {json.dumps({'content': chunk})}\n\n"
 
         # Both write to Postgres. They run after the last token is streamed, so blocking
@@ -234,7 +225,7 @@ async def _generate_sse(
         )
         await run_in_threadpool(chat.update_chunk_stats, app_state, sources or [])
         done_payload = _build_done_payload(
-            conversation_id, asst_message_id, sources, cloud_client, model_used,
+            conversation_id, asst_message_id, sources,
             active_model if routed_rationale else None, routed_rationale,
         )
         yield f"data: {json.dumps(done_payload)}\n\n"
@@ -388,12 +379,11 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         )
 
         tool_executor = None if (local_ctx or web_ctx) else chat.get_tool_executor(app_state)
-        cloud_client = getattr(app_state, "cloud_client", None)
 
         return StreamingResponse(
             _generate_sse(
                 plan, tool_executor, active_model, app_state, messages, fields,
-                sources, cloud_client, conversation_id, routed_rationale,
+                sources, conversation_id, routed_rationale,
                 scope, get_caller(request),
             ),
             media_type="text/event-stream",

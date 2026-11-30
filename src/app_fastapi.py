@@ -56,7 +56,6 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     app.state.db = db
     app.state.ollama_client = ollama_client
     app.state.doc_processor = doc_processor
-    app.state.cloud_client = _init_cloud_client()
     app.state.upload_folder = upload_folder
     app.state.static_folder = str(root_dir / "static")
     app.state.template_folder = str(root_dir / "templates")
@@ -175,27 +174,6 @@ def _init_security(app: FastAPI, testing: bool) -> None:
         return response
 
     logger.info("Security middleware initialised")
-
-
-def _init_cloud_client() -> Any:
-    if not config.CLOUD_FALLBACK_ENABLED:
-        return None
-    if not config.CLOUD_MODEL or not config.CLOUD_BASE_URL:
-        logger.warning("[CloudFallback] CLOUD_FALLBACK_ENABLED=true but CLOUD_BASE_URL or CLOUD_MODEL is not set")
-        return None
-    try:
-        from .llm_client import OpenAICompatibleClient
-        return OpenAICompatibleClient(
-            base_url=config.CLOUD_BASE_URL,
-            api_key=config.CLOUD_API_KEY,
-            model=config.CLOUD_MODEL,
-            timeout=config.CLOUD_TIMEOUT,
-            price_input_per_mtok=config.CLOUD_PRICE_INPUT_PER_MTOK,
-            price_output_per_mtok=config.CLOUD_PRICE_OUTPUT_PER_MTOK,
-        )
-    except Exception:
-        logger.exception("[CloudFallback] Failed to initialise")
-        return None
 
 
 def _register_routers(app: FastAPI) -> None:
