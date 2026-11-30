@@ -539,13 +539,12 @@ NVIDIA and Apple together validate the abstraction: they exercise both memory mo
 - Reserved overhead: embedding model + reranker + `MODEL_VRAM_HEADROOM_MB` (default ~1500).
 - For the shared-pool model, additionally subtract an OS reservation (`SHARED_POOL_OS_RESERVE_MB`, default ~3000) so the model never starves the host.
 - Selection API / UI dropdown lists only models where `footprint + overhead <= budget`. Oversized models are greyed-out with a backend-named reason ("requires ~X GB, Y GB available on <backend>"), never silently hidden.
-- Hard load guard: a direct oversized load is rejected with a clear error rather than allowing OOM/offload, unless `MODEL_ALLOW_OVERSIZED=true`.
+- ~~Hard load guard: a direct oversized load is rejected with a clear error rather than allowing OOM/offload.~~ *Never wired: the guard had no caller and was removed as dead code (#485), and its escape-hatch setting with DEL-3 (2026-11-30). The fit check is advisory: the Models page disables activating a model that will not fit, and the server refuses none.*
 
 **Config keys:**
 - `GPU_BACKEND` (default `auto`) — `auto | nvidia | amd | apple | cpu`
 - `MODEL_VRAM_HEADROOM_MB` (default 1500) — safety margin above computed footprint
 - `SHARED_POOL_OS_RESERVE_MB` (default 3000) — OS reservation for shared-pool backends
-- `MODEL_ALLOW_OVERSIZED` (default false) — escape hatch permitting offload loads with a logged warning
 
 **Tests required:**
 - Unit: each built backend parser (NVIDIA, Apple, CPU) handles its tool's real output and a "tool absent" case without crashing
@@ -553,7 +552,7 @@ NVIDIA and Apple together validate the abstraction: they exercise both memory mo
 - Unit: dedicated-pool vs. shared-pool budget computation (shared subtracts OS reserve)
 - Unit: footprint estimator returns sane values for a known model at a given quantisation + context length
 - Unit: selection filter excludes oversized, includes fitting — identical assertion across both memory models
-- Unit: direct oversized load raises when `MODEL_ALLOW_OVERSIZED=false`, warns when `true`
+- ~~Unit: a direct oversized load raises, unless the escape hatch is set~~ (the guard went in #485)
 - Unit: forcing `GPU_BACKEND=amd` returns a clear not-implemented error
 - Integration: with a mocked constrained budget, the model-list endpoint returns only fitting models, each oversized one carrying a backend-named reason
 
@@ -1400,6 +1399,12 @@ recorded and the rest continue) and resume after a kill or sleep, which had ende
      unexpectedly.
   Grading sends corpus excerpts to the model's provider, as the earlier AI-graded sheets did.
 - ~~**DEL-2.**~~ **Decided 2026-11-27 by the maintainer: GraphRAG removed.** Two corpora and four runs measured +0.000 on every metric, with expansion reaching at most 2 questions in 20. The three cheap fixes recorded in `PRODUCTION_PLAN` were not tried: the remaining answer-quality limit is retrieval reaching the right passage, which 1-hop expansion does not target, and an unused subsystem costs more than its recovery from git would. `src/graph/`, its repository, the ontology endpoint, `GRAPH_RAG_ENABLED` and spaCy went; the `entities` and `entity_relations` tables stay, unused, since migrations are additive.
+- **DEL-3.** **Decided 2026-11-30 by the maintainer: three subsystems removed on usage grounds, not measurement.** Each is off by default or does nothing, and an unused subsystem costs more than its recovery from git would. One PR each:
+  - **(a) Dead configuration** (#579): three settings nothing read. The model-fit escape hatch let an oversized model through a guard that #485 had already removed, and the two query-expansion settings outlived the expansion.
+  - **(b) The agent layer:** `src/agent/` (the aggregator and the model router), and the planner's `tools` field, which the chat showed as badges for tools that never ran. ADR-6 stands; a harness experiment starts from the pipeline.
+  - **(c) The cloud fallback:** `src/llm_client.py` and its refusal routing, which sent a question to a cloud endpoint against LocalChat's local-first premise. `documents.local_only` stays, unused.
+
+  Not in scope: the MCP servers, the plugin framework, long-term memory and the cloud connectors.
 - **Nightly.** Needs a machine with a model; the command is the same when there is one.
 - **A weekly answer-level eval** (moved from QP-7, 2026-11-20): a small CPU-sized model
   against `answer_baseline.json`, reported but not blocking. The calibration it waited on is

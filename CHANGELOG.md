@@ -8,6 +8,16 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Removed
+
+- **Three settings nothing read (DEL-3a).** `MODEL_ALLOW_OVERSIZED` was documented as letting
+  a model that will not fit through "the guard", but that guard had no caller and went as dead
+  code in #485: the fit check is advisory, the Models page disables activating a model that
+  will not fit, and the server refuses none. `QUERY_EXPANSION_ENABLED` and
+  `MAX_QUERY_EXPANSIONS` outlived the query expansion they configured. Removing them changes
+  no behaviour. **Upgrading:** remove `MODEL_ALLOW_OVERSIZED` from `.env` if it is set; it was
+  already ignored. The two query-expansion settings were never read from the environment.
+
 ## [3.8.0] — 2026-11-28
 
 The answer-quality release, from P2-3's evaluation on a private corpus: answers that carry the
