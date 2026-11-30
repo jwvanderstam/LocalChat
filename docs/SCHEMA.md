@@ -232,7 +232,7 @@ Stores the original documents ingested into the system.
 | `content_hash` | `VARCHAR(64)` | SHA-256 of file content; used for deduplication |
 | `doc_type` | `VARCHAR(20)` | Detected document type (e.g. `pdf`, `docx`) |
 | `chunker_version` | `VARCHAR(50)` | Chunker version used at ingest time |
-| `local_only` | `BOOLEAN` | `true` = not synced from a connector |
+| `local_only` | `BOOLEAN` | **Unused since the cloud fallback was removed (DEL-3, 2026-11-30):** nothing writes or reads it, and it stays because migrations are additive. It kept a document's text from reaching the fallback |
 | `workspace_id` | `UUID` | FK → `workspaces.id` (SET NULL on delete) |
 | `language` | `VARCHAR(10)` | ISO 639-1 code detected at ingest (`langdetect`); `NULL` when undetected |
 | `last_ingested_at` | `TIMESTAMPTZ` | Last (re-)ingest; the connector worker's staleness check reads it |

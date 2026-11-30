@@ -60,10 +60,10 @@ class ContributionsRepository:
                         f"""
                         INSERT INTO documents
                             (filename, content, metadata, content_hash, doc_type,
-                             chunker_version, language, local_only,
+                             chunker_version, language,
                              contributed_at, contributed_by, source_project_id)
                         SELECT filename, content, metadata, content_hash, doc_type,
-                               chunker_version, language, local_only,
+                               chunker_version, language,
                                NOW(), %s, workspace_id
                         FROM documents WHERE id = %s
                         ON CONFLICT (filename, source_project_id) WHERE {_LIVE_CONTRIBUTION}
@@ -71,7 +71,7 @@ class ContributionsRepository:
                             content = EXCLUDED.content, metadata = EXCLUDED.metadata,
                             content_hash = EXCLUDED.content_hash, doc_type = EXCLUDED.doc_type,
                             chunker_version = EXCLUDED.chunker_version,
-                            language = EXCLUDED.language, local_only = EXCLUDED.local_only,
+                            language = EXCLUDED.language,
                             contributed_at = EXCLUDED.contributed_at,
                             contributed_by = EXCLUDED.contributed_by
                         RETURNING id, filename, (xmax = 0) AS inserted
