@@ -196,8 +196,7 @@ from anything that looks like a database user.
 
 `src/ollama_client.py` speaks Ollama's native API (`/api/chat`, `/api/embed`), not the
 OpenAI-compatible format. That rules out Scaleway's serverless Generative APIs as a
-drop-in: using it means rewriting `src/ollama_client.py` and `src/llm_client.py`, not
-changing config.
+drop-in: using it means rewriting `src/ollama_client.py`, not changing config.
 
 Options, ordered by how much they preserve the app unmodified:
 

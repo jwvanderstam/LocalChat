@@ -157,6 +157,13 @@ is the point at which this trade stops being worth it.
 
 ## ADR-4 — Cloud fallback targets OpenAI-compatible endpoints directly, not a multi-provider adapter
 
+> **Withdrawn 2026-11-30 (DEL-3).** The cloud fallback is removed: `src/llm_client.py`, the
+> refusal routing in chat and every `CLOUD_*` setting. It sent a question the local model
+> declined to a cloud endpoint, which conflicts with LocalChat's local-first premise, and it
+> was off by default. This ADR governed how that path reached a provider, so it has nothing
+> left to govern. It is kept for its reasoning: `boto3` stays out of the image, and if a
+> cloud model is ever reconsidered, this is the record to re-read first, beside ADR-1.
+
 **Accepted 2026-09-03.** Supersedes the implicit choice made when `LiteLLMClient` was
 written; `litellm` was held at 1.97.0 until the replacement landed.
 

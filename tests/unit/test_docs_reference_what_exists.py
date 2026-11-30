@@ -36,6 +36,8 @@ _ABSENT_PATHS_ON_PURPOSE: dict[tuple[str, str], str] = {
     ("docs/ADR.md", "src/connectors/s3_connector.py"): "ADR-4's evidence; the connector was removed",
     ("docs/ADR.md", "src/agent/aggregator.py"): "ADR-6's evidence; DEL-3 removed the agent layer",
     ("docs/ADR.md", "src/agent/"): "ADR-6's amendment, recording what DEL-3 removed",
+    ("docs/ADR.md", "src/llm_client.py"): "ADR-4's evidence; DEL-3 withdrew it with the cloud fallback",
+    ("SECURITY.md", "src/llm_client.py"): "item 12's record of a resolved risk",
 }
 
 #: (document, endpoint) pairs that name an endpoint this application does not serve.
