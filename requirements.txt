@@ -74,7 +74,7 @@ httpcore==1.0.9
     # via httpx
 httptools==0.8.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   -r requirements.in
     #   huggingface-hub
@@ -104,7 +104,7 @@ lxml==6.1.2
     #   python-pptx
 mako==1.4.2
     # via alembic
-markdown==3.11.3
+markdown==3.11.4
     # via -r requirements.in
 markdown-it-py==4.2.0
     # via rich
@@ -183,20 +183,20 @@ pygments==2.21.0
     # via rich
 pyjwt==2.15.1
     # via -r requirements.in
-pymupdf==2.1
+pymupdf==2.2
     # via
     #   -r requirements.in
     #   pymupdf-layout
     #   pymupdf4llm
-pymupdf-layout==2.1
+pymupdf-layout==2.2
     # via
     #   pymupdf
     #   pymupdf4llm
-pymupdf4llm==2.1
+pymupdf4llm==2.2
     # via
     #   pymupdf
     #   pymupdf-layout
-pypdf==7.1.1
+pypdf==7.2.0
     # via -r requirements.in
 pypdfium2==5.15.2
     # via pdfplumber
@@ -220,7 +220,7 @@ redis==8.2.0
     # via -r requirements.in
 regex==2026.7.19
     # via transformers
-reportlab==5.1.1
+reportlab==5.1.2
     # via -r requirements.in
 requests==2.34.2
     # via -r requirements.in

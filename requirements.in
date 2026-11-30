@@ -43,7 +43,7 @@
 # Web Framework — FastAPI (ASGI)
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
-httpx==0.28.1          # async inference + sync admin/embedding client
+httpx==0.29.0          # async inference + sync admin/embedding client
 
 Werkzeug==3.1.9  # used by src/db/users.py for password hashing (werkzeug.security)
 
@@ -67,13 +67,13 @@ pydantic==2.14.4
 email-validator==2.4.0
 
 # Document Processing
-pypdf==7.1.1
+pypdf==7.2.0
 pdfplumber==0.11.11  # Enhanced PDF extraction with table support
 pdfminer.six==20260107  # Pinned: pdfplumber 0.11.10 requires exactly this version
 # Layout-aware PDF extraction for column-heavy documents (optional). Since 2.0 the
 # pymupdf4llm module ships inside pymupdf; the pymupdf4llm 2.0 package is an empty
 # shim, and pinning it alone dropped the extractor while every check stayed green.
-pymupdf==2.1
+pymupdf==2.2
 # Transitive via pymupdf-layout, pinned deliberately: 1.29.0 segfaults on import
 # under the hardened runtime base (exit 139, no traceback). 1.28.0 ran clean;
 # 1.30.0 boots (docker-smoke green on #371, 2026-09-14), and so does 1.31.0 (#442,
@@ -83,7 +83,7 @@ onnxruntime==1.32.0
 langdetect==1.0.9      # Language detection for multilingual document support
 python-docx==1.2.0
 python-pptx==1.0.2
-reportlab==5.1.1             # PDF export for conversation download (optional)
+reportlab==5.1.2             # PDF export for conversation download (optional)
 openpyxl==3.1.5         # Excel (.xlsx) ingestion
 h11==0.16.0        # Pinned directly: 0.16.0 fixes CVE-2025-43859 (HTTP request smuggling)
 
@@ -106,7 +106,7 @@ numpy==2.5.5
 python-multipart==0.0.34
 
 # Markdown rendering
-markdown==3.11.3
+markdown==3.11.4
 
 # Environment configuration
 python-dotenv==1.2.4
