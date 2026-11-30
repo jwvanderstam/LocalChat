@@ -28,7 +28,6 @@ Output schema:
 {
   "intent": "<factual_lookup|comparison|synthesis|general>",
   "sub_questions": ["<question 1>", ...],
-  "tools": ["local_docs"|"web_search"|"calculator"],
   "synthesis_required": <true|false>,
   "estimated_hops": <1|2|3>
 }
@@ -39,15 +38,14 @@ Rules:
   for chit-chat or questions that need no document retrieval.
 - sub_questions: a list of the minimal set of questions that together answer
   the original query.  Usually 1; max 3.  Always include at least one entry.
-- tools: list only the tools actually needed.
 - synthesis_required: true only when two or more sub_questions must be combined.
 - estimated_hops: 1 for simple, 2–3 for multi-hop.
 
 Example (comparison):
-{"intent":"comparison","sub_questions":["What is A's approach?","What is B's approach?"],"tools":["local_docs"],"synthesis_required":true,"estimated_hops":2}
+{"intent":"comparison","sub_questions":["What is A's approach?","What is B's approach?"],"synthesis_required":true,"estimated_hops":2}
 
 Example (simple):
-{"intent":"factual_lookup","sub_questions":["What is the retention policy?"],"tools":["local_docs"],"synthesis_required":false,"estimated_hops":1}
+{"intent":"factual_lookup","sub_questions":["What is the retention policy?"],"synthesis_required":false,"estimated_hops":1}
 """
 
 _JSON_RE = re.compile(r'\{.*\}', re.DOTALL)
@@ -57,7 +55,6 @@ _JSON_RE = re.compile(r'\{.*\}', re.DOTALL)
 class QueryPlan:
     intent: str = "factual_lookup"
     sub_questions: list[str] = field(default_factory=list)
-    tools: list[str] = field(default_factory=lambda: ["local_docs"])
     synthesis_required: bool = False
     estimated_hops: int = 1
 
@@ -65,7 +62,6 @@ class QueryPlan:
         return {
             "intent": self.intent,
             "sub_questions": self.sub_questions,
-            "tools": self.tools,
             "synthesis_required": self.synthesis_required,
             "estimated_hops": self.estimated_hops,
         }
@@ -132,14 +128,12 @@ class QueryPlanner:
         if not sub_questions:
             sub_questions = [fallback_query]
 
-        tools = [str(t) for t in (data.get("tools") or ["local_docs"])]
         synthesis_required = bool(data.get("synthesis_required", False))
         estimated_hops = max(1, min(int(data.get("estimated_hops") or 1), 3))
 
         return QueryPlan(
             intent=intent,
             sub_questions=sub_questions,
-            tools=tools,
             synthesis_required=synthesis_required,
             estimated_hops=estimated_hops,
         )

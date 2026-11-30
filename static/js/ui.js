@@ -349,15 +349,6 @@ export function buildPlanTrace(plan) {
         body.appendChild(ql);
     }
 
-    if (plan.tools && plan.tools.length > 0) {
-        const toolsDiv = document.createElement('div');
-        toolsDiv.className = 'small text-muted';
-        toolsDiv.innerHTML = plan.tools.map(t =>
-            `<span class="badge bg-light text-dark border me-1" style="font-size:0.6rem">${escapeHtml(t)}</span>`
-        ).join('');
-        body.appendChild(toolsDiv);
-    }
-
     details.appendChild(body);
     return details;
 }
