@@ -451,11 +451,11 @@ settles it.
   isolation itself held; `workspace_id` was still passed. Fixed: every sub-question now gets
   both, and its citations carry `knowledge_tier` and `low_relevance` like the single-query
   path's (`tests/unit/test_multi_hop_keeps_the_request_scope.py`).
-- ⬜ The aggregator path passes `filename_filter=[]` and receives no `source_ids` or
+- ✅ (2026-11-30, removed with the aggregator, DEL-3) The aggregator path passed `filename_filter=[]` and receives no `source_ids` or
   `additional_workspace_ids` (`services/chat.py`, `retrieve_via_aggregator`). Latent while
   the flag is off; enabling it would change what gets searched. Wire them through or delete
   the path.
-- ⬜ Planner schema: remove `tools` (and `calculator` with it), or make the pipeline read
+- ✅ (2026-11-30, DEL-3: removed) Planner schema: remove `tools` (and `calculator` with it), or make the pipeline read
   it. A field the model is asked to fill and nothing reads is a prompt-token cost with no
   return.
 - ⬜ Measure the planner. Latency it adds against multi-hop questions it changes the answer
@@ -463,9 +463,9 @@ settles it.
 - ⬜ `tool_executor = None if (local_ctx or web_ctx)` in `api_routes.py` becomes documented
   behaviour, not an accident: tools are the fallback when retrieval finds nothing. A
   comment at the line citing this ADR.
-- ⬜ Honest naming: the aggregator docstring loses "ReAct-style"; "multi-hop" in comments
+- ⬜ Honest naming: the aggregator docstring loses "ReAct-style" (moot since DEL-3 removed it); "multi-hop" in comments
   and the planner becomes "multi-query" unless hops are made sequential.
-- ⬜ `ModelRouter` regex: `\bfigure\b` sends "figure out" to VISION, `\bclass\b` and
+- ✅ (2026-11-30, removed with the router, DEL-3) `ModelRouter` regex: `\bfigure\b` sends "figure out" to VISION, `\bclass\b` and
   `\bscript\b` send "class action" and "film script" to CODE. Latent (router off by
   default); fix or remove before anyone enables it.
 
@@ -496,6 +496,16 @@ postponed is a deferral, which ADR-2 explains is the weaker form.
 > (retrieved content as untrusted input) shipped, which was the precondition named for any
 > loop over retrieved content. What remains between this ADR and the experiment is a
 > multi-hop case set with its margin written down first.
+>
+> **Amended 2026-11-30 (DEL-3).** The components that made this a pipeline wearing agent
+> vocabulary are removed: `src/agent/` (`AggregatorAgent`, the `ToolRouter` it dispatched
+> through, `ModelRouter` and its model registry) and the planner's `tools` field. Both
+> switches were off by default and the field was read by nothing, so this was decided on
+> usage, not measurement. The decision stands: the pipeline is the product and a harness is
+> an experiment. That experiment starts from the pipeline (`retrieve_contexts` and
+> `Retriever.retrieve_context`), not from this code, which git keeps. Of the consequences
+> above, the planner measurement, the tool executor's comment and the multi-query naming
+> are still open.
 
 ---
 

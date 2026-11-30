@@ -298,8 +298,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `TOOL_CALLING_ENABLED` | `True` | The function-calling loop (`src/tools/`) |
 | `QUERY_PLANNER_ENABLED` | `True` | Decomposes a query into a `QueryPlan` before retrieval |
 | `LONG_TERM_MEMORY_ENABLED` | `False` | Extracts durable facts from conversations and injects them into the prompt |
-| `MODEL_ROUTER_ENABLED` | `false` | Rule-based routing to a model class per query |
-| `AGGREGATOR_AGENT_ENABLED` | `false` | Parallel tool dispatch with retry and dedup |
 | `MCP_ENABLED` | `false` | Talk to the domain MCP servers (`--profile mcp`) |
 | `PLUGINS_ENABLED` | `True` | Load `.py` plugins from `PLUGINS_DIR` at startup |
 | `DOCS_ENABLED` | `True` | The in-app `/docs` viewer and the Settings help text |
@@ -317,16 +315,11 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `WEB_SEARCH_FETCH_PAGES` | `False` | Fetch and parse each result page rather than using the snippet |
 | `WEB_SEARCH_MAX_PAGE_CHARS` | `2000` | Characters kept per fetched page |
 
-### Models and routing
-
-The `MODEL_*` values name the Ollama model for each class the router selects. All default
-to empty, in which case the router falls back to the active model.
+### Models
 
 | Variable | Default | Effect |
 |---|---|---|
 | `DEFAULT_MODEL` | `llama3.1` | Model used when no active model has been set |
-| `MODEL_FAST` / `MODEL_BASE` / `MODEL_LARGE` / `MODEL_CODE` / `MODEL_VISION` | *(empty)* | Ollama model id per routing class |
-| `AGENT_MAX_RETRIES` | `1` | Retries per tool call in the aggregator |
 | `TOOL_MAX_ROUNDS` | `5` | Maximum tool-call rounds before the loop stops |
 | `GPU_BACKEND` | `auto` | `auto` / `nvidia` / `apple` / `cpu`. Forces the detection result (MM-1) |
 | `MODEL_VRAM_HEADROOM_MB` | `1500` | VRAM left free when deciding whether a model fits |

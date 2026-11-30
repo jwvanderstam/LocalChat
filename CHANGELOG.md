@@ -10,6 +10,19 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Removed
 
+- **The agent layer (DEL-3b).** `src/agent/`: the aggregator, which fanned retrieval out to
+  tools in parallel with retries (`AGGREGATOR_AGENT_ENABLED`, `AGENT_MAX_RETRIES`), the
+  `ToolRouter` it dispatched through, with its own MCP branches, and the rule-based model
+  router (`MODEL_ROUTER_ENABLED`, `MODEL_FAST`, `MODEL_BASE`, `MODEL_LARGE`, `MODEL_CODE`,
+  `MODEL_VISION`). Both switches were off by default, so every chat already took the direct
+  pipeline. ADR-6 recorded them as a pipeline wearing agent vocabulary; it stands, amended. The
+  MCP servers stay, and chat still reaches them through `MCP_ENABLED`. The planner no longer
+  asks the model for a `tools` list, which nothing read and the chat showed as badges for tools
+  that never ran. A user's model override is unchanged. **Upgrading:** the seven settings are
+  ignored and can be removed from `.env`. `/api/status` no longer carries `model_router` or
+  `aggregator_agent` under `features`, nor a `model_routing` block, and a chat's plan no longer
+  has a `tools` field.
+
 - **Three settings nothing read (DEL-3a).** `MODEL_ALLOW_OVERSIZED` was documented as letting
   a model that will not fit through "the guard", but that guard had no caller and went as dead
   code in #485: the fit check is advisory, the Models page disables activating a model that

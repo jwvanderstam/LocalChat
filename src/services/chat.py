@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import AsyncGenerator
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from starlette.concurrency import run_in_threadpool
 
@@ -12,9 +12,6 @@ from .. import config, exceptions
 from ..rag.retrieval import KnowledgeScope, RetrievalResult
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
-
-if TYPE_CHECKING:
-    from ..agent.result import AgentResult
 
 logger = get_logger(__name__)
 
@@ -277,39 +274,6 @@ def get_filename_filter(fields: dict[str, Any], db: Any, scope: Scope) -> list[s
         return []
 
 
-def retrieve_via_aggregator(
-    fields: dict[str, Any], plan: Any, chunks_retrieved_ref: list[int]
-) -> tuple[tuple[str, str, list[dict[str, Any]]], AgentResult] | None:
-    tools: list[str] = []
-    if fields["use_rag"]:
-        tools.append("local_docs")
-    if fields["enhance"]:
-        tools.append("web_search")
-    if not tools:
-        return None
-    try:
-        from ..agent.aggregator import AggregatorAgent
-        agent_result = AggregatorAgent().run(
-            fields["message"],
-            plan=plan,
-            filename_filter=[],
-            tools=tools,
-            top_k=config.TOP_K_RESULTS,
-            max_retries=config.AGENT_MAX_RETRIES,
-        )
-        chunks_retrieved_ref[0] += len(agent_result.sources)
-        if agent_result.partial:
-            logger.warning("[Agent] Partial results: %s", agent_result.warnings)
-        return (
-            agent_result.contexts_by_tool.get("local_docs", ""),
-            agent_result.contexts_by_tool.get("web_search", ""),
-            agent_result.sources,
-        ), agent_result
-    except Exception as agent_err:  # noqa: BLE001 — the agent path is an optimisation; direct retrieval is the guarantee
-        logger.warning("[Agent] Failed, falling back to direct retrieval: %s", agent_err)
-        return None
-
-
 def retrieve_contexts(
     fields: dict[str, Any],
     doc_processor: Any,
@@ -320,21 +284,12 @@ def retrieve_contexts(
     source_ids: list[str] | None = None,
     *,
     scope: Scope,
-) -> tuple[str, str, list[dict[str, Any]], Any]:
-    """Return (local_ctx, web_ctx, sources, agent_result)."""
+) -> tuple[str, str, list[dict[str, Any]]]:
+    """Return (local_ctx, web_ctx, sources)."""
     knowledge_scope = fields.get("knowledge_scope", "local")
-    # The tiers exist only on the direct path (retrieve_context). The aggregator's and
-    # MCP's document tools search one workspace, so a question about the global tier
-    # taking either would be answered from the workspace alone, with no sign of it.
-    if config.AGGREGATOR_AGENT_ENABLED and knowledge_scope == "local":
-        agg = retrieve_via_aggregator(fields, plan, chunks_retrieved_ref)
-        if agg is not None:
-            (local_ctx, web_ctx, sources), agent_result = agg
-            return local_ctx, web_ctx, sources, agent_result
-
     local_context = ""
     web_context = ""
-    sources = []
+    sources: list[dict[str, Any]] = []
 
     if fields["use_rag"]:
         try:
@@ -369,7 +324,7 @@ def retrieve_contexts(
         except Exception as web_err:  # noqa: BLE001 — web grounding is additive; the answer is given without it
             logger.warning("[ENHANCED] Web search failed, continuing without: %s", web_err)
 
-    return local_context, web_context, sources, None
+    return local_context, web_context, sources
 
 
 def get_rag_context_multi_hop(
@@ -427,20 +382,13 @@ def get_rag_context_multi_hop(
 
 def persist_user_message(
     app_state: Any, conversation_id: str | None, message: str,
-    plan: Any = None, agent_result: Any = None, workspace_id: str | None = None,
+    plan: Any = None, workspace_id: str | None = None,
     *, scope: Scope,
 ) -> tuple[str | None, int | None]:
     if not app_state.startup_status.get("database", False):
         return conversation_id, None
     try:
         plan_json: dict[str, Any] | None = plan.to_dict() if plan is not None else None
-        if agent_result is not None:
-            plan_json = plan_json or {}
-            plan_json["tool_trace"] = agent_result.to_trace_dict()
-            if agent_result.warnings:
-                plan_json["agent_warnings"] = agent_result.warnings
-            if agent_result.partial:
-                plan_json["partial_results"] = True
 
         if not conversation_id:
             title = message[:60] + ("..." if len(message) > 60 else "")
@@ -577,19 +525,10 @@ async def retrieve_plan_and_memory(
     return plan, memory_context
 
 
-def apply_model_routing(
-    fields: dict[str, Any], active_model: str, sources: list[dict[str, Any]], plan: Any
-) -> tuple[str, str | None]:
+def apply_model_override(fields: dict[str, Any], active_model: str) -> tuple[str, str | None]:
     if fields.get("model_override"):
-        logger.info("[Router] User override → %s", str(fields["model_override"]).replace("\r", "").replace("\n", " "))
+        logger.info("[Chat] User override → %s", str(fields["model_override"]).replace("\r", "").replace("\n", " "))
         return fields["model_override"], "user override"
-    if config.MODEL_ROUTER_ENABLED:
-        try:
-            from ..agent.router import ModelRouter
-            doc_types = [dt for s in sources if (dt := s.get("doc_type"))]
-            return ModelRouter().select(fields["message"], plan=plan, doc_types=doc_types, active_model=active_model)
-        except Exception as router_err:  # noqa: BLE001 — routing falls back to the active model; that is always a valid choice
-            logger.warning("[Router] Selection failed, using active model: %s", router_err)
     return active_model, None
 
 
@@ -628,8 +567,8 @@ class ChatService:
         scope: Scope,
         additional_workspace_ids: list[str] | None,
         source_ids: list[str] | None,
-    ) -> tuple[str, str, list[dict[str, Any]], Any]:
-        """Return (local_ctx, web_ctx, sources, agent_result)."""
+    ) -> tuple[str, str, list[dict[str, Any]]]:
+        """Return (local_ctx, web_ctx, sources)."""
         return retrieve_contexts(
             fields, self._doc_processor, self._db, chunks_retrieved_ref,
             plan=plan, scope=scope,

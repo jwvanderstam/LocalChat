@@ -27,7 +27,6 @@ class TestQueryPlan:
         plan = QueryPlan()
         assert plan.intent == "factual_lookup"
         assert plan.sub_questions == []
-        assert plan.tools == ["local_docs"]
         assert plan.synthesis_required is False
         assert plan.estimated_hops == 1
 
@@ -35,7 +34,6 @@ class TestQueryPlan:
         plan = QueryPlan(
             intent="comparison",
             sub_questions=["What is A?", "What is B?"],
-            tools=["local_docs", "web_search"],
             synthesis_required=True,
             estimated_hops=2,
         )
@@ -43,14 +41,13 @@ class TestQueryPlan:
         assert d == {
             "intent": "comparison",
             "sub_questions": ["What is A?", "What is B?"],
-            "tools": ["local_docs", "web_search"],
             "synthesis_required": True,
             "estimated_hops": 2,
         }
 
     def test_to_dict_keys_present(self):
         d = QueryPlan().to_dict()
-        assert set(d) == {"intent", "sub_questions", "tools", "synthesis_required", "estimated_hops"}
+        assert set(d) == {"intent", "sub_questions", "synthesis_required", "estimated_hops"}
 
     def test_is_multi_hop_false_by_default(self):
         plan = QueryPlan(estimated_hops=1, sub_questions=["single question"])
@@ -90,7 +87,6 @@ class TestQueryPlannerParse:
         plan = self._parse(raw)
         assert plan.intent == "comparison"
         assert plan.sub_questions == ["What is A?", "What is B?"]
-        assert plan.tools == ["local_docs"]
         assert plan.synthesis_required is True
         assert plan.estimated_hops == 2
 
@@ -148,24 +144,15 @@ class TestQueryPlannerParse:
         plan = self._parse(raw, fallback="fallback q")
         assert plan.sub_questions == ["fallback q"]
 
-    def test_missing_tools_defaults_to_local_docs(self):
-        raw = json.dumps({"intent": "factual_lookup", "sub_questions": ["q"], "synthesis_required": False, "estimated_hops": 1})
+    def test_a_tools_key_from_a_model_trained_on_the_old_schema_is_ignored(self):
+        # The prompt asked for "tools" until DEL-3 (2026-11-30) and nothing read it. A
+        # model may still emit one; the plan parses, and the field goes nowhere.
+        raw = json.dumps({"intent": "comparison", "sub_questions": ["q1", "q2"], "tools": ["web_search"], "synthesis_required": True, "estimated_hops": 2})
         plan = self._parse(raw)
-        assert plan.tools == ["local_docs"]
+        assert plan.to_dict() == {"intent": "comparison", "sub_questions": ["q1", "q2"], "synthesis_required": True, "estimated_hops": 2}
 
-    def test_null_tools_defaults_to_local_docs(self):
-        raw = json.dumps({"intent": "factual_lookup", "sub_questions": ["q"], "tools": None, "synthesis_required": False, "estimated_hops": 1})
-        plan = self._parse(raw)
-        assert plan.tools == ["local_docs"]
-
-    def test_explicit_non_default_tools_value_is_preserved(self):
-        # Every other test passes "local_docs" — the same value the fallback
-        # default produces — so a key typo on the read side would be
-        # invisible. Use a value that differs from the default to prove the
-        # real "tools" key is being read.
-        raw = json.dumps({"intent": "factual_lookup", "sub_questions": ["q"], "tools": ["web_search"], "synthesis_required": False, "estimated_hops": 1})
-        plan = self._parse(raw)
-        assert plan.tools == ["web_search"]
+    def test_the_prompt_no_longer_asks_for_tools(self):
+        assert ('"tools"' in _PLAN_SYSTEM_PROMPT, "calculator" in _PLAN_SYSTEM_PROMPT) == (False, False)
 
     def test_synthesis_required_omitted_defaults_to_false(self):
         # Every other test sets synthesis_required explicitly to a value

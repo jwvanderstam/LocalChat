@@ -34,6 +34,8 @@ _ABSENT_PATHS_ON_PURPOSE: dict[tuple[str, str], str] = {
     (".claude/rules/testing.md", "src/app.py"): "warns that the module does not exist",
     (".claude/rules/python.md", "src/types.py"): "records that the exemption pointed nowhere",
     ("docs/ADR.md", "src/connectors/s3_connector.py"): "ADR-4's evidence; the connector was removed",
+    ("docs/ADR.md", "src/agent/aggregator.py"): "ADR-6's evidence; DEL-3 removed the agent layer",
+    ("docs/ADR.md", "src/agent/"): "ADR-6's amendment, recording what DEL-3 removed",
 }
 
 #: (document, endpoint) pairs that name an endpoint this application does not serve.

@@ -69,8 +69,8 @@ def search_documents(query: str) -> str:
     from ..utils.scope import current_request_scope
 
     logger.info(f"[TOOL] search_documents: query={query!r}")
-    # Same reason as ToolRouter._local_docs: the model calls this, so the workspace
-    # comes from the request rather than the arguments, and its absence raises (C3).
+    # The model calls this, so the workspace comes from the request rather than the
+    # arguments, and its absence raises (C3).
     scope = current_request_scope()
     results = doc_processor.retrieve_context(query, top_k=5, scope=scope)
     if not results:

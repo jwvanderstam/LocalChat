@@ -86,10 +86,8 @@ def _config_patch(active_model="llama3.2"):
             cfg.app_state.get_active_model.return_value = active_model
             cfg.WEB_SEARCH_ENABLED = False
             cfg.MCP_ENABLED = False
-            cfg.AGGREGATOR_AGENT_ENABLED = False
             cfg.QUERY_PLANNER_ENABLED = False
             cfg.LONG_TERM_MEMORY_ENABLED = False
-            cfg.MODEL_ROUTER_ENABLED = False
             cfg.TOOL_CALLING_ENABLED = False
             cfg.PLUGINS_ENABLED = False
             cfg.CLOUD_REFUSAL_PATTERNS = []
@@ -98,10 +96,8 @@ def _config_patch(active_model="llama3.2"):
             # chat.py reads from its own config reference
             chat_cfg.WEB_SEARCH_ENABLED = False
             chat_cfg.MCP_ENABLED = False
-            chat_cfg.AGGREGATOR_AGENT_ENABLED = False
             chat_cfg.QUERY_PLANNER_ENABLED = False
             chat_cfg.LONG_TERM_MEMORY_ENABLED = False
-            chat_cfg.MODEL_ROUTER_ENABLED = False
             chat_cfg.TOOL_CALLING_ENABLED = False
             chat_cfg.TOP_K_RESULTS = 5
             yield cfg
@@ -342,8 +338,6 @@ class TestApiStatus:
                 with patch("src.routes_fastapi.api_routes.config") as cfg:
                     cfg.app_state.get_active_model.return_value = active_model
                     cfg.MCP_ENABLED = False
-                    cfg.MODEL_ROUTER_ENABLED = False
-                    cfg.AGGREGATOR_AGENT_ENABLED = False
                     cfg.LONG_TERM_MEMORY_ENABLED = False
                     resp = client.get("/api/status")
         return resp

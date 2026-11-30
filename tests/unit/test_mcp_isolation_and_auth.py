@@ -170,16 +170,3 @@ class TestToolsReadTheRequestScope:
 
         with pytest.raises(ScopeUnavailableError):
             tool_registry.execute("search_documents", {"query": "anything"})
-
-    def test_the_tool_router_scopes_its_direct_retrieval(self):
-        from src.agent.tool_router import ToolRouter
-
-        doc_processor = MagicMock()
-        doc_processor.retrieve_context.return_value = []
-        with (
-            patch("src.rag.processor.doc_processor", doc_processor),
-            request_scope(WS),
-        ):
-            ToolRouter()._local_docs("q", None, 5)
-
-        assert doc_processor.retrieve_context.call_args.kwargs["scope"] == WS
