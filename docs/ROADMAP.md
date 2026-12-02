@@ -2263,9 +2263,10 @@ DP-3.
 | 28 | QP-5 (scope every path, compose `DocumentProcessor`; `Database` stays) ✅ + QP-9 (agent review) ✅ -> **v3.4.0** (the review's fixes); the re-audit moves to **v3.5.0**, once QP-7's required checks and QP-8's signed images hold | ~1 week (weeks 10-12) |
 | 29 | QP-8's signed images ✅ + strict typing on every service ✅ -> **v3.5.0** ✅ 2026-10-31, re-audit; then QP-10 ✅ (#521, #524-#529) and QP-11 ✅ #523 -> **v3.6.0** | ~1 week |
 | 30 | Answer quality from P2-3's findings: #556 (complete answers, not concise) ✅ + #558 (office formats: rank lexical-only hits, rerank a wider pool) ✅ + #559 (judge prompt `v3`) ✅ + #561 (SonarCloud backlog, 214 issues) ✅ + re-baseline ✅ 2026-11-23 (#564; the judge now sees the whole context) + held-out judge check ✅ 2026-11-25, AI-graded (#569: `answer_correct` reads about 0.15 high) + human calibration replaced by a strong model's blind grades (decided 2026-11-27) + faithfulness calibrated ✅ 2026-11-27 (-0.08 bias, errors both ways) + answers flag missing evidence ✅ 2026-11-27 (prompt rule 2; 3 confidently wrong answers became honest, 1 correct one gained a needless refusal) — **sprint complete** -> **v3.8.0**, with DEL-2's removal of GraphRAG | 1 day |
+| 31 | DEL-3 (subsystems removed on usage grounds, decided 2026-11-30): (a) three settings nothing read #579 ✅ + (b) the agent layer and the planner's `tools` field #580 ✅ + (c) the cloud fallback #581 ✅ — **sprint complete** -> **v3.9.0** | 1 day |
 | — | Initiative 13 (RF-1..RF-5, retrieval flexibility) — future work, unscheduled by decision (2026-10-23; RF-5 added 2026-10-30) | — |
 | — | Initiative 14 (DP-0..DP-3, deployment patterns) — unscheduled (2026-11-14) | — |
-| **Status** | Sprints 1–11, 13 and 15–30 done; 12 and 14 parked. The August estimate this row carried (~22 weeks) described a plan re-ordered twice since | — |
+| **Status** | Sprints 1–11, 13 and 15–31 done; 12 and 14 parked. The August estimate this row carried (~22 weeks) described a plan re-ordered twice since | — |
 
 **Execution order from 2026-10-22** (followed through Sprint 11, finished 2026-11-15; kept as the record of why). Finish Sprint 9 (#452). Then Sprints 22 to 28, in
 order; inside them, Phase 3 runs alongside Phase 2. Then Sprint 29, then Sprints 10 and 11 on top of the new
