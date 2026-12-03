@@ -8,6 +8,36 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+## [3.9.0] — 2026-12-02
+
+The subtraction release. Three subsystems that were off by default or did nothing are removed
+on usage grounds, not measurement (DEL-3): the cloud fallback, the agent layer, and three
+settings nothing read. An unused subsystem costs more than its recovery from git would.
+
+A minor, by the policy's test that an upgrade asks nothing of the operator, on the same
+reasoning as 3.8.0. It removes settings and response fields, which the policy's examples list
+as major; none needs any action. Every removed setting was off by default and is now ignored,
+and the removed fields described features that never ran unless switched on.
+
+**Upgrading from 3.8.0.**
+
+- No migrations. The `documents.local_only` column stays, unused.
+- Sixteen settings are ignored and can be removed from `.env`: the seven `CLOUD_*`
+  settings, the eight agent and model-router settings, and `MODEL_ALLOW_OVERSIZED`.
+- If `CLOUD_API_KEY` was set, the key is no longer read and can be revoked at the provider.
+- A Prometheus alert or Grafana panel on `llm_cost_usd_total` goes quiet; the bundled
+  dashboard's "Cloud spend" panel is gone.
+- An API client reading a chat's `model_used`, a plan's `tools`, or `/api/status`'s
+  `model_router`, `aggregator_agent` and `model_routing` no longer finds them.
+
+### Changed
+
+- **Dependencies: minor and patch updates (#578),** httpx 0.29.0, pypdf 7.2.0, pymupdf 2.2,
+  markdown 3.11.4 and reportlab 5.1.2. httpx is a `0.x` minor, which the drift report counts
+  as breaking; the Ollama client and `safe_fetch` both run on it, and the full CI set passed.
+- **CI actions (#577):** the three `codeql-action` steps together to 4.39.5,
+  `cosign-installer` 4.1.4 and `sbom-action` 0.24.4.
+
 ### Removed
 
 - **The cloud fallback (DEL-3c).** When the local model's answer looked like a refusal, chat
@@ -33,7 +63,7 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   pipeline. ADR-6 recorded them as a pipeline wearing agent vocabulary; it stands, amended. The
   MCP servers stay, and chat still reaches them through `MCP_ENABLED`. The planner no longer
   asks the model for a `tools` list, which nothing read and the chat showed as badges for tools
-  that never ran. A user's model override is unchanged. **Upgrading:** the seven settings are
+  that never ran. A user's model override is unchanged. **Upgrading:** the eight settings are
   ignored and can be removed from `.env`. `/api/status` no longer carries `model_router` or
   `aggregator_agent` under `features`, nor a `model_routing` block, and a chat's plan no longer
   has a `tools` field.
@@ -1590,7 +1620,8 @@ eighth closed on 2026-08-27 and the gate was lifted on 2026-08-31.
   of three carrying a runtime dependency.
 - **`requirements.lock.txt`**, which neither Docker nor CI installed and nothing validated.
 
-[Unreleased]: https://github.com/jwvanderstam/LocalChat/compare/v3.8.0...HEAD
+[Unreleased]: https://github.com/jwvanderstam/LocalChat/compare/v3.9.0...HEAD
+[3.9.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.8.0...v3.9.0
 [3.8.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.5.0...v3.6.0
