@@ -18,11 +18,11 @@ click==8.5.0
     # via
     #   -c requirements.txt
     #   import-linter
-coverage[toml]==7.17.5
+coverage[toml]==7.18.0
     # via
     #   -r requirements-dev.in
     #   pytest-cov
-faker==40.63.0
+faker==40.69.0
     # via -r requirements-dev.in
 freezegun==1.5.5
     # via -r requirements-dev.in

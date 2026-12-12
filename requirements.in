@@ -41,8 +41,8 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Web Framework — FastAPI (ASGI)
-fastapi==0.165.0
-uvicorn[standard]==0.54.0
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
 httpx==0.29.0          # async inference + sync admin/embedding client
 
 Werkzeug==3.1.9  # used by src/db/users.py for password hashing (werkzeug.security)
@@ -55,19 +55,19 @@ PyJWT==2.15.1                       # JWT — HS256 over hashlib; pure Python, n
 slowapi==0.1.10                     # Rate limiting for FastAPI/Starlette
 
 # Database — PostgreSQL + pgvector
-psycopg[binary]==3.3.9
-psycopg-pool==3.3.3
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
 
 # Database migrations
 alembic==1.20.1
-sqlalchemy==2.1.9  # required by alembic; postgresql+psycopg dialect for psycopg3
+sqlalchemy==2.1.10  # required by alembic; postgresql+psycopg dialect for psycopg3
 
 # Validation
 pydantic==2.14.4
 email-validator==2.4.0
 
 # Document Processing
-pypdf==7.2.0
+pypdf==7.3.1
 pdfplumber==0.11.11  # Enhanced PDF extraction with table support
 pdfminer.six==20260107  # Pinned: pdfplumber 0.11.10 requires exactly this version
 # Layout-aware PDF extraction for column-heavy documents (optional). Since 2.0 the
@@ -83,7 +83,7 @@ onnxruntime==1.32.0
 langdetect==1.0.9      # Language detection for multilingual document support
 python-docx==1.2.0
 python-pptx==1.0.2
-reportlab==5.1.2             # PDF export for conversation download (optional)
+reportlab==5.1.3             # PDF export for conversation download (optional)
 openpyxl==3.1.5         # Excel (.xlsx) ingestion
 h11==0.16.0        # Pinned directly: 0.16.0 fixes CVE-2025-43859 (HTTP request smuggling)
 
