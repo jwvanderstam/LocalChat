@@ -37,7 +37,7 @@ click==8.5.0
     #   ddgs
     #   huggingface-hub
     #   uvicorn
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   -r requirements.in
     #   pdfminer-six
