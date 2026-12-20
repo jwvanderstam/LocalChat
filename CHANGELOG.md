@@ -10,10 +10,14 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
-- **Dependencies: minor and patch updates (#583, #586),** FastAPI 0.166, uvicorn 0.56,
+- **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
+  OAuth tokens stored at rest; 500 tokens encrypted under 50.0.2 all decrypted under 51.0.1.
+  Version 51.0.0 refused some existing Fernet keys and tokens, which 51.0.1 fixes.
+- **Dependencies: minor and patch updates (#583, #586, #588),** FastAPI 0.167, uvicorn 0.56,
   psycopg 3.3.10, psycopg-pool 3.3.4, SQLAlchemy 2.1.10, pypdf 7.3.1, reportlab 5.1.3 and
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
+- **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
 
 ## [3.9.0] — 2026-12-03
 
