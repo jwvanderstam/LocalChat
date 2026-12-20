@@ -256,7 +256,8 @@ a gain of one deleted heading.
 client ([ADR-4](docs/ADR.md)), so the package is in neither lock and not in the image. The
 `pip-audit --ignore-vuln CVE-2026-114612` suppression went with it, and the step again runs
 with no suppressions. Kept at its number, like item 2, because other documents cite the
-items below it by number. What the entry recorded while it was open:
+items below it by number. (That client was removed in v3.9.0 with the cloud fallback it
+served, DEL-3.) What the entry recorded while it was open:
 
 
 - **What**: `litellm` 1.97.0 is in the image. CVE-2026-114612 (published 2026-10-29) is a

@@ -10,7 +10,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/config.py` | All configuration constants, loads `.env` |
 | `src/models.py` | Pydantic request/response models |
 | `src/security_fastapi.py` | JWT (`PyJWT`), rate limiting (`slowapi`), CORS (Starlette middleware), `setup_security_headers()` (CSP + nosniff + referrer + framing + HSTS); `resolve_principal()` — the one place a caller is identified: decode, fail-closed revocation, and the role read from the database |
-| `src/monitoring.py` | `MetricsCollector`, `export_prometheus_metrics`, `get_metrics`; `record_llm_usage` — per-call token and cloud-cost counters labelled by model and path only (OBS-1a); `MetricsMiddleware` (ASGI) for request timing; `compute_health_status` — live-probes the database through the pool (5 s TTL) rather than echoing a boot-time flag |
+| `src/monitoring.py` | `MetricsCollector`, `export_prometheus_metrics`, `get_metrics`; `record_llm_usage` — per-call token counters labelled by model and path only (OBS-1a); `MetricsMiddleware` (ASGI) for request timing; `compute_health_status` — live-probes the database through the pool (5 s TTL) rather than echoing a boot-time flag |
 | `src/ollama_client.py` | `OllamaClient` singleton — chat (stream + non-stream), embedding, model CRUD, vision, GPU info; `estimate_model_footprint()`; TTL-cached model list (60 s) and running models (5 s) |
 | `src/gpu/__init__.py` | GPU package — re-exports `GpuBackend`, `detect`, and backend classes |
 | `src/gpu/backends.py` | `GpuBackend` Protocol + `NvidiaBackend`, `AmdBackend` (stub), `AppleBackend`, `CpuBackend`; `detect(force)` factory (MM-1) |

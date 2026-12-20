@@ -8,7 +8,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
-## [3.9.0] — 2026-12-02
+### Changed
+
+- **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
+  OAuth tokens stored at rest; 500 tokens encrypted under 50.0.2 all decrypted under 51.0.1.
+  Version 51.0.0 refused some existing Fernet keys and tokens, which 51.0.1 fixes.
+- **Dependencies: minor and patch updates (#583, #586, #588),** FastAPI 0.167, uvicorn 0.56,
+  psycopg 3.3.10, psycopg-pool 3.3.4, SQLAlchemy 2.1.10, pypdf 7.3.1, reportlab 5.1.3 and
+  filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
+  breaking; the full CI set passed.
+- **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+
+## [3.9.0] — 2026-12-03
 
 The subtraction release. Three subsystems that were off by default or did nothing are removed
 on usage grounds, not measurement (DEL-3): the cloud fallback, the agent layer, and three
@@ -27,8 +38,9 @@ and the removed fields described features that never ran unless switched on.
 - If `CLOUD_API_KEY` was set, the key is no longer read and can be revoked at the provider.
 - A Prometheus alert or Grafana panel on `llm_cost_usd_total` goes quiet; the bundled
   dashboard's "Cloud spend" panel is gone.
-- An API client reading a chat's `model_used`, a plan's `tools`, or `/api/status`'s
-  `model_router`, `aggregator_agent` and `model_routing` no longer finds them.
+- An API client reading a chat's `model_used`, `tool_trace` or `partial_results`, a plan's
+  `tools`, or `/api/status`'s `model_router`, `aggregator_agent` and `model_routing` no
+  longer finds them.
 
 ### Changed
 
@@ -65,8 +77,9 @@ and the removed fields described features that never ran unless switched on.
   asks the model for a `tools` list, which nothing read and the chat showed as badges for tools
   that never ran. A user's model override is unchanged. **Upgrading:** the eight settings are
   ignored and can be removed from `.env`. `/api/status` no longer carries `model_router` or
-  `aggregator_agent` under `features`, nor a `model_routing` block, and a chat's plan no longer
-  has a `tools` field.
+  `aggregator_agent` under `features`, nor a `model_routing` block, a chat's plan no longer has a
+  `tools` field, and its `done` event no longer carries the aggregator's `tool_trace` and
+  `partial_results`.
 
 - **Three settings nothing read (DEL-3a).** `MODEL_ALLOW_OVERSIZED` was documented as letting
   a model that will not fit through "the guard", but that guard had no caller and went as dead
