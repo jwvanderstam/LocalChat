@@ -277,8 +277,8 @@ KEEP_TABLES_INTACT = True     # Don't split tables across chunks
 
 **Added 2026-08-27.** The sections above were written by hand and covered 45 of the 107
 values `src/config.py` reads. The 65 below were reachable, documented nowhere, and include
-the master switches for web search, tool calling, MCP, plugins, model routing and
-the cloud fallback — every one of them a feature you could not discover from this page.
+the master switches for web search, tool calling, MCP and plugins — every one of them a
+feature you could not discover from this page.
 
 Defaults are read from `src/config.py`; where a default is empty the feature is off or the
 credential is absent. `src/config.py` remains the single source of truth — nothing else in

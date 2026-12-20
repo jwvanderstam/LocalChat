@@ -1665,6 +1665,10 @@ reading notes. **Still open:** the P2-3 judge case category for model resistance
 
 ### OBS-1: Token accounting per request, and cost where there is one ◐ (OBS-1a built 2026-10-09; OBS-1b optional)
 
+> **The cost half is gone since v3.9.0 (DEL-3, 2026-11-30).** It counted only the cloud
+> fallback's spend, so `llm_cost_usd_total` and its dashboard panel went with the fallback.
+> The token counters stay. The text below is the ticket as built.
+
 **The gap.** `/api/metrics` and the Grafana dashboard (`docs/grafana-dashboard.json`, 16
 panels) cover traffic, retrieval latency, cache and connector sync. Nothing records how
 many tokens a request consumed: no `prompt_eval_count`, `eval_count` or `usage` is read
