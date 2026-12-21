@@ -51,7 +51,7 @@ email-validator==2.4.0
     # via -r requirements.in
 et-xmlfile==2.0.0
     # via openpyxl
-fastapi==0.167.0
+fastapi==0.168.3
     # via -r requirements.in
 filelock==4.3.0
     # via
@@ -196,7 +196,7 @@ pymupdf4llm==2.2
     # via
     #   pymupdf
     #   pymupdf-layout
-pypdf==7.3.1
+pypdf==7.4.1
     # via -r requirements.in
 pypdfium2==5.15.2
     # via pdfplumber
@@ -206,7 +206,7 @@ python-dotenv==1.2.4
     # via
     #   -r requirements.in
     #   uvicorn
-python-multipart==0.0.34
+python-multipart==0.0.36
     # via -r requirements.in
 python-pptx==1.0.2
     # via -r requirements.in
@@ -216,7 +216,7 @@ pyyaml==6.0.3
     #   pymupdf
     #   transformers
     #   uvicorn
-redis==8.2.0
+redis==8.2.1
     # via -r requirements.in
 regex==2026.7.19
     # via transformers
@@ -294,7 +294,7 @@ typing-inspection==0.4.4
     #   pydantic
 urllib3==2.8.0
     # via requests
-uvicorn[standard]==0.56.0
+uvicorn[standard]==0.58.0
     # via -r requirements.in
 uvloop==0.22.1
     # via uvicorn

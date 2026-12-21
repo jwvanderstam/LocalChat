@@ -41,14 +41,14 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Web Framework — FastAPI (ASGI)
-fastapi==0.167.0
-uvicorn[standard]==0.56.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
 httpx==0.29.0          # async inference + sync admin/embedding client
 
 Werkzeug==3.1.9  # used by src/db/users.py for password hashing (werkzeug.security)
 
 # Caching
-redis==8.2.0  # Redis cache backend (optional but recommended)
+redis==8.2.1  # Redis cache backend (optional but recommended)
 
 # Security
 PyJWT==2.15.1                       # JWT — HS256 over hashlib; pure Python, no ecdsa (P2-6)
@@ -67,7 +67,7 @@ pydantic==2.14.4
 email-validator==2.4.0
 
 # Document Processing
-pypdf==7.3.1
+pypdf==7.4.1
 pdfplumber==0.11.11  # Enhanced PDF extraction with table support
 pdfminer.six==20260107  # Pinned: pdfplumber 0.11.10 requires exactly this version
 # Layout-aware PDF extraction for column-heavy documents (optional). Since 2.0 the
@@ -103,7 +103,7 @@ psutil==7.2.2
 numpy==2.5.5
 
 # Multipart form handling
-python-multipart==0.0.34
+python-multipart==0.0.36
 
 # Markdown rendering
 markdown==3.11.4
