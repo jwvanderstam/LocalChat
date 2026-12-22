@@ -16,9 +16,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   could not load the configuration without a password it was not given. Chat fell back to
   searching in-process every time, so nothing it does changes. Gone with them are
   `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
-  `mcp_servers` in the `/api/status` reply. Stop the old containers before upgrading, with
-  `docker compose --profile mcp down`; `docker compose up -d --remove-orphans` clears
-  leftovers afterwards.
+  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
+  profile, remove its containers before you pull, or they keep running with those credentials:
+  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
 
 ### Security
 

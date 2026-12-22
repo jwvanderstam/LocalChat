@@ -244,7 +244,7 @@ The maintainer overrode it. What the job buys is the one thing no other check se
 the shipped `docker-compose.yml` and `docker-compose.nginx.yml` booted *together* and
 then attacked over the wire.
 
-It is also the one required check that boots the whole stack and drives them through
+It is also the one required check that boots the whole stack and drives it through
 TLS, so it has the most flake surface of the set. If it goes red, read the probe output
 before assuming a regression — and do not relax a probe to clear a run, the same rule
 `perf-canary` carries.

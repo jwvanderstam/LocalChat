@@ -116,6 +116,9 @@ reclaims toward, which would make a service a likelier eviction victim, not a pr
 
 ## Upgrade
 
+Read the release's **Upgrading** notes in the [CHANGELOG](../CHANGELOG.md) first: some steps
+come before the pull.
+
 ```bash
 git pull
 docker compose up -d --build
