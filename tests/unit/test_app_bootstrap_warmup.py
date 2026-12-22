@@ -6,8 +6,7 @@ Tests for the startup warm-up helpers and subsystem initializers in
 src/app_bootstrap.py — every subsystem is I/O, mocked at its boundary here.
 """
 
-import types
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -223,55 +222,30 @@ class TestInitDatabaseService:
 class TestRunAlembicMigrations:
     """Test _run_alembic_migrations (src/app_bootstrap.py)."""
 
-    def test_skips_when_alembic_not_installed(self):
+    def test_upgrades_to_head(self):
         from src.app_bootstrap import _run_alembic_migrations
 
-        with patch.dict("sys.modules", {"alembic.command": None, "alembic.config": None}):
-            _run_alembic_migrations()  # must not raise
-
-    def test_skips_when_alembic_ini_file_missing(self):
-        from src.app_bootstrap import _run_alembic_migrations
-
-        with patch("pathlib.Path.exists", return_value=False):
-            _run_alembic_migrations()  # must not raise
-
-    def test_applies_migrations_successfully(self):
-        from src.app_bootstrap import _run_alembic_migrations
-
-        mock_command = types.ModuleType("alembic.command")
-        mock_command.upgrade = Mock()
-        mock_config_mod = types.ModuleType("alembic.config")
-        mock_config_mod.Config = Mock(return_value=Mock())
-        mock_alembic_pkg = types.ModuleType("alembic")
-        mock_alembic_pkg.command = mock_command
-        mock_alembic_pkg.config = mock_config_mod
-
-        with patch.dict("sys.modules", {
-            "alembic": mock_alembic_pkg,
-            "alembic.command": mock_command,
-            "alembic.config": mock_config_mod,
-        }):
+        with patch("src.app_bootstrap.command.upgrade") as upgrade:
             _run_alembic_migrations()
 
-        mock_command.upgrade.assert_called_once()
+        (cfg, target), _ = upgrade.call_args
+        assert target == "head"
+        assert cfg.get_main_option("script_location").endswith("migrations")
 
-    def test_logs_and_does_not_raise_when_migration_fails(self):
-        from src.app_bootstrap import _run_alembic_migrations
+    def test_a_failed_migration_stops_the_start(self):
+        """It was logged and the app served the unmigrated schema, row-level security included."""
+        from src.app_bootstrap import _init_database_service
 
-        mock_command = types.ModuleType("alembic.command")
-        mock_command.upgrade = Mock(side_effect=RuntimeError("boom"))
-        mock_config_mod = types.ModuleType("alembic.config")
-        mock_config_mod.Config = Mock(return_value=Mock())
-        mock_alembic_pkg = types.ModuleType("alembic")
-        mock_alembic_pkg.command = mock_command
-        mock_alembic_pkg.config = mock_config_mod
+        app = MagicMock()
+        app.state.startup_status = {}
+        db = MagicMock()
+        db.initialize.return_value = (True, "Connected")
 
-        with patch.dict("sys.modules", {
-            "alembic": mock_alembic_pkg,
-            "alembic.command": mock_command,
-            "alembic.config": mock_config_mod,
-        }):
-            _run_alembic_migrations()  # must not raise
+        with patch("src.app_bootstrap.command.upgrade", side_effect=RuntimeError("boom")):
+            with pytest.raises(RuntimeError, match="boom"):
+                _init_database_service(app, db)
+
+        db.use_app_identity.assert_not_called()
 
 
 class TestLoadPlugins:

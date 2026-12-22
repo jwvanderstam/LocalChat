@@ -11,7 +11,13 @@ import secrets
 import shutil
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
+
+from alembic import command
+from alembic.config import Config
+from alembic.script.revision import ResolutionError
+from alembic.util import CommandError
 
 from . import config
 from .utils.logging_config import get_logger, setup_logging
@@ -41,27 +47,22 @@ def _preserve_root_logging() -> Iterator[None]:
 
 
 def _run_alembic_migrations() -> None:
-    """Apply any pending Alembic migrations after _ensure_extensions_and_tables() succeeds."""
-    from pathlib import Path
-    try:
-        import alembic.command
-        import alembic.config as alembic_config
-    except ImportError:
-        logger.warning("alembic not installed — skipping migration step")
-        return
+    """Bring the schema to head, or raise: row-level security is part of the schema.
 
-    ini_path = Path(__file__).resolve().parent.parent / "alembic.ini"
-    if not ini_path.exists():
-        logger.warning("alembic.ini not found at %s — skipping migration step", ini_path)
-        return
-
+    A database already ahead of this code is the supported rollback (docs/DEPLOYMENT.md):
+    migrations are additive, so the older application runs on the newer schema.
+    """
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
     try:
-        cfg = alembic_config.Config(str(ini_path))
         with _preserve_root_logging():
-            alembic.command.upgrade(cfg, "head")
-        logger.info("Alembic migrations applied (or already at head)")
-    except Exception:
-        logger.exception("Alembic migration failed")
+            command.upgrade(cfg, "head")
+    except CommandError as exc:
+        # "head" always resolves, so the only revision that cannot be found is the database's.
+        if not isinstance(exc.__cause__, ResolutionError):
+            raise
+        logger.warning("The database schema is newer than this version (%s); left as it is", exc)
+        return
+    logger.info("Alembic migrations applied (or already at head)")
 
 
 def _drop_to_app_identity(db: Any) -> None:
@@ -272,8 +273,6 @@ def _load_plugins(app: Any) -> None:
     if not config.PLUGINS_ENABLED:
         logger.info("[PLUGINS] Plugin loading disabled (PLUGINS_ENABLED=false)")
         return
-
-    from pathlib import Path
 
     from .tools import plugin_loader
 

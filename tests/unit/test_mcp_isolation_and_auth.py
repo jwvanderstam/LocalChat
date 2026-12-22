@@ -92,7 +92,7 @@ class TestEnablingMcpDoesNotWidenTheScope:
         registry = MagicMock()
         registry.local_docs.call_tool.return_value = {"context": "ctx", "sources": []}
 
-        with patch.dict("sys.modules", {}), patch("src.mcp_client.mcp_registry", registry):
+        with patch("src.mcp_client.mcp_registry", registry):
             chat.try_mcp_rag("q", [], [0], WS)
 
         arguments = registry.local_docs.call_tool.call_args[0][1]
