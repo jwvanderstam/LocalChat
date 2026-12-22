@@ -8,8 +8,22 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Security
+
+- **A failed migration stops the start.** The error was logged and the app served whatever
+  schema was there. Row-level security is created and forced by migrations, so a failed
+  upgrade could leave workspaces without it while everything looked healthy. A database
+  newer than the code still starts, with a warning: that is the supported rollback.
+- **transformers 5.27.1** (was 5.16.1), for CVE-2026-145808, rated high: `transformers serve`
+  could be made to load an arbitrary model. LocalChat loads its reranker in-process and never
+  runs that server. The bump brings huggingface-hub 2.8 with it.
+- **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
+  and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+
 ### Changed
 
+- **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
+  rendered at every start, about three seconds.
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
   OAuth tokens stored at rest; 500 tokens encrypted under 50.0.2 all decrypted under 51.0.1.
   Version 51.0.0 refused some existing Fernet keys and tokens, which 51.0.1 fixes.

@@ -1,6 +1,7 @@
 """Unit tests for src/docs/service.py (DocsService)."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -120,18 +121,20 @@ class TestGetFragment:
         assert "other" not in fragment
 
 
-class TestReloadAll:
-    def test_picks_up_file_edit(self, tmp_path):
-        path = _write(tmp_path, "doc.md", "# Title\n\nOriginal content.\n")
+class TestRenderingIsLazy:
+    def test_loading_renders_nothing_and_reading_renders_once(self, tmp_path):
+        """Rendering the whole catalogue at load cost every start about three seconds."""
+        _write(tmp_path, "doc.md", "# Title\n\ntext\n")
         service = DocsService(root_dir=tmp_path, catalogue=[("doc", "doc.md")])
-        service.load_all()
-        assert "Original content." in service.get_doc("doc").html
 
-        path.write_text("# Title\n\nUpdated content.\n", encoding="utf-8")
-        service.reload_all()
+        with patch("src.docs.service.markdown.markdown", return_value="<p>html</p>") as render:
+            service.load_all()
+            service.list_docs()
+            assert render.call_count == 0
 
-        assert "Updated content." in service.get_doc("doc").html
-        assert "Original content." not in service.get_doc("doc").html
+            assert service.get_doc("doc").html == "<p>html</p>"
+            assert service.get_doc("doc").html == "<p>html</p>"
+            assert render.call_count == 1
 
 
 @pytest.mark.unit
