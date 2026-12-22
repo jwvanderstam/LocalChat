@@ -10,6 +10,7 @@ Covers:
 
 import hashlib
 import os
+import tempfile
 import time
 from unittest.mock import MagicMock, patch
 
@@ -74,6 +75,54 @@ class TestLocalFolderConnector:
             c.poll()
         away.rename(folder)
         assert c.poll() == []
+
+    def test_an_unreadable_subfolder_keeps_its_files_and_stops_nothing_else(
+        self, tmp_path, monkeypatch
+    ):
+        locked = tmp_path / "locked"
+        locked.mkdir()
+        (locked / "kept.txt").write_text("k")
+        gone = tmp_path / "gone.txt"
+        gone.write_text("g")
+        c = self._make(str(tmp_path))
+        c.poll()
+        scandir = os.scandir
+
+        def refuse(path):
+            if str(path) == str(locked):
+                raise PermissionError(13, "Permission denied", str(path))
+            return scandir(path)
+
+        monkeypatch.setattr(os, "scandir", refuse)
+        gone.unlink()
+        (tmp_path / "new.txt").write_text("n")
+        during = [(e.event_type, e.source.filename) for e in c.poll()]
+        monkeypatch.undo()
+        (locked / "kept.txt").unlink()
+        after = [(e.event_type, e.source.filename) for e in c.poll()]
+        assert (during, after) == (
+            [(EventType.ADDED, "new.txt"), (EventType.DELETED, "gone.txt")],
+            [(EventType.DELETED, "kept.txt")],
+        )
+
+    @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
+    def test_an_empty_mount_point_left_by_a_lost_volume_deletes_nothing(self, tmp_path):
+        volume, mount = tmp_path / "volume", tmp_path / "mount"
+        volume.mkdir()
+        (volume / "a.txt").write_text("a")
+        mount.symlink_to(volume)
+        c = self._make(str(mount))
+        c.poll()
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+            mount.unlink()
+            mount.symlink_to(other)
+            with pytest.raises(OSError, match="not mounted"):
+                c.poll()
+            mount.unlink()
+        mount.symlink_to(volume)
+        assert c.poll() == []
+        (volume / "a.txt").unlink()
+        assert [e.event_type for e in c.poll()] == [EventType.DELETED]
 
     def test_a_file_that_vanishes_during_the_scan_does_not_hide_the_others(self, tmp_path):
         (tmp_path / "a.txt").write_text("a")
@@ -409,6 +458,15 @@ class TestSyncWorker:
             w._sync_one(connector)
         connector.poll.assert_not_called()
         w._registry.remove.assert_not_called()
+
+    def test_an_interval_of_zero_does_not_sync_on_every_tick(self):
+        w = self._make_worker()
+        w._db.connectors.remove_abandoned.return_value = []
+        w._db.connectors.interval.return_value = 0
+        connector = MagicMock(connector_id="c-1")
+        connector.poll.return_value = []
+        w._sync_one(connector)
+        assert (connector.poll.call_count, w._is_due(connector)) == (1, False)
 
     def test_one_failing_sync_does_not_end_the_worker(self):
         broken, healthy = MagicMock(connector_id="broken"), MagicMock(connector_id="healthy")

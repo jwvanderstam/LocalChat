@@ -61,10 +61,6 @@ def resolve_allowed_root(path: str) -> str | None:
     return None
 
 
-def _raise(error: OSError) -> None:
-    raise error
-
-
 class LocalFolderConnector(BaseConnector):
     """Watches a local directory and emits events for changed files."""
 
@@ -120,23 +116,38 @@ class LocalFolderConnector(BaseConnector):
             metadata={"full_path": file_path},
         )
 
-    def _scan(self) -> _Snapshot:
+    def _scan(self, previous: _Snapshot) -> _Snapshot:
         """Scan the watched folder and return {path: mtime}.
 
-        Raises OSError when any of it cannot be read: a file missing from the snapshot
-        is reported as deleted, and an unreadable folder has deleted nothing.
+        A file missing from the snapshot is reported as deleted, and what cannot be read has
+        deleted nothing. So an unreadable watched folder raises OSError, and an unreadable
+        subfolder or file keeps its entries from *previous*.
         """
+        root = self.config.get("path", "")
         snapshot: _Snapshot = {}
         recursive = self.config.get("recursive", True)
-        for dirpath, dirs, filenames in os.walk(self.config.get("path", ""), onerror=_raise):
+
+        def keep(error: OSError) -> None:
+            unread = str(error.filename)
+            if unread == root:
+                raise error
+            if isinstance(error, FileNotFoundError):
+                return  # deleted since it was listed, or a dangling link
+            logger.warning(f"[LocalFolder] Cannot read {unread}: {error.strerror}")
+            snapshot.update({
+                path: mtime for path, mtime in previous.items()
+                if path == unread or path.startswith(os.path.join(unread, ""))
+            })
+
+        for dirpath, dirs, filenames in os.walk(root, onerror=keep):
             if not recursive:
                 dirs.clear()
             for path in (os.path.join(dirpath, name) for name in filenames):
                 if self._is_watched(path):
                     try:
                         snapshot[path] = os.stat(path).st_mtime
-                    except FileNotFoundError:
-                        continue  # deleted since it was listed, or a dangling link
+                    except OSError as error:
+                        keep(error)
         return snapshot
 
     # ------------------------------------------------------------------
@@ -144,12 +155,16 @@ class LocalFolderConnector(BaseConnector):
     # ------------------------------------------------------------------
 
     def list_sources(self) -> list[DocumentSource]:
-        return [self._build_source(p) for p in self._scan()]
+        return [self._build_source(p) for p in self._scan({})]
 
     def poll(self) -> list[DocumentEvent]:
         """Diff current snapshot against the stored one; return change events."""
         previous: _Snapshot = getattr(self, "_snapshot", {})
-        current = self._scan()
+        root = self.config.get("path", "")
+        device = os.stat(root).st_dev
+        current = self._scan(previous)
+        if previous and not current and device != self._device:
+            raise OSError(f"{root} is empty and on another device: its volume is not mounted")
 
         events: list[DocumentEvent] = []
 
@@ -167,6 +182,7 @@ class LocalFolderConnector(BaseConnector):
                 ))
 
         self._snapshot: _Snapshot = current
+        self._device: int = device
         if events:
             logger.info(f"[LocalFolder] {len(events)} event(s) from {self.config.get('path')}")
         return events

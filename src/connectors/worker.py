@@ -127,7 +127,7 @@ class SyncWorker:
         interval = self._db.connectors.interval(connector_id)
         if interval is None:
             return
-        self._next_run[connector_id] = time.monotonic() + interval
+        self._next_run[connector_id] = time.monotonic() + (interval or _RETRY)
 
         started = time.time()
         counts = {"added": 0, "updated": 0, "deleted": 0}
@@ -202,8 +202,9 @@ class SyncWorker:
     def _name_for(self, connector: BaseConnector, source: DocumentSource) -> str:
         """The filename to ingest *source* under, which decides the document it replaces.
 
-        Its own document's name, or its file name. When another document has that name (an
-        upload, or a file in another folder), a name nothing else can hold.
+        Its file name, or a name nothing else can hold when another document has that one
+        (an upload, or a file in another folder). A document keeps the one it was given; it
+        is renamed when its file is.
         """
         name = os.path.basename(source.filename)
         if not connector.workspace_id:
@@ -212,14 +213,18 @@ class SyncWorker:
         known = self._db.connectors.find_document(
             connector.connector_id, item, name, scope=connector.workspace_id
         )
-        if known:
+        stem, extension = os.path.splitext(name)
+        suffix = hashlib.sha256(f"{connector.connector_id}:{item}".encode()).hexdigest()[:8]
+        unique = f"{stem} ({suffix}){extension}"
+        if known in (name, unique):
             return known
         taken, _ = self._db.documents.exists(name, connector.workspace_id)
-        if not taken:
-            return name
-        stem, extension = os.path.splitext(name)
-        unique = hashlib.sha256(f"{connector.connector_id}:{item}".encode()).hexdigest()[:8]
-        return f"{stem} ({unique}){extension}"
+        chosen = unique if taken else name
+        if known:
+            self._db.connectors.rename_document(
+                connector.connector_id, known, chosen, scope=connector.workspace_id
+            )
+        return chosen
 
     def _reingest_loop(self) -> None:
         """Periodically re-ingest documents older than REINGEST_MAX_AGE_HOURS."""

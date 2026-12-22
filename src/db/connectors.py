@@ -33,6 +33,8 @@ _CREATOR_LOST_ACCESS = """
     )
 """
 
+_WORKSPACE = "d.workspace_id"
+
 # The documents a connector answers for: its own, and those of a connector that is gone.
 # A document without ``source_item`` is known by its name.
 _OWN_OR_ORPHANED = """
@@ -366,7 +368,7 @@ class ConnectorsRepository:
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot look up a synced document: DB not connected")
-        scope_sql, scope_params = scope_predicate(scope, "d.workspace_id")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -378,6 +380,20 @@ class ConnectorsRepository:
                 row = cur.fetchone()
         return str(row[0]) if row else None
 
+    def rename_document(self, connector_id: str, name: str, new_name: str, *, scope: Scope) -> None:
+        """Rename a synced document whose file was renamed at the source."""
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot rename a synced document: DB not connected")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
+        with self._db.get_connection(scope=scope) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE documents d SET filename = %s "
+                    f"WHERE d.filename = %s AND {_OWN_OR_ORPHANED}" + scope_sql,  # nosec B608  # constant fragment
+                    (new_name, name, connector_id, *scope_params),
+                )
+                conn.commit()
+
     def claim_document(
         self, doc_id: int, connector_id: str, source_item: str, *, scope: Scope
     ) -> None:
@@ -385,7 +401,7 @@ class ConnectorsRepository:
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot claim a synced document: DB not connected")
         from psycopg.types.json import Jsonb
-        scope_sql, scope_params = scope_predicate(scope, "d.workspace_id")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -407,7 +423,7 @@ class ConnectorsRepository:
         """
         if not self._db.is_connected:
             return False
-        scope_sql, scope_params = scope_predicate(scope, "d.workspace_id")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cur:
                 cur.execute(

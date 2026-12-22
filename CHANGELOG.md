@@ -36,10 +36,12 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   the source removed none. Documents already stored under such a name are not renamed; retire
   them by hand after the next sync. A file whose name another document in the workspace
   already has, such as an upload or a file in another folder, is stored beside it as
-  `name (1a2b3c4d).docx` and never replaces it.
+  `name (1a2b3c4d).docx` and never replaces it. A file renamed at the source renames its
+  document. Uploading over a synced document makes it an upload, which no sync touches.
 - **A local folder that cannot be read no longer empties the workspace.** An unreadable folder
   looked like an empty one, so every document from it was retired. The sync now fails and is
-  tried again.
+  tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
+  subfolder keeps its documents while the rest syncs.
 - **One failing connector no longer stops the others.** An unexpected error in a sync ended
   the worker until the next restart.
 

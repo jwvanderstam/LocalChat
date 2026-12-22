@@ -142,6 +142,43 @@ def test_a_synced_file_leaves_an_upload_of_the_same_name_alone(database, world):
     assert world.sync(connector, EventType.DELETED) == [upload]
 
 
+def test_an_upload_over_a_synced_document_belongs_to_the_person(
+    database, processor, world, tmp_path
+):
+    connector = world.connect(world.leaver)
+    (doc,) = world.sync(connector, EventType.ADDED, OLD)
+    mine = b"The notes a person wrote about hall B, uploaded under the same name as the synced file."
+    (tmp_path / NAME).write_bytes(mine)
+    assert processor.ingest_document(str(tmp_path / NAME), workspace_id=world.workspace)[2] == doc
+    world.sync(connector, EventType.MODIFIED, NEW)
+    world.sync(connector, EventType.ADDED, OLD, item="b/plan.txt")
+    beside = _contents(database, world.workspace)
+    assert (len(beside), beside[doc]) == (3, mine.decode())
+    world.sync(connector, EventType.DELETED, item="b/plan.txt")
+    assert world.sync(connector, EventType.DELETED) == [doc]
+
+
+@pytest.mark.parametrize("data", [OLD, NEW], ids=["renamed only", "changed too"])
+def test_a_file_renamed_at_the_source_renames_its_document(database, world, data):
+    connector = world.connect(world.leaver)
+    first = world.sync(connector, EventType.ADDED, OLD, item="id-1")
+    renamed = world.sync(connector, EventType.MODIFIED, data, name="Final plan.md", item="id-1")
+    names = [d["filename"] for d in database.documents.list_all(scope=world.workspace)]
+    assert (renamed, names) == (first, ["Final plan.md"])
+    assert _contents(database, world.workspace) == {first[0]: data.decode()}
+
+
+def test_a_file_renamed_to_a_taken_name_does_not_replace_its_holder(database, world):
+    upload = database.documents.insert(
+        "taken.txt", "uploaded", workspace_id=world.workspace, scope=world.workspace
+    )
+    connector = world.connect(world.leaver)
+    doc = max(world.sync(connector, EventType.ADDED, OLD, item="id-1"))
+    for _ in range(2):
+        world.sync(connector, EventType.MODIFIED, NEW, name="taken.txt", item="id-1")
+    assert _contents(database, world.workspace) == {upload: "uploaded", doc: NEW.decode()}
+
+
 def test_two_connectors_with_the_same_file_name_keep_their_own_documents(database, world):
     first, second = world.connect(world.leaver), world.connect(world.leaver)
     (doc,) = world.sync(first, EventType.ADDED, OLD)

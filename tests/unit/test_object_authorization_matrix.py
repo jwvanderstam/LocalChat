@@ -67,6 +67,7 @@ SCOPED_METHODS = {
     "connectors.get",
     "connectors.update",
     "connectors.retire",
+    "connectors.rename_document",
     "connectors.retire_document",
     # P2-1b-ii: the filters where `workspace_id=None` used to mean every workspace.
     "documents.search_similar",
