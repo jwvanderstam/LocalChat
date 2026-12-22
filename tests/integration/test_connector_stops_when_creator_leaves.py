@@ -1,15 +1,16 @@
-"""CONN-1 — a connector stops syncing once the user who created it has lost access.
+"""CONN-1 — a connector is removed once the user who created it has lost access.
 
 A connector spends its creator's OAuth token and publishes into their workspace, so losing
-the membership or the account ends it: the next sync ingests nothing and the connector is
-retired, while the documents it already brought in stay. Decided in October 2026, and
-enforced by nothing until now. Drives the real `SyncWorker` and registry against Postgres.
+the membership or the account ends it: the next sync ingests nothing and deletes the
+connector, its sync log and any OAuth token nothing else spends. The documents it already
+brought in stay. Drives the real `SyncWorker` and registry against Postgres.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -78,6 +79,13 @@ def connect(database) -> Callable[..., SimpleNamespace]:
     return _connect
 
 
+def _give_token(database, c) -> None:
+    database.oauth_tokens.upsert(
+        user_id=c.creator, provider="microsoft", access_token="a", refresh_token="r",
+        expires_at=datetime.now(UTC) + timedelta(hours=1), scopes=[],
+    )
+
+
 def _leave_the_workspace(database, c) -> None:
     database.members.remove(c.workspace, c.creator)
 
@@ -91,7 +99,7 @@ def _deactivate_the_user(database, c) -> None:
 
 
 @pytest.mark.parametrize("lose_access", [_leave_the_workspace, _retire_the_user, _deactivate_the_user])
-def test_a_sync_after_the_creator_lost_access_ingests_nothing_and_retires_the_connector(
+def test_a_sync_after_the_creator_lost_access_ingests_nothing_and_removes_the_connector(
     database, connect, lose_access
 ):
     c = connect()
@@ -100,16 +108,46 @@ def test_a_sync_after_the_creator_lost_access_ingests_nothing_and_retires_the_co
     assert (c.sync(), c.is_live(), c.registry.get(c.id)) == (0, False, None)
 
 
-def test_the_sync_log_says_why_the_connector_stopped(database, connect):
+def test_nothing_of_the_connector_is_left_behind(database, connect):
     c = connect()
+    c.sync()
+    assert len(database.connectors.sync_history(c.id)) == 1
     _leave_the_workspace(database, c)
     c.sync()
-    assert database.connectors.sync_history(c.id)[0]["error"] == (
-        "Stopped: the user who created this connector no longer has access"
-    )
+    with database.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM connectors WHERE id = %s", (c.id,))
+        assert (cur.fetchone()[0], database.connectors.sync_history(c.id)) == (0, [])
 
 
-def test_documents_already_ingested_stay(database, connect):
+def test_the_creators_token_goes_with_their_last_connector(database, connect):
+    c = connect()
+    _give_token(database, c)
+    c.sync()
+    assert database.oauth_tokens.get(c.creator, "microsoft") is not None
+    _leave_the_workspace(database, c)
+    c.sync()
+    assert database.oauth_tokens.get(c.creator, "microsoft") is None
+
+
+def test_the_token_stays_while_another_connector_of_the_creator_spends_it(database, connect):
+    c = connect()
+    _give_token(database, c)
+    other = database.workspaces.create(f"other-{uuid.uuid4().hex[:8]}", owner_id=c.creator)
+    kept = database.connectors.create("webhook", "Kept", {}, workspace_id=other, created_by=c.creator)
+    _leave_the_workspace(database, c)
+    c.sync()
+    assert database.oauth_tokens.get(c.creator, "microsoft") is not None
+    assert database.connectors.get(kept, scope=other) is not None
+
+
+def test_a_disabled_connector_is_removed_by_the_next_sync_of_any_other(database, connect):
+    gone, running = connect(), connect()
+    database.connectors.update(gone.id, scope=gone.workspace, enabled=False)
+    _leave_the_workspace(database, gone)
+    assert (running.sync(), gone.is_live()) == (1, False)
+
+
+def test_documents_already_ingested_stay_and_name_no_connector(database, connect):
     c = connect()
     doc = database.documents.insert(
         "a.txt", "text", workspace_id=c.workspace, source_id=c.id, scope=c.workspace
@@ -117,6 +155,9 @@ def test_documents_already_ingested_stay(database, connect):
     _leave_the_workspace(database, c)
     c.sync()
     assert [d["id"] for d in database.documents.list_all(scope=c.workspace)] == [doc]
+    with database.get_connection(scope=c.workspace) as conn, conn.cursor() as cur:
+        cur.execute("SELECT source_id FROM documents WHERE id = %s", (doc,))
+        assert cur.fetchone()[0] is None
 
 
 def test_membership_of_another_workspace_does_not_keep_the_connector(database, connect):

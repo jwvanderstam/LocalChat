@@ -193,21 +193,23 @@ class ConnectorsRepository:
                 row = cur.fetchone()
         return int(row[0]) if row else None
 
-    def retire_if_creator_left(self, connector_id: str) -> bool:
-        """Soft-delete a connector whose creator lost access. True if it was retired.
+    def remove_abandoned(self) -> list[str]:
+        """Delete every live connector whose creator lost access; return their ids.
 
-        A connector publishes on its creator's authority, so that ends with the account or
-        the membership (CONN-1); a global admin needs no membership. ``deleted_by`` stays
-        NULL: no user did this. A connector older than ``created_by`` names nobody to check.
+        A connector publishes on its creator's authority, so it goes with the account or
+        the membership (CONN-1); a global admin needs no membership. Its sync log cascades,
+        its documents stay as ordinary ones, and the creator's OAuth tokens go once no
+        connector of theirs is left to spend them. A connector older than ``created_by``
+        names nobody to check.
         """
         if not self._db.is_connected:
-            raise DatabaseUnavailableError("Cannot check the connector's creator: DB not connected")
+            raise DatabaseUnavailableError("Cannot check connector creators: DB not connected")
         with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    UPDATE connectors c SET deleted_at = NOW()
-                    WHERE c.id = %s AND c.deleted_at IS NULL AND c.created_by IS NOT NULL
+                    DELETE FROM connectors c
+                    WHERE c.deleted_at IS NULL AND c.created_by IS NOT NULL
                       AND NOT EXISTS (
                           SELECT 1 FROM users u
                           LEFT JOIN workspace_members wm
@@ -215,12 +217,32 @@ class ConnectorsRepository:
                           WHERE u.id = c.created_by AND u.deleted_at IS NULL AND u.is_active
                             AND (u.role = 'admin' OR wm.user_id IS NOT NULL)
                       )
-                    """,
-                    (connector_id,),
+                    RETURNING c.id, c.created_by
+                    """
                 )
-                retired = cur.rowcount > 0
+                rows = cur.fetchall()
+                if not rows:
+                    return []
+                removed = [str(row[0]) for row in rows]
+                cur.execute(
+                    "UPDATE documents SET source_id = NULL WHERE source_id = ANY(%s)", (removed,)
+                )
+                cur.execute(
+                    """
+                    DELETE FROM oauth_tokens t
+                    WHERE t.user_id = ANY(%s) AND NOT EXISTS (
+                        SELECT 1 FROM connectors c
+                        WHERE c.created_by = t.user_id AND c.deleted_at IS NULL
+                    )
+                    """,
+                    ([row[1] for row in rows],),
+                )
                 conn.commit()
-        return bool(retired)
+        for connector_id, created_by in rows:
+            logger.warning(
+                f"[Connectors] Removed connector {connector_id}: its creator {created_by} lost access"
+            )
+        return removed
 
     def set_sync_status(
         self,

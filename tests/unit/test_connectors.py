@@ -372,12 +372,19 @@ class TestSyncWorker:
     def test_a_failed_creator_check_syncs_nothing_and_keeps_the_connector(self):
         w = self._make_worker()
         w._db.connectors.interval.return_value = 900
-        w._db.connectors.retire_if_creator_left.side_effect = RuntimeError("database gone")
+        w._db.connectors.remove_abandoned.side_effect = RuntimeError("database gone")
         connector = MagicMock(connector_id="c-1")
         w._sync_one(connector)
         connector.poll.assert_not_called()
         w._registry.remove.assert_not_called()
-        w._db.connectors.set_sync_status.assert_called_once_with("c-1", error="database gone")
+
+    def test_a_connector_removed_since_the_pass_listed_it_is_not_synced(self):
+        w = self._make_worker(registry=ConnectorRegistry())
+        w._db.connectors.interval.return_value = None
+        w._db.connectors.remove_abandoned.return_value = []
+        connector = MagicMock(connector_id="c-1")
+        w._sync_one(connector)
+        connector.poll.assert_not_called()
 
     def test_handle_delete_is_bound_to_the_connector_its_workspace_and_its_owner(self):
         mock_db = MagicMock()
