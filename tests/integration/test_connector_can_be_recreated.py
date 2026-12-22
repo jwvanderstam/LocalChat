@@ -1,0 +1,140 @@
+"""CONN-1 — a removed connection can be made again, and picks up the documents that stayed.
+
+Drives the real `SyncWorker` and `DocumentProcessor` against Postgres. The worker used to
+hand ingest a randomly named temporary file, and ingest names the document after its file:
+every change to a synced file added another document, and no delete event found one.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterator
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.connectors.base import DocumentEvent, DocumentSource, EventType
+from src.connectors.registry import ConnectorRegistry
+from src.connectors.worker import SyncWorker
+from tests.utils.fake_ollama import FakeOllama
+
+pytestmark = [pytest.mark.integration, pytest.mark.db]
+
+OLD = b"Quarterly maintenance covers the cooling units in hall B and the backup generators."
+NEW = b"Yearly maintenance covers the access control readers at both entrances instead."
+NAME = "plan.txt"
+
+
+@pytest.fixture(scope="module")
+def database():
+    from src.db import Database
+
+    db = Database()
+    ok, message = db.initialize()
+    if not ok or not db.is_connected:
+        pytest.skip(f"PostgreSQL is not available: {message}")
+
+    from src.app_bootstrap import _run_alembic_migrations
+
+    _run_alembic_migrations()
+    return db
+
+
+@pytest.fixture(scope="module")
+def processor(database) -> Iterator[object]:
+    from src.ollama_client import OllamaClient
+    from src.rag.processor import DocumentProcessor
+
+    server = FakeOllama()
+    base_url = server.start()
+    try:
+        yield DocumentProcessor(db=database, ollama_client=OllamaClient(base_url=base_url))
+    finally:
+        server.stop()
+
+
+@pytest.fixture
+def world(database, processor) -> Iterator[SimpleNamespace]:
+    """A workspace, and a way to connect a source to it and sync one event through it."""
+    tag = uuid.uuid4().hex[:8]
+    leaver = database.users.create(f"leaver-{tag}", "x")
+    owner = database.users.create(f"owner-{tag}", "x")
+    workspace = database.workspaces.create(f"again-{tag}", owner_id=owner)
+    database.members.add(workspace, leaver, "editor")
+    registry = ConnectorRegistry()
+    worker = SyncWorker(registry, database, processor)
+
+    def connect(creator: str):
+        config = {"secret": "s"}
+        connector_id = database.connectors.create(
+            "webhook", "Hook", config, workspace_id=workspace, created_by=creator
+        )
+        return registry.add(
+            connector_id, "webhook", config, workspace_id=workspace, owner_user_id=creator
+        )
+
+    def sync(connector, kind: EventType, data: bytes = b"", name: str = NAME) -> list[int]:
+        """Sync one event; return the ids of the workspace's live documents."""
+        event = DocumentEvent(kind, DocumentSource(source_id=name, filename=name))
+        connector.poll = MagicMock(return_value=[event])
+        connector.fetch = MagicMock(return_value=data)
+        worker._sync_one(connector)
+        return [d["id"] for d in database.documents.list_all(scope=workspace)]
+
+    def reconnect():
+        """The creator leaves, their connector is removed, and the owner connects again."""
+        database.members.remove(workspace, leaver)
+        assert worker._db.connectors.remove_abandoned() != []
+        return connect(owner)
+
+    yield SimpleNamespace(
+        workspace=workspace, leaver=leaver, connect=connect, sync=sync, reconnect=reconnect
+    )
+    database.workspaces.retire(workspace)
+
+
+def test_a_synced_document_carries_its_own_name(database, world):
+    world.sync(world.connect(world.leaver), EventType.ADDED, OLD)
+    assert [d["filename"] for d in database.documents.list_all(scope=world.workspace)] == [NAME]
+
+
+def test_a_changed_file_updates_its_document(world):
+    connector = world.connect(world.leaver)
+    first = world.sync(connector, EventType.ADDED, OLD)
+    assert (len(first), world.sync(connector, EventType.MODIFIED, NEW)) == (1, first)
+
+
+@pytest.mark.parametrize("data", [OLD, NEW], ids=["unchanged", "changed since"])
+def test_a_connection_made_again_does_not_import_a_document_twice(world, data):
+    first = world.sync(world.connect(world.leaver), EventType.ADDED, OLD)
+    assert (len(first), world.sync(world.reconnect(), EventType.ADDED, data)) == (1, first)
+
+
+@pytest.mark.parametrize("data", [OLD, NEW], ids=["unchanged", "changed since"])
+def test_a_connection_made_again_can_delete_what_the_first_one_brought_in(world, data):
+    world.sync(world.connect(world.leaver), EventType.ADDED, OLD)
+    again = world.reconnect()
+    world.sync(again, EventType.ADDED, data)
+    assert world.sync(again, EventType.DELETED) == []
+
+
+def test_a_connector_does_not_take_over_an_upload(database, world):
+    upload = database.documents.insert(NAME, "x", workspace_id=world.workspace, scope=world.workspace)
+    connector = world.connect(world.leaver)
+    world.sync(connector, EventType.ADDED, OLD)
+    assert world.sync(connector, EventType.DELETED) == [upload]
+
+
+def test_a_connector_does_not_take_a_document_from_one_that_still_exists(world):
+    first, second = world.connect(world.leaver), world.connect(world.leaver)
+    docs = world.sync(first, EventType.ADDED, OLD)
+    world.sync(second, EventType.ADDED, OLD)
+    assert (len(docs), world.sync(second, EventType.DELETED)) == (1, docs)
+
+
+def test_a_name_with_a_path_in_it_stays_inside_the_temporary_folder(database, world, tmp_path):
+    outside = tmp_path / NAME
+    world.sync(world.connect(world.leaver), EventType.ADDED, OLD, name=str(outside))
+    stored = [d["filename"] for d in database.documents.list_all(scope=world.workspace)]
+    assert (outside.exists(), stored) == (False, [NAME])

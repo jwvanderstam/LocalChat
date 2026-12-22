@@ -198,9 +198,9 @@ class ConnectorsRepository:
 
         A connector publishes on its creator's authority, so it goes with the account or
         the membership (CONN-1); a global admin needs no membership. Its sync log cascades,
-        its documents stay as ordinary ones, and the creator's OAuth tokens go once no
-        connector of theirs is left to spend them. A connector older than ``created_by``
-        names nobody to check.
+        and the creator's OAuth tokens go once no connector of theirs is left to spend them.
+        Its documents stay and keep its id, by which ``adopt_document`` knows them when the
+        connection is made again. A connector older than ``created_by`` names nobody to check.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot check connector creators: DB not connected")
@@ -223,10 +223,6 @@ class ConnectorsRepository:
                 rows = cur.fetchall()
                 if not rows:
                     return []
-                removed = [str(row[0]) for row in rows]
-                cur.execute(
-                    "UPDATE documents SET source_id = NULL WHERE source_id = ANY(%s)", (removed,)
-                )
                 cur.execute(
                     """
                     DELETE FROM oauth_tokens t
@@ -242,7 +238,7 @@ class ConnectorsRepository:
             logger.warning(
                 f"[Connectors] Removed connector {connector_id}: its creator {created_by} lost access"
             )
-        return removed
+        return [str(row[0]) for row in rows]
 
     def set_sync_status(
         self,
@@ -338,6 +334,26 @@ class ConnectorsRepository:
             }
             for r in rows
         ]
+
+    def adopt_document(self, doc_id: int, connector_id: str, *, scope: Scope) -> None:
+        """Hand a document whose connector is gone to the one that just synced it.
+
+        Without this, a connection made again could never delete what its predecessor
+        brought in. An upload names no connector and is never taken.
+        """
+        if not self._db.is_connected:
+            return
+        scope_sql, scope_params = scope_predicate(scope, "workspace_id")
+        with self._db.get_connection(scope=scope) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE documents SET source_id = %s WHERE id = %s AND source_id IS NOT NULL "
+                    "AND NOT EXISTS (SELECT 1 FROM connectors c "
+                    "WHERE c.id::text = documents.source_id AND c.deleted_at IS NULL)"
+                    + scope_sql,  # nosec B608  # scope_predicate fragment: literal column, value is %s
+                    (connector_id, doc_id, *scope_params),
+                )
+                conn.commit()
 
     def retire_document_by_filename(
         self, filename: str, *, source_id: str, deleted_by: str | None, scope: Scope

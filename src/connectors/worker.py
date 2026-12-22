@@ -11,7 +11,7 @@ Lifecycle:
 Per-connector sync cycle:
     1. Remove every connector whose creator has lost access (CONN-1).
     2. Call connector.poll() to get DocumentEvents since last run.
-    3. For ADDED / MODIFIED: fetch bytes → write to tmp file → call
+    3. For ADDED / MODIFIED: fetch bytes → write to a tmp folder → call
        doc_processor.ingest_document() (re-uses the same pipeline as
        manual uploads including chunking, embedding, and de-duplication).
     4. For DELETED: call db.connectors.retire_document_by_filename().
@@ -28,6 +28,7 @@ import os
 import tempfile
 import threading
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .. import config as app_config
@@ -37,12 +38,18 @@ from .base import EventType
 
 if TYPE_CHECKING:
     from ..rag.processor import DocumentProcessor
+    from .base import DocumentSource
 
 logger = get_logger(__name__)
 
 _TICK = 5              # seconds between "is it time for this connector?" checks
 _MAX_FILE_MB = 50      # reject fetched files larger than this
 _REINGEST_TICK = 3600  # re-ingest loop check interval (1 hour)
+
+
+def _document_name(source: DocumentSource) -> str:
+    """The name a source's document is stored under; never a path, since a sender chose it."""
+    return os.path.basename(source.filename)
 
 
 class SyncWorker:
@@ -164,29 +171,27 @@ class SyncWorker:
             )
             return
 
-        suffix = os.path.splitext(event.source.filename)[1] or ".bin"
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(data)
-            tmp_path = tmp.name
-
         try:
-            success, message, _doc_id = self._doc_processor.ingest_document(
-                tmp_path,
-                workspace_id=connector.workspace_id,
-                source_id=connector.connector_id or None,
-            )
-            if success:
-                counts["added" if event.event_type == EventType.ADDED else "updated"] += 1
-                logger.debug(f"[SyncWorker] Ingested {event.source.filename}: {message}")
-            else:
+            # Ingest names the document after the file, so the file carries the real name.
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder, _document_name(event.source))
+                path.write_bytes(data)
+                success, message, doc_id = self._doc_processor.ingest_document(
+                    str(path),
+                    workspace_id=connector.workspace_id,
+                    source_id=connector.connector_id or None,
+                )
+            if not success:
                 logger.warning(f"[SyncWorker] Ingest failed for {event.source.filename}: {message}")
+                return
+            counts["added" if event.event_type == EventType.ADDED else "updated"] += 1
+            logger.debug(f"[SyncWorker] Ingested {event.source.filename}: {message}")
+            if doc_id is not None and connector.workspace_id:
+                self._db.connectors.adopt_document(
+                    doc_id, connector.connector_id, scope=connector.workspace_id
+                )
         except Exception:
             logger.exception("[SyncWorker] Ingest error for %s", event.source.filename)
-        finally:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
 
     def _reingest_loop(self) -> None:
         """Periodically re-ingest documents older than REINGEST_MAX_AGE_HOURS."""
@@ -231,7 +236,7 @@ class SyncWorker:
             return
         try:
             deleted = self._db.connectors.retire_document_by_filename(
-                source.filename,
+                _document_name(source),
                 source_id=connector.connector_id,
                 deleted_by=connector.owner_user_id,
                 scope=connector.workspace_id,

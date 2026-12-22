@@ -62,6 +62,7 @@ SCOPED_METHODS = {
     "conversations.set_document_filter",
     "conversations.set_title",
     "conversations.retire",
+    "connectors.adopt_document",
     "connectors.get",
     "connectors.update",
     "connectors.retire",

@@ -147,7 +147,7 @@ def test_a_disabled_connector_is_removed_by_the_next_sync_of_any_other(database,
     assert (running.sync(), gone.is_live()) == (1, False)
 
 
-def test_documents_already_ingested_stay_and_name_no_connector(database, connect):
+def test_documents_already_ingested_stay(database, connect):
     c = connect()
     doc = database.documents.insert(
         "a.txt", "text", workspace_id=c.workspace, source_id=c.id, scope=c.workspace
@@ -155,9 +155,6 @@ def test_documents_already_ingested_stay_and_name_no_connector(database, connect
     _leave_the_workspace(database, c)
     c.sync()
     assert [d["id"] for d in database.documents.list_all(scope=c.workspace)] == [doc]
-    with database.get_connection(scope=c.workspace) as conn, conn.cursor() as cur:
-        cur.execute("SELECT source_id FROM documents WHERE id = %s", (doc,))
-        assert cur.fetchone()[0] is None
 
 
 def test_membership_of_another_workspace_does_not_keep_the_connector(database, connect):
