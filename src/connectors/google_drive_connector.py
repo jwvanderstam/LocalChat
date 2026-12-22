@@ -106,11 +106,8 @@ class GoogleDriveConnector(BaseConnector):
     # ------------------------------------------------------------------
 
     def _access_token(self) -> str:
+        from ..db import db
         from .google_auth import get_valid_google_access_token
-        db = getattr(self, '_db', None)
-        if db is None:
-            from ..db import db as _db
-            db = _db
         return get_valid_google_access_token(self.require_owner(), db)
 
     def _auth_headers(self, token: str) -> dict[str, str]:
@@ -155,7 +152,8 @@ class GoogleDriveConnector(BaseConnector):
         resp = requests.get(f"{_DRIVE_BASE}/changes/startPageToken",
                             headers=self._auth_headers(token), timeout=15)
         resp.raise_for_status()
-        return resp.json()['startPageToken']
+        page_token: str = resp.json()['startPageToken']
+        return page_token
 
     def _changes_poll(self, token: str) -> list[DocumentEvent]:
         """Poll the Drive changes feed from the stored page token."""

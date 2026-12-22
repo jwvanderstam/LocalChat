@@ -111,6 +111,11 @@ class TestToolExecutorParseArguments:
         result = ToolExecutor._parse_tool_arguments("not json")
         assert result == {}
 
+    @pytest.mark.parametrize("arguments", ['["query"]', '"query"', "3", "null"])
+    def test_json_that_is_not_an_object_returns_empty_dict(self, arguments):
+        from src.tools.executor import ToolExecutor
+        assert ToolExecutor._parse_tool_arguments(arguments) == {}
+
     def test_none_returns_empty_dict(self):
         from src.tools.executor import ToolExecutor
         result = ToolExecutor._parse_tool_arguments(None)

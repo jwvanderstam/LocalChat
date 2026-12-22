@@ -273,7 +273,7 @@ class RedisCache(CacheBackend):
 
         try:
             result = self.client.delete(full_key)
-            if int(result) > 0:  # type: ignore[arg-type]
+            if int(result) > 0:
                 self.stats.deletes += 1
                 return True
             return False
@@ -312,13 +312,8 @@ class RedisCache(CacheBackend):
     def get_stats(self) -> CacheStats:
         """Get cache statistics."""
         try:
-            info: dict = self.client.info('stats')  # type: ignore[assignment]
-            self.stats.size = info.get('keyspace_hits', 0) + info.get('keyspace_misses', 0)
-
-            # Get namespace key count
             pattern = f"{self.namespace}:*"
-            count = sum(1 for _ in self.client.scan_iter(match=pattern, count=100))
-            self.stats.size = count
+            self.stats.size = sum(1 for _ in self.client.scan_iter(match=pattern, count=100))
 
         except Exception:
             logger.exception("Redis stats error")
@@ -329,7 +324,7 @@ class RedisCache(CacheBackend):
 def create_cache_backend(
     backend: str = "memory",
     namespace: str = "localchat",
-    **kwargs
+    **kwargs: Any,
 ) -> CacheBackend:
     """Factory: 'memory' (default) or 'redis'."""
     if backend == "redis":

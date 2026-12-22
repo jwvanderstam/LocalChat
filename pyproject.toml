@@ -108,6 +108,11 @@ output = "coverage.xml"
 # and services are held to strict typing from the PR that creates them (ROADMAP QP-4).
 [[tool.mypy.overrides]]
 module = [
+    "src.cache.*",
+    "src.connectors.*",
+    "src.monitoring",
+    "src.rag.*",
+    "src.tools.*",
     "src.db.users",
     "src.db.tokens",
     "src.db.annotations",
@@ -149,6 +154,7 @@ disallow_untyped_decorators = true
 disallow_any_generics = true
 check_untyped_defs = true
 warn_return_any = true
+warn_unused_ignores = true
 no_implicit_reexport = true
 strict_equality = true
 

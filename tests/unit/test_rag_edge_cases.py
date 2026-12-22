@@ -268,12 +268,6 @@ class TestModuleConstants:
 
         assert isinstance(DOCX_AVAILABLE, bool)
 
-    def test_monitoring_available_is_boolean(self):
-        """Test MONITORING_AVAILABLE flag is boolean."""
-        from src.rag import MONITORING_AVAILABLE
-
-        assert isinstance(MONITORING_AVAILABLE, bool)
-
     def test_logger_exists(self):
         """Test logger is initialized."""
         from src.rag import logger

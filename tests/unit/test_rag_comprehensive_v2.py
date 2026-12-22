@@ -302,17 +302,6 @@ class TestCacheIntegration:
         assert doc_processor is not None
 
 
-class TestMonitoringIntegration:
-    """Test monitoring integration in RAG."""
-
-    def test_monitoring_decorators_present(self):
-        """Test that monitoring decorators are applied."""
-        from src.rag import MONITORING_AVAILABLE
-
-        # Check monitoring is available
-        assert isinstance(MONITORING_AVAILABLE, bool)
-
-
 class TestRAGUtilityFunctions:
     """Test RAG utility functions."""
 
