@@ -206,7 +206,7 @@ exactly like one that is still true.
   or a deployment where the people who write the documents are not trusted by the people
   who ask about them.
 
-### 13. What a password change does not end
+### 13. **Open:** what a password change does not end
 
 - **What**: setting a password, by the user or by an admin reset, refuses every token issued
   before it: `users.get_role` compares the token's issue time with `users.tokens_valid_after`
@@ -217,12 +217,13 @@ exactly like one that is still true.
     stolen session keeps working.
   - A presence stream (`/api/workspaces/{id}/presence`), which is authorised once, when it
     opens. It keeps streaming member ids, as it also does after a sign-out or a deactivation.
-- **Why accepted**: the first is a window of about a second, the third carries member ids only,
-  and revoking a key is a separate, deliberate act.
+- **Status**: the first is accepted, being a window of about a second. The other two are open.
+  The presence stream is to be removed, since no page uses it. A password change is to show the
+  user the active API keys they created, with a way to revoke them. It will not revoke keys by
+  itself, because that would silently break the integrations that use them.
 - **After a suspected compromise**: reset the password, then revoke the API keys of every
   workspace the account owns.
-- **Re-review trigger**: a workspace API key that carries more than its workspace, or a stream
-  that carries content.
+- **Re-review trigger**: a workspace API key that carries more than its workspace.
 
 ### 14. Pillow CVE-2026-137940: no fixed release
 
