@@ -8,6 +8,13 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Security
+
+- **A failed migration stops the start.** The error was logged and the app served whatever
+  schema was there. Row-level security is created and forced by migrations, so a failed
+  upgrade could leave workspaces without it while everything looked healthy. A database
+  newer than the code still starts, with a warning: that is the supported rollback.
+
 ### Changed
 
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
