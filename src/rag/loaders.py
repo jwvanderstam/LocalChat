@@ -3,20 +3,25 @@ Document Loaders
 ================
 
 Handles loading of various document formats (text, PDF, DOCX, images).
-Extracted from DocumentProcessor for modularity.
 """
 
 import base64
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+from typing import TYPE_CHECKING, Any
 
 from .. import config
 from ..monitoring import counted, timed
 from ..ollama_client import ollama_client
 from ..utils.file_validation import check_ooxml_bounds
 from ..utils.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from docx.document import Document as DocxFile
+    from pdfplumber.page import Page
 
 logger = get_logger(__name__)
 
@@ -86,7 +91,8 @@ def _detect_language(text: str) -> str | None:
     """Detect language of text using langdetect. Returns ISO 639-1 code or None."""
     try:
         from langdetect import detect
-        return detect(text[:2000])
+        language: str = detect(text[:2000])
+        return language
     except ImportError:
         return None
     except Exception:  # noqa: BLE001 — probes an optional third-party extractor; absence and import-time failure are both normal
@@ -120,7 +126,7 @@ class Loader:
             logger.exception("Error loading text file")
             return False, str(e)
 
-    def _try_pdfplumber_import(self):
+    def _try_pdfplumber_import(self) -> ModuleType | None:
         """Try to import pdfplumber, return module or None."""
         try:
             import pdfplumber as pdf_lib
@@ -132,13 +138,13 @@ class Loader:
         """Extract text from a PDF using pymupdf4llm (layout-aware, handles multi-column)."""
         if _pymupdf4llm is None:
             raise AssertionError("caller must check PYMUPDF4LLM_AVAILABLE before calling")
-        text = _pymupdf4llm.to_markdown(file_path)
+        text: str = _pymupdf4llm.to_markdown(file_path)
         logger.info(f"pymupdf4llm extraction: {len(text):,} chars")
         if len(text) < 100:
             raise ValueError("Insufficient text extracted with pymupdf4llm")
         return text
 
-    def _format_table_rows(self, table: list) -> str:
+    def _format_table_rows(self, table: Sequence[Sequence[str | None]]) -> str:
         """Format a pdfplumber table (list of rows) into pipe-delimited text."""
         lines = ""
         for row in table:
@@ -149,7 +155,7 @@ class Loader:
                 lines += row_text + "\n"
         return lines
 
-    def _extract_pdfplumber_table_text(self, page, page_num: int) -> str:
+    def _extract_pdfplumber_table_text(self, page: "Page", page_num: int) -> str:
         """Extract and format table text from a single pdfplumber page."""
         try:
             tables = page.extract_tables()
@@ -167,7 +173,7 @@ class Loader:
             logger.exception("  Page %s: Error extracting tables", page_num)
             return ""
 
-    def _extract_pdfplumber_text(self, pdfplumber_module, file_path: str) -> str:
+    def _extract_pdfplumber_text(self, pdfplumber_module: ModuleType, file_path: str) -> str:
         """Extract full concatenated text from a PDF using pdfplumber."""
         text = ""
         with pdfplumber_module.open(file_path) as pdf:
@@ -206,7 +212,7 @@ class Loader:
         logger.info(f"pypdf extraction complete: {len(text):,} characters")
         return text
 
-    def _load_pages_pdfplumber(self, pdfplumber_module, file_path: str) -> list[dict[str, Any]]:
+    def _load_pages_pdfplumber(self, pdfplumber_module: ModuleType, file_path: str) -> list[dict[str, Any]]:
         """Load per-page data with metadata using pdfplumber."""
         pages_data = []
         with pdfplumber_module.open(file_path) as pdf:
@@ -355,7 +361,7 @@ class Loader:
             return False, "File is empty (0 bytes)"
         return True, ""
 
-    def _extract_docx_text(self, doc) -> str:
+    def _extract_docx_text(self, doc: "DocxFile") -> str:
         """Extract text from DOCX paragraphs (with heading hierarchy) and table cells."""
         _HEADING_PREFIX = {'Heading 1': '# ', 'Heading 2': '## ', 'Heading 3': '### '}
         parts = []
@@ -463,10 +469,8 @@ class Loader:
         title: str | None = None
         parts: list[str] = []
         for shape in slide.shapes:
-            # A table is a GraphicFrame, not a text frame, so the has_text_frame
-            # test below skipped it and the slide's entire substance went
-            # missing — silently, since a deck usually has a title shape too and
-            # so still ingested "successfully". Same treatment as a PDF table.
+            # A table is a GraphicFrame, not a text frame, so the has_text_frame test
+            # below would skip it and lose its text silently. Same treatment as a PDF table.
             if shape.has_table:
                 rows = [[cell.text for cell in row.cells] for row in shape.table.rows]
                 formatted = self._format_table_rows(rows).strip()
@@ -478,11 +482,9 @@ class Loader:
             text = shape.text_frame.text.strip()
             if not text or shape.shape_type == 13:  # MSO_SHAPE_TYPE.PICTURE
                 continue
-            # is_placeholder, not hasattr: python-pptx's placeholder_format
-            # getter *raises* ValueError on an ordinary shape, and hasattr only
-            # swallows AttributeError — so the guard written to make the access
-            # safe was itself what raised, failing the whole file. Real decks
-            # put a plain textbox first, so this fired on slide 1 of every one.
+            # is_placeholder, not hasattr: python-pptx's placeholder_format getter
+            # raises ValueError on an ordinary shape, and hasattr only swallows
+            # AttributeError.
             if title is None and shape.is_placeholder and shape.placeholder_format.idx == 0:
                 title = text
             parts.append(text)
@@ -534,7 +536,7 @@ class Loader:
         if part.get_content_type() != 'text/plain':
             return None
         charset = part.get_content_charset() or 'utf-8'
-        payload = part.get_payload(decode=True)
+        payload: bytes | None = part.get_payload(decode=True)
         if not payload:
             return None
         try:

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from html import unescape
+from typing import Any
 
 import requests
 
@@ -28,7 +29,7 @@ from ..utils.sanitization import defuse_fences, fence_close, fence_open
 logger = get_logger(__name__)
 
 #: A search result is a page of text. Bounded so a hostile or broken result cannot
-#: hold the fetch open or grow without limit — there was no cap at all (audit M4).
+#: hold the fetch open or grow without limit.
 _MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 
@@ -42,7 +43,7 @@ class WebSearchResult:
     page_text: str | None = field(default=None, repr=False)
 
 
-def to_source_dict(title: str, url: str) -> dict:
+def to_source_dict(title: str, url: str) -> dict[str, Any]:
     """Shape a web result like a document source so one renderer handles both.
 
     The document keys are present but null: `filename` is the grouping key the
@@ -184,9 +185,7 @@ class WebSearchProvider:
         for r in results:
             try:
                 # safe_fetch resolves each hostname and refuses any address that is
-                # not publicly routable, re-validating every redirect. The check it
-                # replaces inspected the hostname string and let DNS names straight
-                # through, so a name pointing at 10.0.0.5 was fetched (audit M4).
+                # not publicly routable, re-validating every redirect.
                 fetched = safe_fetch(
                     r.url,
                     timeout=self.timeout,

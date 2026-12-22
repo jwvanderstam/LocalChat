@@ -81,14 +81,11 @@ class OneDriveConnector(BaseConnector):
     # ------------------------------------------------------------------
 
     def _access_token(self) -> str:
+        from ..db import db
         from .microsoft_auth import get_valid_access_token
-        db = getattr(self, '_db', None)
-        if db is None:
-            from ..db import db as _db
-            db = _db
         return get_valid_access_token(self.require_owner(), db)
 
-    def _auth_headers(self, token: str) -> dict:
+    def _auth_headers(self, token: str) -> dict[str, str]:
         return {'Authorization': f'Bearer {token}'}
 
     def _resolve_root_item(self, token: str) -> str:
@@ -102,7 +99,8 @@ class OneDriveConnector(BaseConnector):
             timeout=15,
         )
         resp.raise_for_status()
-        return resp.json()['id']
+        item_id: str = resp.json()['id']
+        return item_id
 
     def _watched_extensions(self) -> set[str]:
         exts = self.config.get('extensions') or []
@@ -129,7 +127,7 @@ class OneDriveConnector(BaseConnector):
             url = data.get('@odata.nextLink')
         return sources
 
-    def _item_to_event(self, item: dict, delta_token: str | None) -> DocumentEvent | None:
+    def _item_to_event(self, item: dict[str, Any], delta_token: str | None) -> DocumentEvent | None:
         """Convert a Graph delta item to a DocumentEvent, or None if it should be skipped."""
         if 'folder' in item:
             return None

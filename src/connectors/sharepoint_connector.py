@@ -85,21 +85,18 @@ class SharePointConnector(BaseConnector):
     # ------------------------------------------------------------------
 
     def _access_token(self) -> str:
+        from ..db import db
         from .microsoft_auth import get_valid_access_token
-        # db is injected via BaseConnector.__init__ if provided; fallback import
-        db = getattr(self, '_db', None)
-        if db is None:
-            from ..db import db as _db
-            db = _db
         return get_valid_access_token(self.require_owner(), db)
 
-    def _auth_headers(self, token: str) -> dict:
+    def _auth_headers(self, token: str) -> dict[str, str]:
         return {'Authorization': f'Bearer {token}'}
 
     def _resolve_drive_id(self, token: str) -> str:
         """Return configured drive_id or the site's default drive id."""
-        if self.config.get('drive_id'):
-            return self.config['drive_id']
+        configured: str = self.config.get('drive_id') or ''
+        if configured:
+            return configured
         site_id = self._resolve_site_id(token)
         resp = requests.get(
             f"{_GRAPH_BASE}/sites/{site_id}/drive",
@@ -107,7 +104,8 @@ class SharePointConnector(BaseConnector):
             timeout=15,
         )
         resp.raise_for_status()
-        return resp.json()['id']
+        drive_id: str = resp.json()['id']
+        return drive_id
 
     def _resolve_site_id(self, token: str) -> str:
         """Convert site_url to a Graph site ID."""
@@ -121,7 +119,8 @@ class SharePointConnector(BaseConnector):
             timeout=15,
         )
         resp.raise_for_status()
-        return resp.json()['id']
+        site_id: str = resp.json()['id']
+        return site_id
 
     def _watched_extensions(self) -> set[str]:
         exts = self.config.get('extensions') or []
@@ -148,7 +147,7 @@ class SharePointConnector(BaseConnector):
             url = data.get('@odata.nextLink')
         return sources
 
-    def _item_to_event(self, item: dict, delta_token: str | None, drive_id: str) -> DocumentEvent | None:
+    def _item_to_event(self, item: dict[str, Any], delta_token: str | None, drive_id: str) -> DocumentEvent | None:
         """Convert a Graph delta item to a DocumentEvent, or None if it should be skipped."""
         if 'folder' in item:
             return None

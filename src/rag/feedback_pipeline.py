@@ -8,7 +8,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..db import Database
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +20,7 @@ logger = logging.getLogger(__name__)
 # Export
 # ---------------------------------------------------------------------------
 
-def export_training_pairs(db: Any, days: int = 7) -> list[dict]:
+def export_training_pairs(db: Database, days: int = 7) -> list[dict[str, Any]]:
     """
     Pull (query, chunk_text, label) triples from the DB for the past *days* days.
 
@@ -29,7 +32,7 @@ def export_training_pairs(db: Any, days: int = 7) -> list[dict]:
     return pairs
 
 
-def write_jsonl(pairs: list[dict], path: str | Path) -> None:
+def write_jsonl(pairs: list[dict[str, Any]], path: str | Path) -> None:
     """Write training pairs to a JSON Lines file."""
     path = Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,21 +81,17 @@ def _write_latest_pointer(versioned_dir: Path) -> None:
     pointer.write_text(str(versioned_dir), encoding="utf-8")
 
 
-def persist_reranker_version(db: Any, result: dict) -> str | None:
-    """Insert a reranker_versions row and return its UUID, or None on error.
-
-    Delegates to the db-layer FeedbackRepository (HK-7: no direct DB access outside src/db/).
-    """
+def persist_reranker_version(db: Database, result: dict[str, Any]) -> str | None:
+    """Insert a reranker_versions row and return its UUID, or None on error."""
     return db.feedback.insert_reranker_version(result)
 
 
-def promote_model(db: Any, version_id: str) -> bool:
+def promote_model(db: Database, version_id: str) -> bool:
     """Set *version_id* as active and update the latest.txt pointer. Returns success.
 
     The model must still exist inside the model directory, and the pointer is written
-    before the row is activated: a version trained where the image can no longer write
-    (``./models`` before R-11) is refused rather than marked active while the old model
-    keeps serving. DB writes are delegated to the db-layer FeedbackRepository (HK-7).
+    before the row is activated: a version whose model is gone or unwritable is refused
+    rather than marked active while the old model keeps serving.
     """
     try:
         from ..rag.reranker import confined_model_path, reload_reranker
@@ -113,13 +112,13 @@ def promote_model(db: Any, version_id: str) -> bool:
         return False
 
 
-def rollback_model(db: Any, version_id: str) -> bool:
+def rollback_model(db: Database, version_id: str) -> bool:
     """Alias for promote_model — re-promotes any previously-trained version."""
     return promote_model(db, version_id)
 
 
 def finetune_reranker(
-    pairs: list[dict],
+    pairs: list[dict[str, Any]],
     base_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
     output_dir: str | Path | None = None,
     epochs: int = 3,
@@ -208,7 +207,13 @@ def finetune_reranker(
 # CLI entry point
 # ---------------------------------------------------------------------------
 
-def run(db: Any, days: int = 7, output: str | Path | None = None, finetune: bool = False, **kwargs) -> dict:
+def run(
+    db: Database,
+    days: int = 7,
+    output: str | Path | None = None,
+    finetune: bool = False,
+    **kwargs: Any,
+) -> dict[str, Any]:
     """Full pipeline run — safe to call from a cron job or management command."""
     pairs = export_training_pairs(db, days=days)
 
