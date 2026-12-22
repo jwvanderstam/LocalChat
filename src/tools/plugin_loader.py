@@ -17,7 +17,7 @@ that does not parse, or a ``setup`` that raises disables that plugin only, and a
 it registered before failing is removed. See ``plugins/README.md``.
 
 A plugin without ``setup`` is *legacy*: it imports ``src.tools.registry`` and registers
-at import time, as every plugin did before PC-1. It still loads, with a warning, and is
+at import time. It still loads, with a warning, and is
 listed as legacy.
 
 Optionally, a plugin can declare metadata at module level::
@@ -70,7 +70,7 @@ class PluginLoader:
     """
 
     def __init__(self, registry: ToolRegistry | None = None, bus: HookBus | None = None) -> None:
-        # `is None`, not `or`: an empty registry has length 0, so `or` swapped a fresh
+        # `is None`, not `or`: an empty registry has length 0, so `or` would swap a fresh
         # one for the global singleton.
         self._registry = registry if registry is not None else tool_registry
         self._bus = bus if bus is not None else hook_bus
@@ -143,9 +143,9 @@ class PluginLoader:
         if plugin_key in self._plugins:
             self._unload_tools(plugin_key)
 
-        # Snapshot after the unload: taken before it, a reloaded plugin's own tools counted
-        # as already present, so it recorded none and a later unload left them registered.
-        before: set = set(self._registry.names)
+        # Snapshot after the unload: before it, a reloaded plugin's own tools would count as
+        # already present, so it would record none and a later unload would leave them.
+        before = set(self._registry.names)
         # The whole table, not just the names: a legacy plugin can overwrite a built-in
         # before it fails, and rolling back only new names would keep its handler.
         previous = dict(self._registry._tools)
@@ -165,7 +165,7 @@ class PluginLoader:
         sys.modules[module_name] = module
 
         try:
-            spec.loader.exec_module(module)  # type: ignore[union-attr]
+            spec.loader.exec_module(module)
             manifest = self._set_up(plugin_key, module)
         except Exception:
             sys.modules.pop(module_name, None)
@@ -176,7 +176,7 @@ class PluginLoader:
             raise
 
         # Determine which tools this plugin registered
-        after: set = set(self._registry.names)
+        after = set(self._registry.names)
         new_tools = sorted(after - before)
 
         # Re-tag each new tool with the plugin stem as its source

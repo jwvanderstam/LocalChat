@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -251,7 +252,7 @@ class DocumentsRepository:
 
     def insert_chunks(
         self,
-        chunks_data: list[tuple[int, str, int, list[float] | np.ndarray] | dict[str, Any]],
+        chunks_data: Sequence[tuple[int, str, int, list[float] | np.ndarray] | dict[str, Any]],
         conn: psycopg.Connection | None = None,
         *,
         scope: Scope,

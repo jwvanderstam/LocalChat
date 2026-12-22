@@ -59,7 +59,7 @@ class BaseConnector(ABC):
     workspace_id: str | None = None
     # The user whose stored OAuth token this connector may spend. Read from the
     # connectors.created_by column, never from config — client-supplied config
-    # would let any workspace owner name someone else's account (BUG-4).
+    # would let any workspace owner name someone else's account.
     owner_user_id: str | None = None
 
     def __init__(self, config: dict[str, Any]) -> None:

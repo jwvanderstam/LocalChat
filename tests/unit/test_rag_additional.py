@@ -125,11 +125,6 @@ class TestModuleImports:
         from src.rag import DOCX_AVAILABLE
         assert isinstance(DOCX_AVAILABLE, bool)
 
-    def test_monitoring_availability_flag(self):
-        """Test monitoring availability flag."""
-        from src.rag import MONITORING_AVAILABLE
-        assert isinstance(MONITORING_AVAILABLE, bool)
-
 
 class TestGlobalObjects:
     """Test global objects."""

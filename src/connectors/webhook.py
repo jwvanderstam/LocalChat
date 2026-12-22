@@ -20,8 +20,8 @@ Expected POST body:
     }
 
 Config keys:
-    secret  (optional) Shared secret — if set the POST must include
-                       ``X-LocalChat-Secret: <secret>`` header.
+    secret  (required) Shared secret of at least 16 characters; the POST must
+                       include it as the ``X-LocalChat-Secret`` header.
 """
 
 from __future__ import annotations
@@ -89,9 +89,9 @@ class WebhookConnector(BaseConnector):
         """A webhook connector without a secret accepts anything that knows its id.
 
         The receiving endpoint is public by necessity — the caller is an external
-        system with no session — so the secret is the only credential there is, and
-        it was optional (audit M4). Refused at creation as well as at delivery, so a
-        connector cannot exist in the state the receiver would have to reject.
+        system with no session — so the secret is the only credential there is.
+        Refused at creation as well as at delivery, so a connector cannot exist in the
+        state the receiver would have to reject.
         """
         secret = (self.config.get("secret") or "").strip()
         if not secret:
@@ -120,8 +120,7 @@ class WebhookConnector(BaseConnector):
         if not fetch_url:
             raise ValueError(f"No fetch_url in webhook event for {source.filename}")
         # safe_fetch resolves the name and checks every address it answers with,
-        # re-validates each redirect, and caps the body. _validate_fetch_url looked
-        # at the hostname string and let any DNS name through (audit M4).
+        # re-validates each redirect, and caps the body.
         result = safe_fetch(fetch_url, require_https=True, max_bytes=_MAX_FETCH_BYTES)
         return result.text.encode("utf-8", errors="replace")
 

@@ -61,14 +61,15 @@ class ToolExecutor:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _parse_tool_arguments(arguments) -> dict:
-        """Deserialise tool arguments to a dict, handling JSON strings."""
+    def _parse_tool_arguments(arguments: Any) -> dict[str, Any]:
+        """The model's arguments as a dict, parsed from JSON if needed; {} for anything else."""
         if isinstance(arguments, dict):
             return arguments
         try:
-            return json.loads(arguments)
+            parsed = json.loads(arguments)
         except (json.JSONDecodeError, TypeError):
             return {}
+        return parsed if isinstance(parsed, dict) else {}
 
     @staticmethod
     def _try_parse_content_tool_call(content: str) -> dict[str, Any] | None:
@@ -207,7 +208,7 @@ class ToolExecutor:
 
     def _handle_no_tool_calls(
         self, content: str, inline_mode: bool
-    ) -> tuple:
+    ) -> tuple[str | None, list[dict[str, Any]] | None, bool]:
         """
         Process a round where the model returned no tool_calls field.
 
@@ -228,7 +229,7 @@ class ToolExecutor:
 
     def _append_tool_results(
         self,
-        tool_calls: list,
+        tool_calls: list[dict[str, Any]],
         inline_mode: bool,
         working_messages: list[dict[str, Any]],
     ) -> list[Payload]:

@@ -18,7 +18,7 @@ Config keys:
 from __future__ import annotations
 
 import os
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import config as app_config
@@ -40,7 +40,7 @@ def resolve_allowed_root(path: str) -> str | None:
     with ``/srv/docs`` and is a different directory.
 
     An empty allowlist returns None for every path: the connector type is disabled
-    rather than unrestricted (audit C4, decision D3).
+    rather than unrestricted.
     """
     roots = app_config.CONNECTOR_LOCAL_ROOTS
     if not roots:
@@ -84,7 +84,7 @@ class LocalFolderConnector(BaseConnector):
             # One message for "outside the allowlist" and for "allowlist is empty",
             # and it names no path back to the caller: a differing response would
             # answer "does this directory exist on the server?" for any path asked
-            # about, which is the probe C4 made free.
+            # about.
             errors.append(
                 "'path' is not inside a directory this installation allows "
                 "(CONNECTOR_LOCAL_ROOTS)"
@@ -111,7 +111,7 @@ class LocalFolderConnector(BaseConnector):
         return DocumentSource(
             source_id=file_path,
             filename=os.path.basename(file_path),
-            last_modified=_mtime_to_dt(stat.st_mtime),
+            last_modified=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
             size_bytes=stat.st_size,
             metadata={"full_path": file_path},
         )
@@ -179,12 +179,3 @@ class LocalFolderConnector(BaseConnector):
     def fetch(self, source: DocumentSource) -> bytes:
         with open(source.source_id, "rb") as fh:
             return fh.read()
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def _mtime_to_dt(mtime: float):
-    from datetime import datetime
-    return datetime.fromtimestamp(mtime, tz=UTC)
