@@ -273,7 +273,7 @@ class Retriever:
         # not be read), so filtering on the blend would drop the exact chunks the
         # lexical arm exists to surface, and it silently punished pure-semantic
         # matches the moment any lexical result existed for the query at all.
-        # combined_score is still used below for ranking and dedup
+        # combined_score is still used below for ranking/dedup/answer_confidence
         # among whatever survives this filter — only membership changed.
         filtered = {
             k: v for k, v in all_results.items()

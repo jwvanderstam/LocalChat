@@ -28,7 +28,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
   `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
   are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
-  installations do nothing: the resulting schema is identical.
+  installations do nothing: the resulting schema is identical. Two starts behave differently.
+  An installation whose every workspace was purged no longer gets a new `Default` one; an
+  admin creates one. And a database user that may not grant `localchat_scoped` now stops the
+  start, as a failed migration does, where the app used to start without its database.
 - **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
   rendered at every start, about three seconds.
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the

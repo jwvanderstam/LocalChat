@@ -413,8 +413,9 @@ class DatabaseConnection:
         """Open the pool on a schema at head, creating the database if it does not exist.
 
         Returns ``(False, reason)`` when the database cannot be reached, which the
-        application may survive in degraded mode. A migration that fails raises instead:
-        there is no degraded mode without row-level security.
+        application may survive in degraded mode. A migration that fails, or a scoped role
+        that cannot be granted, raises instead: there is no degraded mode without
+        row-level security.
         """
         available, message = self.check_server_availability(config.PG_HOST, config.PG_PORT, timeout=3.0)
         if not available:
@@ -430,7 +431,6 @@ class DatabaseConnection:
             self.is_connected = False
             logger.exception("Database connection failed")
             return False, f"Database connection failed: {e}"
-        self.is_connected = True
 
         # Before the chain as well as after it: a dump carries no roles, and 0018 grants
         # one that a restored database has already recorded as created. After it, because
@@ -438,6 +438,7 @@ class DatabaseConnection:
         self.ensure_scoped_role()
         schema.migrate()
         self.ensure_scoped_role()
+        self.is_connected = True
         return True, "Database connection established"
 
     def _prepare_database(self) -> None:

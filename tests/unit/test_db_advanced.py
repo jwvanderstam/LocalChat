@@ -200,8 +200,10 @@ class TestTheSchemaIsPartOfInitialize:
         """It was logged and the app served the unmigrated schema, row-level security included."""
         from src.db import Database
 
+        db = Database()
         with pytest.raises(RuntimeError, match="boom"):
-            self._initialize(Database(), MagicMock(side_effect=RuntimeError("boom")))
+            self._initialize(db, MagicMock(side_effect=RuntimeError("boom")))
+        assert db.is_connected is False
 
 
 class TestCreateDatabase:
