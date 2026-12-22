@@ -122,7 +122,7 @@ If a port is taken (a native Ollama is the usual culprit), move it:
   full-text), blended and then reranked by a cross-encoder. Tables are kept intact when
   chunking.
 - **Answers.** Streamed, with citations, tool calling, optional web search and long-term
-  memory from earlier conversations. A cloud model can be configured as fallback.
+  memory from earlier conversations.
 - **Workspaces and access.** Documents, conversations and memories belong to a workspace,
   enforced by PostgreSQL row-level security. Roles are global (admin, user) and per
   workspace (viewer, editor, owner). Workspace API keys give a bot scoped, revocable access
