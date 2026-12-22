@@ -102,8 +102,27 @@ def test_keys_that_could_not_be_loaded_are_not_passed_over_in_silence():
                       "Ask an admin to review them.")
 
 
-def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, Any]:
-    """Change the password, then press Revoke on the first key listed."""
+def test_a_second_change_without_keys_clears_the_first_list():
+    """Left in place, its Revoke button would act on a list the page no longer has."""
+    first, second = {"success": True, "keys": _KEYS}, {"success": True, "keys": None}
+    html = run_js_snippet(f"""
+        const route = ['{_URL}', {json.dumps(first)}];
+        ROUTES.push(route);
+        const fill = () => ['current-password', 'new-password', 'confirm-password']
+            .forEach((id) => {{ el(id).value = 'a new password!'; }});
+        const submit = () => submitted.submit[0]({{ preventDefault() {{}} }});
+        await import('./account.js');
+        fill(); await submit();
+        const listed = el('password-keys').innerHTML;
+        route[1] = {json.dumps(second)};
+        fill(); await submit();
+        globalThis.result = [listed, el('password-keys').innerHTML];
+    """)
+    assert (_listed(html[0]), html[1]) == (["k1", "k2"], "")
+
+
+def _revoke_first_key(*, confirmed: bool, code: int, answer: dict[str, Any]) -> dict[str, Any]:
+    """Change the password, then press Revoke on the first key listed; the server answers *code*."""
     return run_js_snippet(f"""
         ROUTES.push(['/keys/', {json.dumps(answer)}],
                     ['{_URL}', {json.dumps({"success": True, "keys": _KEYS})}]);
@@ -112,6 +131,8 @@ def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, A
         globalThis.localchatConfirm = async () => {json.dumps(confirmed)};
         await import('./account.js');
         await submitted.submit[0]({{ preventDefault() {{}} }});
+        const stub = globalThis.fetch;
+        globalThis.fetch = async (...args) => ({{ ...await stub(...args), status: {code} }});
         const button = {{ dataset: {{ revokeKey: 'k1', ws: 'ws-of-k1', name: 'n8n' }} }};
         await submitted.click[0]({{ target: {{ closest: () => button }} }});
         globalThis.result = {{
@@ -122,13 +143,18 @@ def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, A
     """)
 
 
-@pytest.mark.parametrize(("confirmed", "answer", "deleted", "listed", "status"), [
-    (True, {"success": True}, ["/api/workspaces/ws-of-k1/keys/k1"], ["k2"], "Key revoked."),
-    (True, {"success": False, "message": "Not an owner"},
+@pytest.mark.parametrize(("confirmed", "code", "answer", "deleted", "listed", "status"), [
+    (True, 200, {"success": True}, ["/api/workspaces/ws-of-k1/keys/k1"], ["k2"], "Key revoked."),
+    (True, 403, {"success": False, "message": "Access denied"},
      ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"],
-     "Not an owner. Ask a workspace owner or an admin to revoke it."),
-    (False, {"success": True}, [], ["k1", "k2"], "Password changed."),
-], ids=["confirmed", "refused", "dismissed"])
-def test_revoking_a_key_takes_only_that_key_off_the_list(confirmed, answer, deleted, listed, status):
-    result = _revoke_first_key(confirmed=confirmed, answer=answer)
+     "You no longer own this workspace. Ask an owner or an admin to revoke the key."),
+    (True, 404, {"success": False, "message": "Key not found"},
+     ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"], "Key not found"),
+    (True, 500, {"success": False},
+     ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"], "The key was not revoked."),
+    (False, 200, {"success": True}, [], ["k1", "k2"], "Password changed."),
+], ids=["confirmed", "not-owner", "already-revoked", "no-message", "dismissed"])
+def test_revoking_a_key_takes_only_that_key_off_the_list(
+        confirmed, code, answer, deleted, listed, status):
+    result = _revoke_first_key(confirmed=confirmed, code=code, answer=answer)
     assert (result["deleted"], _listed(result["html"]), result["status"]) == (deleted, listed, status)

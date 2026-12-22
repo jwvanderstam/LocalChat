@@ -84,13 +84,13 @@ function initAccount() {
         current.value = '';
         fresh.value = '';
         confirmation.value = '';
-        if (!keys) {
+        keyList.innerHTML = renderKeys(keys || []);
+        if (keys) {
+            say('Password changed.', true);
+        } else {
             say('Password changed, but the API keys you created could not be loaded. '
                 + 'Ask an admin to review them.', false);
-            return;
         }
-        say('Password changed.', true);
-        keyList.innerHTML = renderKeys(keys);
     });
 
     keyList.addEventListener('click', async (event) => {
@@ -107,7 +107,9 @@ function initAccount() {
                 { method: 'DELETE' });
             const data = await resp.json();
             if (!data.success) {
-                say(`${data.message}. Ask a workspace owner or an admin to revoke it.`, false);
+                say(resp.status === 403
+                    ? 'You no longer own this workspace. Ask an owner or an admin to revoke the key.'
+                    : data.message || 'The key was not revoked.', false);
                 return;
             }
         } catch (err) {
