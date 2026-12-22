@@ -78,13 +78,19 @@ class TestTheService:
         assert (keys, db.api_keys.list_created_by.call_args.args, db.api_keys.revoke.called) == (
             [KEY], (USER,), False)
 
-    def test_keys_that_cannot_be_read_stop_the_change_before_it_is_written(self):
-        """Read afterwards, a failure would report a change that did happen as failed."""
+    def test_the_keys_are_read_after_the_change_is_written(self):
+        """Read before it, a key an old session creates meanwhile would go unlisted."""
+        db = _db()
+        change_own_password(db, USER, CURRENT, NEW)
+        order = [name for name, _, _ in db.mock_calls]
+        assert order.index("users.update") < order.index("api_keys.list_created_by")
+
+    def test_keys_that_cannot_be_read_do_not_report_the_change_as_failed(self):
         db = _db()
         db.api_keys.list_created_by.side_effect = RuntimeError("connection lost")
-        with pytest.raises(RuntimeError):
-            change_own_password(db, USER, CURRENT, NEW)
-        assert db.users.update.called is False
+        resp = _post(_client(db), {"current_password": CURRENT, "new_password": NEW})
+        assert (resp.status_code, resp.json(), db.users.update.called) == (
+            200, {"success": True, "keys": None}, True)
 
     def test_a_wrong_current_password_is_400_and_writes_nothing(self):
         db = _db()

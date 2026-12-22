@@ -293,7 +293,9 @@ session in the same response. Known limits, from the separate review of #524:
 - A workspace API key outlives the change, by decision: revoking it would silently break
   the integration that uses it. The Account tab lists the live keys the user created right
   after the change, with a button to revoke each, so one minted from a stolen session is
-  seen. An admin reset shows no such list; review the keys in Settings → Users (L-2).
+  seen. Revoking needs ownership of the key's workspace; a creator who has lost it asks an
+  owner or an admin. An admin reset shows no such list: revoke the keys of the workspaces
+  the account owns as part of the recovery (L-2).
 - An admin who resets their own password through `PUT /api/users/{id}` signs themselves
   out with it; the self-service change gives a new session, the admin reset does not (L-4).
 

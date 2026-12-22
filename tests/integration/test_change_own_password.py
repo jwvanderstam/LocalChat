@@ -88,6 +88,8 @@ def test_a_wrong_current_password_leaves_the_account_unchanged(database, account
 def test_a_change_lists_the_callers_live_keys_and_they_keep_working(database, account):
     """Another user's key, a revoked one and a retired workspace's are left out."""
     user_id, _ = account
+    other = database.users.create(f"pwchange-other-{uuid.uuid4().hex[:8]}",
+                                  hash_user_password(CURRENT), role="user")
     spaces = [database.workspaces.create(name=f"{name}-{uuid.uuid4().hex[:8]}")
               for name in ("first", "second", "retired")]
     first, second, retired = spaces
@@ -96,7 +98,7 @@ def test_a_change_lists_the_callers_live_keys_and_they_keep_working(database, ac
         _, also_listed = database.api_keys.create(second, "discord", created_by=user_id)
         _, revoked = database.api_keys.create(first, "old", created_by=user_id)
         database.api_keys.revoke(revoked["id"], first)
-        database.api_keys.create(first, "not theirs")
+        database.api_keys.create(first, "not theirs", created_by=other)
         database.api_keys.create(retired, "unreachable", created_by=user_id)
         database.workspaces.retire(retired)
 
@@ -108,4 +110,6 @@ def test_a_change_lists_the_callers_live_keys_and_they_keep_working(database, ac
     finally:
         for workspace_id in spaces:
             database.workspaces.retire(workspace_id)
-            database.workspaces.purge(workspace_id)  # and its keys, which name the user
+            database.workspaces.purge(workspace_id)  # and its keys, which name the users
+        database.users.retire(other)
+        database.users.purge(other)

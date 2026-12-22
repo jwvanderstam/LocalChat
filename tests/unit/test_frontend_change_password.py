@@ -95,6 +95,13 @@ def test_a_user_without_keys_sees_no_list():
     assert html == ""
 
 
+def test_keys_that_could_not_be_loaded_are_not_passed_over_in_silence():
+    status = _submit("old secret", "a new password!", "a new password!",
+                     {"success": True, "keys": None})["html"][_STATUS]
+    assert status == ("Password changed, but the API keys you created could not be loaded. "
+                      "Ask an admin to review them.")
+
+
 def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, Any]:
     """Change the password, then press Revoke on the first key listed."""
     return run_js_snippet(f"""
@@ -118,7 +125,8 @@ def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, A
 @pytest.mark.parametrize(("confirmed", "answer", "deleted", "listed", "status"), [
     (True, {"success": True}, ["/api/workspaces/ws-of-k1/keys/k1"], ["k2"], "Key revoked."),
     (True, {"success": False, "message": "Not an owner"},
-     ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"], "Not an owner"),
+     ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"],
+     "Not an owner. Ask a workspace owner or an admin to revoke it."),
     (False, {"success": True}, [], ["k1", "k2"], "Password changed."),
 ], ids=["confirmed", "refused", "dismissed"])
 def test_revoking_a_key_takes_only_that_key_off_the_list(confirmed, answer, deleted, listed, status):

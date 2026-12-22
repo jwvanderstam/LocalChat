@@ -81,12 +81,12 @@ class UsersService:
 
     def change_own_password(
         self, user_id: str, current_password: str, new_password: str
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, Any]] | None:
         """Replace *user_id*'s password after proving they know the current one.
 
         Ends every session issued before the change, the caller's own included; the
         route gives the caller a new one. Workspace API keys keep working, because
-        integrations depend on them, so the live ones the user created are returned to review.
+        integrations depend on them, so the live ones the user created are returned to review; None when they cannot be read.
         """
         user = self._db.users.get_by_id(user_id) if _is_uuid(user_id) else None
         if user is None:
@@ -99,12 +99,15 @@ class UsersService:
         # the frontend treat a typo as an expired session and send the user to the login page.
         if not verify_user_password(self._db.users, user["username"], current_password):
             raise ServiceError(400, "Current password is incorrect")
-        # Read before the write: a failure here must not report a change that happened as failed.
-        keys = self._db.api_keys.list_created_by(user_id)
         if not self._db.users.update(user_id, **_new_password(new_password)):
             raise ServiceError(409, "The account changed while updating; try again")
         logger.info("[Auth] User %s changed their own password", user_id)
-        return keys
+        # Read after the write, so a key an old session creates meanwhile is listed too.
+        try:
+            return self._db.api_keys.list_created_by(user_id)
+        except Exception:
+            logger.exception("[Auth] Password changed, but the user's API keys could not be read")
+            return None
 
     # ── administration ────────────────────────────────────────────────────────
 
