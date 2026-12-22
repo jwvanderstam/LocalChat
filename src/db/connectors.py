@@ -21,14 +21,15 @@ logger = get_logger(__name__)
 # Which connector types spend which provider's OAuth token.
 _TYPES_BY_PROVIDER = {"google": ["google_drive"], "microsoft": ["onedrive", "sharepoint"]}
 
-# A creator keeps a connector with a live, active account that is a global admin's or a
-# member's of the connector's workspace (CONN-1).
+# A creator keeps a connector with a live account that is a global admin's or a member's of
+# the connector's workspace (CONN-1). A deactivated account can come back, so ``interval``
+# pauses its connectors instead.
 _CREATOR_LOST_ACCESS = """
     c.deleted_at IS NULL AND c.created_by IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM users u
         LEFT JOIN workspace_members wm
                ON wm.user_id = u.id AND wm.workspace_id = c.workspace_id
-        WHERE u.id = c.created_by AND u.deleted_at IS NULL AND u.is_active
+        WHERE u.id = c.created_by AND u.deleted_at IS NULL
           AND (u.role = 'admin' OR wm.user_id IS NOT NULL)
     )
 """
@@ -210,8 +211,8 @@ class ConnectorsRepository:
     def interval(self, connector_id: str) -> int | None:
         """The connector's sync interval in seconds, or None when it may not sync now.
 
-        None for a connector that is gone, or whose workspace is retired: that can be
-        undone, so the connector waits instead of being removed.
+        None for a connector that is gone, whose workspace is retired or whose creator is
+        deactivated: the last two can be undone, so the connector waits.
         """
         if not self._db.is_connected:
             return None
@@ -221,7 +222,9 @@ class ConnectorsRepository:
                     """
                     SELECT c.sync_interval FROM connectors c
                     LEFT JOIN workspaces w ON w.id = c.workspace_id
+                    LEFT JOIN users u ON u.id = c.created_by
                     WHERE c.id = %s AND c.deleted_at IS NULL AND w.deleted_at IS NULL
+                      AND u.is_active IS NOT FALSE
                     """,
                     (connector_id,),
                 )
@@ -444,11 +447,11 @@ class ConnectorsRepository:
 def _remove_unspent_tokens(cur: Any, user_id: Any, connector_type: str) -> None:  # Any: psycopg cursor and UUID
     """Delete the token a removed connector spent, unless another connector still does.
 
-    An account that is retired or deactivated keeps none.
+    A retired account keeps none.
     """
     cur.execute(
         "DELETE FROM oauth_tokens t USING users u WHERE t.user_id = %s AND u.id = t.user_id "
-        "AND (u.deleted_at IS NOT NULL OR NOT u.is_active)",
+        "AND u.deleted_at IS NOT NULL",
         (user_id,),
     )
     for provider, types in _TYPES_BY_PROVIDER.items():

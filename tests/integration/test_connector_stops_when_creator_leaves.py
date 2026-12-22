@@ -2,8 +2,9 @@
 
 A connector spends its creator's OAuth token and publishes into their workspace, so losing
 the membership or the account ends it: the next sync ingests nothing and deletes the
-connector, its sync log and the OAuth token it spent, unless another connector needs it. The documents it already
-brought in stay. Drives the real `SyncWorker` and registry against Postgres.
+connector, its sync log and the OAuth token it spent, unless another connector needs it. The
+documents it already brought in stay. Deactivating the account can be undone, so that only
+pauses the connector. Drives the real `SyncWorker` and registry against Postgres.
 """
 
 from __future__ import annotations
@@ -101,7 +102,7 @@ def _deactivate_the_user(database, c) -> None:
     database.users.update(c.creator, is_active=False)
 
 
-@pytest.mark.parametrize("lose_access", [_leave_the_workspace, _retire_the_user, _deactivate_the_user])
+@pytest.mark.parametrize("lose_access", [_leave_the_workspace, _retire_the_user])
 def test_a_sync_after_the_creator_lost_access_ingests_nothing_and_removes_the_connector(
     database, connect, lose_access
 ):
@@ -159,13 +160,34 @@ def test_the_token_stays_while_another_connector_of_the_creator_spends_it(databa
     assert database.connectors.get(kept, scope=other) is not None
 
 
-@pytest.mark.parametrize("lose_access", [_retire_the_user, _deactivate_the_user])
-def test_an_account_that_is_gone_keeps_no_token(database, connect, lose_access):
+def test_a_retired_account_keeps_no_token(database, connect):
     c = connect()
     _give_tokens(database, c)
-    lose_access(database, c)
+    _retire_the_user(database, c)
     c.sync()
     assert _providers(database, c) == set()
+
+
+@pytest.mark.parametrize(
+    ("role", "member"), [("user", True), ("admin", False)], ids=["member", "admin"]
+)
+def test_a_deactivated_creator_pauses_the_connector_until_reactivated(
+    database, connect, role, member
+):
+    c = connect(role=role, member=member)
+    _give_tokens(database, c)
+    _deactivate_the_user(database, c)
+    assert (c.sync(), c.is_live(), c.registry.get(c.id) is not None) == (0, True, True)
+    assert _providers(database, c) == {"google", "microsoft"}
+    database.users.update(c.creator, is_active=True)
+    assert c.sync() == 1
+
+
+def test_leaving_the_workspace_while_deactivated_removes_the_connector(database, connect):
+    c = connect()
+    _deactivate_the_user(database, c)
+    _leave_the_workspace(database, c)
+    assert (c.sync(), c.is_live()) == (0, False)
 
 
 def test_a_refresh_does_not_write_a_deleted_token_back(database, connect):

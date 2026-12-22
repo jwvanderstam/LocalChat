@@ -21,10 +21,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
 - **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
   a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
-  was retired. Each sync now checks first. A connector whose creator is retired, deactivated or
-  no longer a member is deleted, with its sync log and the OAuth token it used, unless another connector of
-  theirs needs that token; an account that is retired or deactivated keeps none. The
-  application log records it, and its documents stay. A global admin needs no membership. To
+  was retired. Each sync now checks first. A connector whose creator is retired or no
+  longer a member is deleted, with its sync log and the OAuth token it used, unless another
+  connector of theirs needs that token; a retired account keeps none. Deactivating an account
+  only pauses its connectors until it is active again. The application log records a removal,
+  and the documents stay. A global admin needs no membership. To
   resume, an owner creates the connector again: it takes over each of those documents when it
   next syncs the file, instead of importing it twice. Google Drive reports only changes made
   after connecting, so there a document is taken over when its file next changes.
