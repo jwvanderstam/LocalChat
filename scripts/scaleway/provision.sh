@@ -48,7 +48,7 @@ PROVISION_ENV_OUT="${PROVISION_ENV_OUT:-$HOME/.config/scw/localchat-db.env}"
 PROVISION_ROTATE_KEY="${PROVISION_ROTATE_KEY:-}"
 
 # ServerlessSQLDatabaseReadWrite covers data *and* DDL, which the app needs: it
-# runs its own Alembic chain and _ensure_extensions_and_tables() on boot.
+# runs its own Alembic chain on boot.
 # FullAccess would also permit deleting the database, which it never does.
 PROVISION_PERMISSION_SET="${PROVISION_PERMISSION_SET:-ServerlessSQLDatabaseReadWrite}"
 

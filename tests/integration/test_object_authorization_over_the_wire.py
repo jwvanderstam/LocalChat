@@ -93,7 +93,7 @@ _PARAM_KIND: dict[str, str] = {
 _REFUSED = {403, 404}
 
 #: `document_chunks.embedding` and `memories.embedding` are both `vector(768)` in
-#: `_ensure_extensions_and_tables()`. The values are zeros: nothing here ranks anything,
+#: migration 0001. The values are zeros: nothing here ranks anything,
 #: the rows only need to exist and belong to workspace B.
 _VECTOR_DIM = 768
 

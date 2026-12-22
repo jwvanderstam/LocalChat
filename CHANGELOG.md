@@ -20,8 +20,15 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
 
+- **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
+  so an installation set to `require` ran its schema upgrade over whatever the server offered.
+
 ### Changed
 
+- **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
+  `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
+  are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
+  installations do nothing: the resulting schema is identical.
 - **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
   rendered at every start, about three seconds.
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the

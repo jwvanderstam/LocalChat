@@ -16,7 +16,7 @@ Created: January 2025
 """
 
 import socket
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import psycopg
 import pytest
@@ -167,31 +167,45 @@ class TestInitializeErrorPaths:
         with patch.object(test_db, 'check_server_availability', return_value=(True, "OK")):
             with patch('psycopg.connect', return_value=mock_conn):
                 with patch('src.db.connection.ConnectionPool') as mock_pool:
-                    with patch.object(test_db, '_ensure_extensions_and_tables'):
+                    with patch('src.db.schema.migrate'):
                         test_db.initialize()
 
                         # Verify pool was created with configure callback
                         assert mock_pool.called
 
 
+class TestTheSchemaIsPartOfInitialize:
+    """`initialize()` returns a database at head, or does not return."""
+
+    @staticmethod
+    def _initialize(test_db, migrate):
+        with patch.object(test_db, 'check_server_availability', return_value=(True, "OK")), \
+             patch('psycopg.connect'), patch('src.db.connection.ConnectionPool'), \
+             patch('src.db.schema.migrate', migrate), \
+             patch.object(test_db, 'ensure_scoped_role') as grants:
+            migrate.attach_mock(grants, "grants")
+            return test_db.initialize()
+
+    def test_the_role_exists_before_the_chain_and_is_granted_after_it(self):
+        """A restored dump has no roles; a migration can add a table."""
+        from src.db import Database
+
+        steps = MagicMock()
+        ok, _ = self._initialize(Database(), steps)
+
+        assert ok is True
+        assert steps.mock_calls == [call.grants(), call(), call.grants()]
+
+    def test_a_failed_migration_raises_instead_of_degrading(self):
+        """It was logged and the app served the unmigrated schema, row-level security included."""
+        from src.db import Database
+
+        with pytest.raises(RuntimeError, match="boom"):
+            self._initialize(Database(), MagicMock(side_effect=RuntimeError("boom")))
+
+
 class TestCreateDatabase:
     """Test _create_database method."""
-
-    def test_create_database_when_already_exists(self):
-        """Test database creation when database already exists."""
-        from src import db as db_module
-
-        test_db = db_module.Database()
-
-        mock_cursor = MagicMock()
-        mock_cursor.fetchone.return_value = (1,)  # Database exists
-
-        mock_conn = MagicMock()
-        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
-
-        with patch('psycopg.connect', return_value=mock_conn):
-            # Should not raise, just log
-            test_db._create_database()
 
     def test_create_database_error_handling(self):
         """Test database creation error handling."""
@@ -409,8 +423,8 @@ class TestPurgeAllDocuments:
     def test_touches_only_retired_documents(self):
         """A live document must survive a purge — retiring is the separate decision."""
         cursor, _ = self._run()
-        for call in cursor.execute.call_args_list:
-            assert "deleted_at IS NOT NULL" in call[0][0]
+        for executed in cursor.execute.call_args_list:
+            assert "deleted_at IS NOT NULL" in executed[0][0]
 
     def test_a_cited_chunk_is_spared(self):
         """chunk_stats is the citation history; purging out from under it breaks an IVP."""

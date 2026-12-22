@@ -160,7 +160,7 @@ class TestInitOllamaService:
 class TestInitDatabaseService:
     """Test _init_database_service (src/app_bootstrap.py)."""
 
-    def test_success_runs_migrations_and_purges_expired_tokens(self):
+    def test_success_purges_expired_tokens(self):
         from src.app_bootstrap import _init_database_service
 
         app = MagicMock()
@@ -170,11 +170,10 @@ class TestInitDatabaseService:
         db.documents.count.return_value = 5
         db.tokens.purge_expired.return_value = 3
 
-        with patch("src.app_bootstrap._run_alembic_migrations") as mock_migrate:
-            _init_database_service(app, db)
+        _init_database_service(app, db)
 
         assert app.state.startup_status["database"] is True
-        mock_migrate.assert_called_once()
+        db.tokens.purge_expired.assert_called_once_with()
 
     def test_continues_without_database_when_require_database_is_false(self):
         from src.app_bootstrap import _init_database_service
@@ -213,39 +212,9 @@ class TestInitDatabaseService:
         db.documents.count.return_value = 0
         db.tokens.purge_expired.side_effect = RuntimeError("boom")
 
-        with patch("src.app_bootstrap._run_alembic_migrations"):
-            _init_database_service(app, db)  # must not raise
+        _init_database_service(app, db)  # must not raise
 
         assert app.state.startup_status["database"] is True
-
-
-class TestRunAlembicMigrations:
-    """Test _run_alembic_migrations (src/app_bootstrap.py)."""
-
-    def test_upgrades_to_head(self):
-        from src.app_bootstrap import _run_alembic_migrations
-
-        with patch("src.app_bootstrap.command.upgrade") as upgrade:
-            _run_alembic_migrations()
-
-        (cfg, target), _ = upgrade.call_args
-        assert target == "head"
-        assert cfg.get_main_option("script_location").endswith("migrations")
-
-    def test_a_failed_migration_stops_the_start(self):
-        """It was logged and the app served the unmigrated schema, row-level security included."""
-        from src.app_bootstrap import _init_database_service
-
-        app = MagicMock()
-        app.state.startup_status = {}
-        db = MagicMock()
-        db.initialize.return_value = (True, "Connected")
-
-        with patch("src.app_bootstrap.command.upgrade", side_effect=RuntimeError("boom")):
-            with pytest.raises(RuntimeError, match="boom"):
-                _init_database_service(app, db)
-
-        db.use_app_identity.assert_not_called()
 
 
 class TestLoadPlugins:

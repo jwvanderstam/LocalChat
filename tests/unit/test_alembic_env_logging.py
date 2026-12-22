@@ -1,71 +1,44 @@
-"""Regression: running migrations must not silence the application's loggers.
+"""Running migrations at startup must leave the application's logging alone.
 
-``migrations/env.py`` calls ``logging.config.fileConfig`` on ``alembic.ini``. That
-helper defaults to ``disable_existing_loggers=True``, and ``alembic.ini`` declares
-only root/sqlalchemy/alembic — so the default switched off every ``src.*`` logger,
-``uvicorn.access`` and the request log.
-
-Migrations run in-process at startup, so the effect lasted the whole life of the
-process: the app kept serving and stopped logging anything. That hid a real
-``MultipleHeads`` error which had been raised and logged on every boot.
-
-The ``fileConfig`` calls run in a subprocess on purpose — it rewrites global logging
-state (root handlers included), which would leak into every later test in the session.
+`migrations/env.py` applies alembic.ini's logging for the command line. In process that
+once switched off every `src.*` logger, then only their INFO lines, for the life of the
+process: the app kept serving and stopped saying anything, a `MultipleHeads` error on
+every boot included.
 """
 
 from __future__ import annotations
 
-import subprocess
-import sys
+import logging
+import runpy
+from argparse import Namespace
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-ALEMBIC_INI = REPO / "alembic.ini"
-ENV_PY = REPO / "migrations" / "env.py"
-APP_LOGGERS = ("src.app_bootstrap", "src.db.connection", "uvicorn.access", "src.utils.request_id")
+pytestmark = pytest.mark.unit
+
+ENV_PY = Path(__file__).resolve().parents[2] / "migrations" / "env.py"
 
 
-def _disabled_after_file_config(logger_name: str, *, keyword: bool) -> bool:
-    """Return logger.disabled after fileConfig runs, in a throwaway interpreter."""
-    call = (
-        "fileConfig(ini, disable_existing_loggers=False)" if keyword else "fileConfig(ini)"
-    )
-    code = (
-        "import logging\n"
-        "from logging.config import fileConfig\n"
-        f"ini = {str(ALEMBIC_INI)!r}\n"
-        f"log = logging.getLogger({logger_name!r})\n"
-        "log.disabled = False\n"
-        f"{call}\n"
-        "print(log.disabled)\n"
-    )
-    out = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=REPO
-    )
-    return out.stdout.strip() == "True"
+def _run_env(cmd_opts: Namespace | None) -> MagicMock:
+    """Execute env.py as Alembic would, returning the `fileConfig` it was given."""
+    context = MagicMock()
+    context.config.cmd_opts = cmd_opts
+    context.config.config_file_name = "alembic.ini"
+    with patch("alembic.context", context), patch("sqlalchemy.create_engine"), \
+         patch("logging.config.fileConfig") as file_config:
+        runpy.run_path(str(ENV_PY))
+    context.run_migrations.assert_called_once_with()
+    return file_config
 
 
-@pytest.mark.unit
-def test_alembic_ini_exists():
-    assert ALEMBIC_INI.is_file()
+def test_in_process_migrations_do_not_touch_logging():
+    root = logging.getLogger()
+    before = root.level, root.handlers[:]
+    _run_env(cmd_opts=None).assert_not_called()
+    assert (root.level, root.handlers[:]) == before
 
 
-@pytest.mark.unit
-@pytest.mark.parametrize("logger_name", APP_LOGGERS)
-def test_app_loggers_survive_alembic_file_config(logger_name):
-    """The call env.py makes must leave application loggers enabled."""
-    assert _disabled_after_file_config(logger_name, keyword=True) is False
-
-
-@pytest.mark.unit
-def test_default_would_have_disabled_them():
-    """Pins the reason the keyword is required — the default is what broke it."""
-    assert _disabled_after_file_config("src.app_bootstrap", keyword=False) is True
-
-
-@pytest.mark.unit
-def test_env_py_passes_the_keyword():
-    """Guards the call site itself, not just the library behaviour."""
-    assert "disable_existing_loggers=False" in ENV_PY.read_text(encoding="utf-8")
+def test_the_command_line_uses_alembic_ini():
+    _run_env(cmd_opts=Namespace()).assert_called_once_with("alembic.ini")

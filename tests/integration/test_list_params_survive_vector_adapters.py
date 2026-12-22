@@ -70,16 +70,7 @@ def database() -> Iterator[str]:
             cwd=REPO_ROOT, env={**os.environ, "PG_DB": dbname},
             capture_output=True, text=True, timeout=300,
         )
-        assert create.returncode == 0, f"base schema failed: {create.stdout}{create.stderr}"
-
-        # The base schema is only half of it: documents.content_hash and every other
-        # additive column live in Alembic, exactly as bootstrap_app() applies them.
-        migrate = subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", "head"],
-            cwd=REPO_ROOT, env={**os.environ, "PG_DB": dbname},
-            capture_output=True, text=True, timeout=300,
-        )
-        assert migrate.returncode == 0, f"migrations failed: {migrate.stdout}{migrate.stderr}"
+        assert create.returncode == 0, f"schema failed: {create.stdout}{create.stderr}"
         yield dbname
     finally:
         with psycopg.connect(**_admin_dsn()) as conn:  # type: ignore[arg-type]

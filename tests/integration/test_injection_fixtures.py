@@ -136,9 +136,6 @@ def database():
     ok, message = db.initialize()
     if not ok or not db.is_connected:
         pytest.skip(f"PostgreSQL is not available: {message}")
-    from src.app_bootstrap import _run_alembic_migrations
-
-    _run_alembic_migrations()
     return db
 
 
