@@ -43,6 +43,13 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
 
+### Fixed
+
+- **Sign out works before the page has finished loading.** The link needed a script, so on a
+  slow connection an early click did nothing and the session stayed open. It is a plain form
+  now. A browser also loses its session cookie when the server cannot revoke the session;
+  before, it landed on the login page still signed in.
+
 ## [3.9.0] — 2026-12-03
 
 The subtraction release. Three subsystems that were off by default or did nothing are removed

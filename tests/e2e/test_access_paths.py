@@ -77,7 +77,7 @@ def _filenames(request: APIRequestContext, workspace_id: str | None = None) -> l
 
 
 def _sign_out(page: Page) -> None:
-    page.locator("#logout-link").click()
+    page.locator("#logout-button").click()
     expect(page).to_have_url(re.compile(r"/login"))
 
 
@@ -94,6 +94,18 @@ def test_signing_out_returns_to_the_login_page_and_the_app_stays_closed(page: Pa
 
     page.goto("/")
     expect(page).to_have_url(re.compile(r"/login"))
+
+
+def test_signing_out_works_before_any_script_has_loaded(page: Page) -> None:
+    """On a slow connection the button is on screen seconds before the scripts are. It was
+    a link that only a script made work, so an early click did nothing at all."""
+    sign_in(page)
+    page.route("**/static/js/**", lambda route: route.abort())
+    page.goto("/documents")
+
+    _sign_out(page)
+
+    assert page.request.get("/api/workspaces").status == 401
 
 
 def test_a_session_cookie_replayed_after_sign_out_is_refused(page: Page) -> None:
