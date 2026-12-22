@@ -4,10 +4,8 @@
 
 Mutation testing found that coverage percentage hides weak tests: a line can execute
 inside a test with zero assertions on its actual behavior and still count as "covered."
-(The original audit is [`docs/history/TEST_QUALITY_AUDIT.md`](../../docs/history/TEST_QUALITY_AUDIT.md);
-the gate that now runs every night is described [below](#mutation-testing).) Root cause: test-writing
-sessions framed around a coverage-percentage target reward touching a line,
-not verifying it. Every new test should satisfy one of these four rules,
+A coverage target rewards touching a line, not verifying it. The nightly gate is described
+[below](#mutation-testing). Every new test should satisfy one of these four rules,
 matched to the failure mode it counters:
 
 | Root-cause shape | Corrective rule |
@@ -54,15 +52,12 @@ client = TestClient(app, raise_server_exceptions=True)
 client.headers.update(auth_headers())      # a real, signed token — there is no bypass
 ```
 
-(This example set `app.state.testing = True` until 2026-10-06, a bypass TQ-1b deleted; the
-section below is why.)
-
 Never import from `src/app.py` — it doesn't export an app.
 
 ## Authentication in tests
 
-There is no bypass. TQ-1b deleted `app.state.testing`, so a route test that does not
-authenticate gets a 401 — which is what the application does.
+There is no bypass: a route test that does not authenticate gets a 401, which is what the
+application does.
 
 Use `tests/utils/auth.py`: `auth_headers()` / `admin_headers()` for the token,
 `authenticated_state()` for a fresh `app.state`, `authorise_db(db)` to add the
@@ -78,9 +73,8 @@ Three answers are not obvious, and each fails looking like the route is broken:
 `conftest.py` provides `client` (signed in as admin) and `unauthenticated_client` (for
 asserting a route refuses).
 
-**When converting a test away from a bypass, prove it still tests something.** Break
-token verification and confirm the test goes red. A conversion that passes either way
-is weaker than what it replaced, and looks identical in CI.
+**Prove that a test of a guard tests something.** Break token verification and confirm the
+test goes red. One that passes either way looks identical in CI.
 
 ## Fixtures
 
@@ -90,8 +84,7 @@ is weaker than what it replaced, and looks identical in CI.
 
 ## Frontend logic
 
-Branch logic in `static/js/` is unreachable from the Python suites — two workspace
-defects shipped past a green run for exactly that reason. Test it by executing the
+Branch logic in `static/js/` is unreachable from the Python suites. Test it by executing the
 real file under node with stubbed browser globals: `run_js()` in
 `tests/utils/js_harness.py` stubs `localStorage`, a proxy DOM and a canned `fetch`, and
 returns what the module did (`html`, `values`, `checked`, `calls`, `storage`). Assert the
@@ -102,9 +95,7 @@ resulting state; `tests/unit/test_frontend_workspace_selection.py` is a worked e
 - **Don't assert on the source text.** A regex over the file you just wrote restates
   the code instead of checking it; that is the tautological case the table above names.
 - **Assert on what the module changed, not on what the test supplied.** Reading back
-  the `localStorage` the test seeded passes whether or not the module ran — the first
-  version of `test_frontend_chat_toggles.py` did exactly that and was green against a
-  `chat.js` with no persistence at all. Assert the resulting DOM state instead
+  the `localStorage` the test seeded passes whether or not the module ran. Assert the resulting DOM state instead
   (`result["checked"][...]`, `result["values"][...]`).
 - A module that imports its siblings (`chat.js`) runs too — the harness executes it
   from inside `static/js` so the relative imports resolve.
@@ -112,14 +103,14 @@ resulting state; `tests/unit/test_frontend_workspace_selection.py` is a worked e
   *over*-correction should pass both ways — that is what makes them worth keeping.
 
 The node harness covers branch logic in one file. The *paths* through several of them run
-in a real browser, nine in all (QP-7):
+in a real browser, nine in all:
 
-- `tests/e2e/test_golden_path.py` (TQ-4): sign in, upload with progress, ask, and get a
+- `tests/e2e/test_golden_path.py`: sign in, upload with progress, ask, and get a
   cited answer.
 - `tests/e2e/test_access_paths.py`: sign out, a session replayed after sign-out, switching
   workspace, an admin creating a user with membership, a viewer who cannot upload, a
   workspace API key that reaches only its workspace, and a user opening Settings without
-  an error (added 2026-11-27, when that page answered 500 to every non-admin).
+  an error.
 
 Where the browser hides a control, those tests also ask the server, because the refusal over
 the wire is the guarantee. Add a path only when a regression escapes both the browser suite
@@ -129,13 +120,11 @@ and the node harness.
 
 - `pyproject.toml` runs every pytest invocation with `--cov=.`, so the fast suite,
   `pytest -m "not (slow or ollama or db)"`, reports coverage locally.
-- **The number that counts is the combined one** (QP-6). The SonarCloud workflow runs the
+- **The number that counts is the combined one.** The SonarCloud workflow runs the
   unit and integration suites against Postgres and Redis, combines them, and reports
-  coverage of `src/` with nothing excluded: **85.68%** on 2026-10-23, the first honest
-  measurement, and **87.83%** on 2026-11-08. That is what SonarCloud shows. The
+  coverage of `src/` with nothing excluded. That is what SonarCloud shows. The
   `unit-tests` job's figure (unit only, the whole tree) is lower and is not the measure.
-- **Coverage must not drop.** The same workflow fails under **85.8%**, 2 points below the
-  2026-11-08 measurement (it was 83.6% until QP-4 had landed). Raise the floor as coverage
+- **Coverage must not drop.** The same workflow fails under **85.8%**. Raise the floor as coverage
   rises; never lower it to clear a red run. The
   SonarCloud job is not a required check, so a red one is read before merging.
 - Don't add `# pragma: no cover` to avoid covering real logic — cover it.
@@ -153,24 +142,9 @@ run takes about 80 minutes (the job allows 180), and the score is a trend to wat
 than a merge decision.
 The job summary lists the survivors.
 
-**What it covers.** The two modules where the confirmed authorisation bugs lived, and since
-QP-7 the service layer, where the rules that depend on the caller live. `chat.py`, `logs.py`
-and `admin_stats.py` are left out: they carry no authorisation rule.
-
-| Module | Run of 2026-11-09 |
-|---|---|
-| `src/security_fastapi.py` | 263 killed, 35 survived: 88.3% |
-| `src/utils/workspace.py` | 10 killed, 0 survived: 100% |
-| `src/services/passwords.py` | 12 killed, 2 survived: 85.7% |
-| `src/services/users.py` | 62 killed, 6 survived: 91.2% |
-| `src/services/workspaces.py` | 17 killed, 1 survived: 94.4% |
-| `src/services/connectors.py` | 87 killed, 5 survived: 94.6% |
-| `src/services/documents.py` | 23 killed, 1 survived: 95.8% |
-| `src/services/conversations.py` | 13 killed, 0 survived: 100% |
-| `src/services/memories.py` | 36 killed, 3 survived: 92.3% |
-| `src/services/annotations.py` | 9 killed, 0 survived: 100% |
-| `src/services/contributions.py` | 7 killed, 1 survived: 87.5% |
-| `src/services/feedback.py` | 33 killed, 3 survived: 91.7% |
+**What it covers.** `src/security_fastapi.py`, `src/utils/workspace.py`, and the service layer,
+where the rules that depend on the caller live. `chat.py`, `logs.py` and `admin_stats.py` are
+left out: they carry no authorisation rule. The kill rate per module is in each run's summary.
 
 Each module runs against its own list of test files (`MODULES` in the script), not the
 whole suite. A file belongs there only if it drives the real module: a test that patches
@@ -191,14 +165,14 @@ mutmut show <id>                                                 # what a surviv
 It mutates the checkout in place and reverts after each mutant. Run it on a clean tree;
 `git status` afterwards must show nothing under `src/`.
 
-**Gotchas, each learned from a wrong number** (details in the script's docstring):
+**Gotchas** (details in the script's docstring):
 
 - `mutmut<3` is required: 3.x refuses module names starting with `src.`, which all of
   this repo's imports do.
 - `mutmut<3` kills a mutant only on exit code 1. A mutant that breaks collection (a test
-  module that hashes a password at import time) makes pytest exit 2, which it used to file
-  as a survivor; the runner now goes through `sh` and reports any failure as 1. So the
-  local run needs `sh` on the path, as Git Bash provides.
+  module that hashes a password at import time) makes pytest exit 2, so the runner goes
+  through `sh` and reports any failure as 1. The local run therefore needs `sh` on the path,
+  as Git Bash provides.
 - A busy machine files kills as "suspicious" (a timing artefact). The gate then refuses
   to score the run and exits 2, which means "the measurement is void", not 1, "the score
   is too low". It does the same when every mutant survives, which means the runner never
@@ -207,7 +181,7 @@ It mutates the checkout in place and reverts after each mutant. Run it on a clea
 **When a mutant survives**, write a test that fails on it, named for what the mutant broke,
 and add the file to that module's `MODULES` list if it is new.
 `tests/unit/test_security_contract.py` and `tests/unit/test_workspace_access_contract.py`
-are examples: they were written against named survivors.
+are examples.
 
 ## Async tests
 

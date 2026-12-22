@@ -70,21 +70,6 @@ at startup, and only when it is unset, so a model pulled into a running instance
 unused until an admin selects it or the process restarts. Then check `GET /api/status`
 names the model you expect.
 
-#### On builds before this was fixed
-
-The same situation produced `{"error": "GenerationError", "message": "Failed to generate
-response"}` instead, with the real reason reaching the log and nowhere else:
-
-```
-ERROR src.ollama_client | Ollama API error 400: {"error":"\"nomic-embed-text:latest\" does not support chat"}
-```
-
-`get_first_available_model()` filtered embedding families out and then fell back to the
-*unfiltered* list when the filter left nothing, so the embedding model became the active
-chat model and `/api/status` reported `ready: true` naming it. The fallback is gone; the
-function now returns `None` and logs that chat is unavailable. Observed on the Scaleway
-deployment on 2026-09-08 — see [DEPLOYMENT_LOG.md](history/DEPLOYMENT_LOG.md).
-
 ### Slow responses / GPU not used
 
 **Symptom:** Generation is slow; `nvidia-smi` shows 0% GPU utilisation.
@@ -214,8 +199,6 @@ rate-limit counters live in process memory.
    `ADMIN_PASSWORD was not set`. Production refuses to boot without it.
 3. Is `JWT_SECRET_KEY` set? Outside production a missing one is generated afresh on every
    boot, so every restart signs everyone out. Production refuses to boot without it.
-
-`DEMO_MODE` no longer exists (SEC-1); setting it does nothing.
 
 ### JWT secret rotation
 
@@ -409,27 +392,16 @@ dhi.io/python:3.12-dev@sha256:...: unexpected media type
 application/octet-stream for sha256:...: not found
 ```
 
-**Re-run the job first.** This was observed on 2026-09-20 and the re-run of the same
-commit, with the same `Dockerfile` and the same pinned digests, built cleanly in 24
-minutes. No change was made in between.
+**Re-run the job first.** The same commit, with the same `Dockerfile` and pinned digests,
+usually builds cleanly.
 
-**What it is not.** `not found` reads as though the pinned digest has been garbage
-collected and needs re-pinning. It had not. `docker-smoke` builds from the identical
-digest on every PR and was green on the same commit, three minutes later, on a different
-runner — a build cannot succeed against a digest the registry will not serve. A local
-`docker manifest inspect` on the digest *does* report `manifest verification failed`,
-which looks like confirmation and is not: inspecting the tag resolves fine, and the
-classic builder pulls the digest without complaint. One client's error is not the
-registry's answer.
+**What it is not.** `not found` reads as though the pinned digest is gone and needs
+re-pinning. Compare `docker-smoke`, which builds from the same digest: if that is green, the
+digest is fine. `docker manifest inspect` reports `manifest verification failed` on a good
+digest too, so it proves nothing.
 
-An hour and a wrong PR went into re-pinning digests that were never broken. The cheap
-first move on a ~30-second CI failure is a re-run, not a theory.
-
-**What it probably is.** `dhi.io` is pulled **unauthenticated** — this repository has no
-`docker/login-action` for it, only for `ghcr.io`, and that step is skipped on pull-request
-events anyway. A throttled anonymous pull returns a body that is not a manifest, which is
-exactly what `unexpected media type application/octet-stream` describes. Stated as the
-hypothesis it is: it fits every observation and has not been proven.
+**What it probably is** (not proven). `dhi.io` is pulled without signing in, and a throttled
+anonymous pull returns a body that is not a manifest.
 
 **If it stops being occasional,** add a `docker/login-action` step for `dhi.io` ahead of
 the build so the pull is authenticated and the failure mode becomes deterministic. That
@@ -477,13 +449,7 @@ gates — a gate run on the wrong interpreter proves nothing about CI.
 
 ### The three `mcp-*` containers restart or exit immediately
 
-**Fixed.** Found by the 2026-08-27 documentation audit: the `mcp-*` services were built from
-the hardened image (no shell, no `curl`) but still used `sh -c` and a `CMD-SHELL` healthcheck,
-so none of them could start. They now use exec form like `app`, and two checks keep it so:
-`tests/unit/test_compose_hardened_services_use_exec_form.py`, and the required
-`security-smoke` job, which boots the stack with `--profile mcp` on every PR.
-
-If one does exit now, the usual cause is a missing variable: the image pins
+The usual cause is a missing variable: the image pins
 `APP_ENV=production`, so each service needs every value `config.py` refuses to start without,
 `JWT_SECRET_KEY` among them — `tests/unit/test_compose_passes_production_required_vars.py`
 checks the compose file hands them over. `MCP_AUTH_TOKEN` is different: without it a server

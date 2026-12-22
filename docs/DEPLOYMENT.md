@@ -9,10 +9,8 @@
 > cross-instance coordination. Running a second instance does not fail loudly; the
 > two silently disagree about the active model, rate limits and cached state.
 >
-> The Helm chart was removed in PG-0 (2026-08-05). It implied a multi-replica
-> topology the code does not support, and no Kubernetes deployment existed. It is
-> one `git revert` away if that changes — but reinstating it means superseding
-> ADR-1 first, not just restoring the files.
+> There is no Helm chart, because it would imply a multi-replica topology the code does not
+> support.
 
 ## Prerequisites
 
@@ -200,7 +198,7 @@ What that means when you operate it:
 | **No shell** | `docker exec <container> sh` does not work. There is nothing to `exec` into. Debug with `--entrypoint python`, or read the logs. |
 | **No package manager** | You cannot `apt-get install` a missing library into a running container. A missing native library shows up as **SIGSEGV on import** — exit 139, no traceback. |
 | `CMD` and `HEALTHCHECK` are exec form | No shell means no `${VAR:-default}`. `docker-entrypoint.py` expands `SERVER_HOST`, `SERVER_PORT`, `UVICORN_WORKERS` and `UVICORN_TIMEOUT`, then `exec`s uvicorn so it stays PID 1 and still receives signals. |
-| **CPU-only torch** (P2-5) | The image is **2.95 GB**, down from **9.50 GB** built from the same commit with PyPI's CUDA torch (2026-09-29). The `app` container never has a GPU — Ollama owns it — so fifteen `nvidia-*` packages, three `cuda-*` and `triton` were dead weight. The one torch consumer, the cross-encoder reranker, runs on CPU either way. `docker-smoke` asserts `torch.version.cuda is None`. |
+| **CPU-only torch** | The image is about 3 GB; PyPI's CUDA torch would triple that. The `app` container never has a GPU, because Ollama owns it. The one torch consumer, the cross-encoder reranker, runs on CPU either way. `docker-smoke` asserts `torch.version.cuda is None`. |
 
 **Debugging without a shell:**
 
@@ -225,7 +223,7 @@ publishes cleanly, then the container dies on start. See LESSONS_LEARNED Ch. 17.
 Every image `docker-publish.yml` pushes to `ghcr.io/jwvanderstam/localchat`, from `main` or a
 `v*` tag, is signed with cosign (keyless, through GitHub's OIDC identity) and carries two
 attestations: an SPDX SBOM made by syft, and SLSA build provenance. All three name the
-image's digest, not a tag. Verify before you deploy a pulled image (QP-8):
+image's digest, not a tag. Verify before you deploy a pulled image:
 
 ```bash
 IMAGE=ghcr.io/jwvanderstam/localchat:3.9.0

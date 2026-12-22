@@ -95,9 +95,7 @@ than the settings UI. It is a ruleset, not a branch protection rule.
 Every other job except `repo-hygiene` starts only after `unit-tests` passes, saving CI
 minutes when the unit tests already fail.
 
-`e2e` was held out of the required set until 2026-10-30, because a browser flake blocks
-every merge; it joined after more than 20 consecutive green runs on `main`. Read a red run
-before rerunning it.
+Read a red `e2e` run before rerunning it.
 
 ## Writing new integration tests
 
