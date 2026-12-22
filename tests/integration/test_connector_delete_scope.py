@@ -1,6 +1,6 @@
 """R-2 (QP-9 review) — a connector's delete event retires only what that connector ingested.
 
-`retire_document_by_filename` matched on the filename alone, on an all-workspaces
+Retiring a deleted file's document matched on the filename alone, on an all-workspaces
 connection. Any user could create a workspace, add a webhook connector, post a `deleted`
 event naming a filename, and retire that file in every workspace and in the global tier.
 This drives the real `SyncWorker._handle_delete` against Postgres with that attacker's

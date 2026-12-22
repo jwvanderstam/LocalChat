@@ -22,17 +22,26 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
   a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
   was retired. Each sync now checks first. A connector whose creator is retired, deactivated or
-  no longer a member is deleted, with its sync log and any OAuth token no other connector of
-  theirs spends; the application log records it, and its documents stay. A global admin needs
-  no membership. To resume, an owner creates the connector again, and it takes over those
-  documents instead of importing them twice.
+  no longer a member is deleted, with its sync log and the OAuth token it used, unless another connector of
+  theirs needs that token; an account that is retired or deactivated keeps none. The
+  application log records it, and its documents stay. A global admin needs no membership. To
+  resume, an owner creates the connector again: it takes over each of those documents when it
+  next syncs the file, instead of importing it twice. Google Drive reports only changes made
+  after connecting, so there a document is taken over when its file next changes.
 
 ### Fixed
 
 - **A synced document keeps its own name.** Connectors stored every file under a random
   temporary name (`tmpab12cd.docx`), so each change added another document and a deletion at
   the source removed none. Documents already stored under such a name are not renamed; retire
-  them by hand after the next sync.
+  them by hand after the next sync. A file whose name another document in the workspace
+  already has, such as an upload or a file in another folder, is stored beside it as
+  `name (1a2b3c4d).docx` and never replaces it.
+- **A local folder that cannot be read no longer empties the workspace.** An unreadable folder
+  looked like an empty one, so every document from it was retired. The sync now fails and is
+  tried again.
+- **One failing connector no longer stops the others.** An unexpected error in a sync ended
+  the worker until the next restart.
 
 ### Changed
 

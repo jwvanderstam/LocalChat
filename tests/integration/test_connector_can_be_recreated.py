@@ -2,7 +2,8 @@
 
 Drives the real `SyncWorker` and `DocumentProcessor` against Postgres. The worker used to
 hand ingest a randomly named temporary file, and ingest names the document after its file:
-every change to a synced file added another document, and no delete event found one.
+every change to a synced file added another document, and no delete event found one. With real
+names, ingest's replace-by-filename must not reach a document that is not this file's.
 """
 
 from __future__ import annotations
@@ -74,9 +75,11 @@ def world(database, processor) -> Iterator[SimpleNamespace]:
             connector_id, "webhook", config, workspace_id=workspace, owner_user_id=creator
         )
 
-    def sync(connector, kind: EventType, data: bytes = b"", name: str = NAME) -> list[int]:
+    def sync(
+        connector, kind: EventType, data: bytes = b"", name: str = NAME, item: str | None = None
+    ) -> list[int]:
         """Sync one event; return the ids of the workspace's live documents."""
-        event = DocumentEvent(kind, DocumentSource(source_id=name, filename=name))
+        event = DocumentEvent(kind, DocumentSource(source_id=item or name, filename=name))
         connector.poll = MagicMock(return_value=[event])
         connector.fetch = MagicMock(return_value=data)
         worker._sync_one(connector)
@@ -119,18 +122,52 @@ def test_a_connection_made_again_can_delete_what_the_first_one_brought_in(world,
     assert world.sync(again, EventType.DELETED) == []
 
 
-def test_a_connector_does_not_take_over_an_upload(database, world):
-    upload = database.documents.insert(NAME, "x", workspace_id=world.workspace, scope=world.workspace)
+def _contents(database, workspace: str) -> dict[int, str]:
+    with database.get_connection(scope=workspace) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, content FROM documents WHERE workspace_id = %s AND deleted_at IS NULL",
+            (workspace,),
+        )
+        return dict(cur.fetchall())
+
+
+def test_a_synced_file_leaves_an_upload_of_the_same_name_alone(database, world):
+    upload = database.documents.insert(
+        NAME, "uploaded", workspace_id=world.workspace, scope=world.workspace
+    )
     connector = world.connect(world.leaver)
     world.sync(connector, EventType.ADDED, OLD)
+    beside = _contents(database, world.workspace)
+    assert (len(beside), beside[upload]) == (2, "uploaded")
     assert world.sync(connector, EventType.DELETED) == [upload]
 
 
-def test_a_connector_does_not_take_a_document_from_one_that_still_exists(world):
+def test_two_connectors_with_the_same_file_name_keep_their_own_documents(database, world):
     first, second = world.connect(world.leaver), world.connect(world.leaver)
-    docs = world.sync(first, EventType.ADDED, OLD)
-    world.sync(second, EventType.ADDED, OLD)
-    assert (len(docs), world.sync(second, EventType.DELETED)) == (1, docs)
+    (doc,) = world.sync(first, EventType.ADDED, OLD)
+    world.sync(second, EventType.ADDED, NEW)
+    beside = _contents(database, world.workspace)
+    assert (len(beside), beside[doc]) == (2, OLD.decode())
+    assert world.sync(second, EventType.DELETED) == [doc]
+
+
+def test_files_of_one_name_in_two_folders_stay_two_documents(database, world):
+    connector = world.connect(world.leaver)
+    world.sync(connector, EventType.ADDED, OLD, item="a/plan.txt")
+    world.sync(connector, EventType.ADDED, NEW, item="b/plan.txt")
+    assert sorted(_contents(database, world.workspace).values()) == sorted([OLD.decode(), NEW.decode()])
+    world.sync(connector, EventType.DELETED, item="a/plan.txt")
+    assert list(_contents(database, world.workspace).values()) == [NEW.decode()]
+
+
+def test_a_connection_made_again_recognises_both_files_of_one_name(world):
+    connector = world.connect(world.leaver)
+    world.sync(connector, EventType.ADDED, OLD, item="a/plan.txt")
+    both = world.sync(connector, EventType.ADDED, NEW, item="b/plan.txt")
+    again = world.reconnect()
+    world.sync(again, EventType.ADDED, NEW, item="b/plan.txt")
+    assert (len(both), sorted(world.sync(again, EventType.ADDED, OLD, item="a/plan.txt"))) == (
+        2, sorted(both))
 
 
 def test_a_name_with_a_path_in_it_stays_inside_the_temporary_folder(database, world, tmp_path):

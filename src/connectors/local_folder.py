@@ -61,6 +61,10 @@ def resolve_allowed_root(path: str) -> str | None:
     return None
 
 
+def _raise(error: OSError) -> None:
+    raise error
+
+
 class LocalFolderConnector(BaseConnector):
     """Watches a local directory and emits events for changed files."""
 
@@ -117,31 +121,22 @@ class LocalFolderConnector(BaseConnector):
         )
 
     def _scan(self) -> _Snapshot:
-        """Scan the watched folder and return {path: mtime}."""
-        root = self.config.get("path", "")
+        """Scan the watched folder and return {path: mtime}.
+
+        Raises OSError when any of it cannot be read: a file missing from the snapshot
+        is reported as deleted, and an unreadable folder has deleted nothing.
+        """
+        snapshot: _Snapshot = {}
         recursive = self.config.get("recursive", True)
-        try:
-            if recursive:
-                return self._scan_recursive(root)
-            return self._scan_flat(root)
-        except OSError as e:
-            logger.warning(f"[LocalFolder] Scan error: {e}")
-            return {}
-
-    def _scan_recursive(self, root: str) -> _Snapshot:
-        snapshot: _Snapshot = {}
-        for dirpath, _dirs, filenames in os.walk(root):
-            for fname in filenames:
-                full = os.path.join(dirpath, fname)
-                if self._is_watched(full):
-                    snapshot[full] = os.stat(full).st_mtime
-        return snapshot
-
-    def _scan_flat(self, root: str) -> _Snapshot:
-        snapshot: _Snapshot = {}
-        for entry in os.scandir(root):
-            if entry.is_file() and self._is_watched(entry.path):
-                snapshot[entry.path] = entry.stat().st_mtime
+        for dirpath, dirs, filenames in os.walk(self.config.get("path", ""), onerror=_raise):
+            if not recursive:
+                dirs.clear()
+            for path in (os.path.join(dirpath, name) for name in filenames):
+                if self._is_watched(path):
+                    try:
+                        snapshot[path] = os.stat(path).st_mtime
+                    except FileNotFoundError:
+                        continue  # deleted since it was listed, or a dangling link
         return snapshot
 
     # ------------------------------------------------------------------
@@ -155,7 +150,6 @@ class LocalFolderConnector(BaseConnector):
         """Diff current snapshot against the stored one; return change events."""
         previous: _Snapshot = getattr(self, "_snapshot", {})
         current = self._scan()
-        self._snapshot: _Snapshot = current
 
         events: list[DocumentEvent] = []
 
@@ -172,6 +166,7 @@ class LocalFolderConnector(BaseConnector):
                     DocumentSource(source_id=path, filename=os.path.basename(path)),
                 ))
 
+        self._snapshot: _Snapshot = current
         if events:
             logger.info(f"[LocalFolder] {len(events)} event(s) from {self.config.get('path')}")
         return events

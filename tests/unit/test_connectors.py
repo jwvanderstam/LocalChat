@@ -8,6 +8,7 @@ Covers:
 - SyncWorker: _is_due, _handle_delete, _handle_event (added/modified), oversized file skipped
 """
 
+import hashlib
 import os
 import time
 from unittest.mock import MagicMock, patch
@@ -61,6 +62,36 @@ class TestLocalFolderConnector:
     def test_list_sources_empty_dir(self, tmp_path):
         c = self._make(str(tmp_path))
         assert c.list_sources() == []
+
+    def test_a_folder_unreadable_for_one_poll_deletes_nothing(self, tmp_path):
+        folder, away = tmp_path / "docs", tmp_path / "away"
+        folder.mkdir()
+        (folder / "a.txt").write_text("a")
+        c = self._make(str(folder))
+        assert [e.event_type for e in c.poll()] == [EventType.ADDED]
+        folder.rename(away)
+        with pytest.raises(OSError):
+            c.poll()
+        away.rename(folder)
+        assert c.poll() == []
+
+    def test_a_file_that_vanishes_during_the_scan_does_not_hide_the_others(self, tmp_path):
+        (tmp_path / "a.txt").write_text("a")
+        (tmp_path / "gone.txt").symlink_to(tmp_path / "nowhere")
+        assert [s.filename for s in self._make(str(tmp_path)).list_sources()] == ["a.txt"]
+
+    def test_a_flat_scan_leaves_subfolders_out(self, tmp_path):
+        (tmp_path / "a.txt").write_text("a")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "b.txt").write_text("b")
+        found = {
+            recursive: sorted(
+                s.filename for s in LocalFolderConnector(
+                    {"path": str(tmp_path), "recursive": recursive}).list_sources()
+            )
+            for recursive in (True, False)
+        }
+        assert found == {True: ["a.txt", "b.txt"], False: ["a.txt"]}
 
     def test_list_sources_finds_supported_file(self, tmp_path):
         f = tmp_path / "doc.txt"
@@ -374,12 +405,29 @@ class TestSyncWorker:
         w._db.connectors.interval.return_value = 900
         w._db.connectors.remove_abandoned.side_effect = RuntimeError("database gone")
         connector = MagicMock(connector_id="c-1")
-        w._sync_one(connector)
+        with pytest.raises(RuntimeError, match="database gone"):
+            w._sync_one(connector)
         connector.poll.assert_not_called()
         w._registry.remove.assert_not_called()
 
-    def test_a_connector_removed_since_the_pass_listed_it_is_not_synced(self):
-        w = self._make_worker(registry=ConnectorRegistry())
+    def test_one_failing_sync_does_not_end_the_worker(self):
+        broken, healthy = MagicMock(connector_id="broken"), MagicMock(connector_id="healthy")
+        w = self._make_worker()
+        w._registry.all_instances.return_value = [broken, healthy]
+        synced = []
+
+        def sync(connector):
+            synced.append(connector.connector_id)
+            if connector is broken:
+                raise RuntimeError("foreign key violation")
+            w._stop_event.set()
+
+        w._sync_one = sync
+        w._loop()
+        assert synced == ["broken", "healthy"]
+
+    def test_a_connector_the_database_no_longer_has_is_not_synced(self):
+        w = self._make_worker()
         w._db.connectors.interval.return_value = None
         w._db.connectors.remove_abandoned.return_value = []
         connector = MagicMock(connector_id="c-1")
@@ -388,13 +436,14 @@ class TestSyncWorker:
 
     def test_handle_delete_is_bound_to_the_connector_its_workspace_and_its_owner(self):
         mock_db = MagicMock()
-        mock_db.connectors.retire_document_by_filename.return_value = True
+        mock_db.connectors.retire_document.return_value = True
         w = self._make_worker(db=mock_db)
         connector = MagicMock(connector_id="c-1", workspace_id="ws-a", owner_user_id="u-1")
         source = DocumentSource(source_id="/path/file.txt", filename="file.txt")
         w._handle_delete(connector, source)
-        mock_db.connectors.retire_document_by_filename.assert_called_once_with(
-            "file.txt", source_id="c-1", deleted_by="u-1", scope="ws-a"
+        mock_db.connectors.retire_document.assert_called_once_with(
+            hashlib.sha256(b"/path/file.txt").hexdigest(), "file.txt",
+            source_id="c-1", deleted_by="u-1", scope="ws-a",
         )
 
     def test_handle_delete_retires_nothing_for_a_connector_without_a_workspace(self):
@@ -402,7 +451,7 @@ class TestSyncWorker:
         w = self._make_worker(db=mock_db)
         connector = MagicMock(connector_id="c-1", workspace_id=None, owner_user_id="u-1")
         w._handle_delete(connector, DocumentSource(source_id="f", filename="file.txt"))
-        mock_db.connectors.retire_document_by_filename.assert_not_called()
+        mock_db.connectors.retire_document.assert_not_called()
 
     def test_handle_event_added_calls_ingest(self, tmp_path):
         mock_processor = MagicMock()

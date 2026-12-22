@@ -14,7 +14,7 @@ Per-connector sync cycle:
     3. For ADDED / MODIFIED: fetch bytes → write to a tmp folder → call
        doc_processor.ingest_document() (re-uses the same pipeline as
        manual uploads including chunking, embedding, and de-duplication).
-    4. For DELETED: call db.connectors.retire_document_by_filename().
+    4. For DELETED: call db.connectors.retire_document().
     5. Update connectors.last_sync_at and last_error via db.
     6. Append a row to connector_sync_log.
 
@@ -24,6 +24,7 @@ The worker sleeps in short bursts so stop() is responsive.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 import threading
@@ -44,13 +45,14 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 _TICK = 5              # seconds between "is it time for this connector?" checks
+_RETRY = 900           # seconds until a connector that could not sync is tried again
 _MAX_FILE_MB = 50      # reject fetched files larger than this
 _REINGEST_TICK = 3600  # re-ingest loop check interval (1 hour)
 
 
-def _document_name(source: DocumentSource) -> str:
-    """The name a source's document is stored under; never a path, since a sender chose it."""
-    return os.path.basename(source.filename)
+def _item_key(source: DocumentSource) -> str:
+    """What identifies a source's document; hashed, since the id may be a path on the server."""
+    return hashlib.sha256(source.source_id.encode()).hexdigest()
 
 
 class SyncWorker:
@@ -106,7 +108,10 @@ class SyncWorker:
                 if self._stop_event.is_set():
                     break
                 if self._is_due(connector):
-                    self._sync_one(connector)
+                    try:
+                        self._sync_one(connector)
+                    except Exception:
+                        logger.exception("[SyncWorker] Sync of %s failed", connector.connector_id)
             self._stop_event.wait(timeout=_TICK)
 
     def _is_due(self, connector: BaseConnector) -> bool:
@@ -115,17 +120,14 @@ class SyncWorker:
 
     def _sync_one(self, connector: BaseConnector) -> None:
         connector_id = connector.connector_id
-        interval = float(self._db.connectors.interval(connector_id) or 900)
-        self._next_run[connector_id] = time.monotonic() + interval
-
-        try:
-            for removed in self._db.connectors.remove_abandoned():
-                self._registry.remove(removed)
-        except Exception:
-            logger.exception("[SyncWorker] Could not check connector creators; not syncing")
+        self._next_run[connector_id] = time.monotonic() + _RETRY
+        for removed in self._db.connectors.remove_abandoned():
+            self._registry.remove(removed)
+        # Asked of the database, not the registry, which another thread may not have updated.
+        interval = self._db.connectors.interval(connector_id)
+        if interval is None:
             return
-        if self._registry.get(connector_id) is None:
-            return  # removed just now, or since this pass listed it
+        self._next_run[connector_id] = time.monotonic() + interval
 
         started = time.time()
         counts = {"added": 0, "updated": 0, "deleted": 0}
@@ -177,7 +179,7 @@ class SyncWorker:
         try:
             # Ingest names the document after the file, so the file carries the real name.
             with tempfile.TemporaryDirectory() as folder:
-                path = Path(folder, _document_name(event.source))
+                path = Path(folder, self._name_for(connector, event.source))
                 path.write_bytes(data)
                 success, message, doc_id = self._doc_processor.ingest_document(
                     str(path),
@@ -190,11 +192,34 @@ class SyncWorker:
             counts["added" if event.event_type == EventType.ADDED else "updated"] += 1
             logger.debug(f"[SyncWorker] Ingested {event.source.filename}: {message}")
             if doc_id is not None and connector.workspace_id:
-                self._db.connectors.adopt_document(
-                    doc_id, connector.connector_id, scope=connector.workspace_id
+                self._db.connectors.claim_document(
+                    doc_id, connector.connector_id, _item_key(event.source),
+                    scope=connector.workspace_id,
                 )
         except Exception:
             logger.exception("[SyncWorker] Ingest error for %s", event.source.filename)
+
+    def _name_for(self, connector: BaseConnector, source: DocumentSource) -> str:
+        """The filename to ingest *source* under, which decides the document it replaces.
+
+        Its own document's name, or its file name. When another document has that name (an
+        upload, or a file in another folder), a name nothing else can hold.
+        """
+        name = os.path.basename(source.filename)
+        if not connector.workspace_id:
+            return name
+        item = _item_key(source)
+        known = self._db.connectors.find_document(
+            connector.connector_id, item, name, scope=connector.workspace_id
+        )
+        if known:
+            return known
+        taken, _ = self._db.documents.exists(name, connector.workspace_id)
+        if not taken:
+            return name
+        stem, extension = os.path.splitext(name)
+        unique = hashlib.sha256(f"{connector.connector_id}:{item}".encode()).hexdigest()[:8]
+        return f"{stem} ({unique}){extension}"
 
     def _reingest_loop(self) -> None:
         """Periodically re-ingest documents older than REINGEST_MAX_AGE_HOURS."""
@@ -238,8 +263,9 @@ class SyncWorker:
             )
             return
         try:
-            deleted = self._db.connectors.retire_document_by_filename(
-                _document_name(source),
+            deleted = self._db.connectors.retire_document(
+                _item_key(source),
+                os.path.basename(source.filename),
                 source_id=connector.connector_id,
                 deleted_by=connector.owner_user_id,
                 scope=connector.workspace_id,
