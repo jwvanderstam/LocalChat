@@ -5,9 +5,6 @@ built from it is in production mode no matter what compose says. `src/config.py`
 to import in that mode without `SECRET_KEY` and `JWT_SECRET_KEY` — it raises `ValueError`
 at module scope, which uvicorn surfaces as a crash before the first request.
 
-The `mcp-*` services once passed `SECRET_KEY` and not `JWT_SECRET_KEY`. `mcp-web-search`
-imports `src` inside a function, so it starts without them and fails on the first search.
-
 This is the cheap half of that check: it reads the files, so it runs in the fast suite and
 does not wait for `security-smoke` to boot anything.
 

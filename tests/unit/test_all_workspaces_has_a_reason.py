@@ -2,8 +2,8 @@
 
 ``ALL_WORKSPACES`` is the one scope row-level security does not narrow, and both High
 findings of the QP-9 review were paths that passed it where a workspace user could reach
-them. This walks every directory whose code imports ``src`` — ``src/``, ``mcp_servers/``
-and ``plugins/`` — and fails on a function that passes it without an entry below, and on
+them. This walks every directory whose code imports ``src`` — ``src/`` and
+``plugins/`` — and fails on a function that passes it without an entry below, and on
 an entry whose function no longer does. A reason must hold for every caller who can reach
 the function, not only for the one that prompted it.
 
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.unit
 
 _ROOT = Path(__file__).resolve().parents[2]
 #: plugins/ is absent in the core-without-plugins job, and walking nothing is right there.
-_WALKED = ("src", "mcp_servers", "plugins")
+_WALKED = ("src", "plugins")
 
 _NO_WORKSPACE_YET = (
     "the row names its own workspace; ALL_WORKSPACES only when it has none, a row no "

@@ -10,19 +10,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Removed
 
-- **The `local-docs` and `cloud-connectors` MCP servers.** Both were handed the database
-  owner's password, a superuser in the shipped compose, and neither could use it: nothing in
-  them opened a connection, so every document call failed and chat fell back to searching
-  in-process. `cloud-connectors` had no caller at all. `MCP_LOCAL_DOCS_URL` and
-  `MCP_CLOUD_CONNECTORS_URL` are gone; `MCP_ENABLED` now moves web search only.
-  After upgrading, `docker compose --profile mcp up -d --remove-orphans` clears the old
-  containers.
+- **The MCP servers.** Compose handed two of the three the database owner's password, a
+  superuser, and all three the application's signing keys. None of them worked there:
+  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
+  could not load the configuration without a password it was not given. Chat fell back to
+  searching in-process every time, so nothing it does changes. Gone with them are
+  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
+  `mcp_servers` in the `/api/status` reply. Stop the old containers before upgrading, with
+  `docker compose --profile mcp down`; `docker compose up -d --remove-orphans` clears
+  leftovers afterwards.
 
 ### Security
 
-- **The web-search MCP server no longer holds the application's signing keys.** It fetches
-  pages from the internet and signs nothing, so compose gives it placeholders. With the real
-  `JWT_SECRET_KEY`, whoever compromised it could have forged a session.
 - **A failed migration stops the start.** The error was logged and the app served whatever
   schema was there. Row-level security is created and forced by migrations, so a failed
   upgrade could leave workspaces without it while everything looked healthy. A database

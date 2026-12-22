@@ -28,7 +28,7 @@ The items below are known, deliberately **not remediated via the usual route** (
 - **Compensating controls already in place**:
   - `.env` is git-ignored — the live value is not re-committed by normal use; `.env.example` only ships a placeholder (`PG_PASSWORD=your-password-here`).
   - `src/config.py` fails closed at startup if `PG_PASSWORD` is unset (`raise ValueError("PG_PASSWORD must be set in .env file!")`) — the app can never silently fall back to a default.
-  - `docker-compose.yml`'s `db` service publishes port 5432 as `"${BIND_HOST:-127.0.0.1}:5432:5432"`, so by default Postgres is bound to localhost only and is **not reachable from outside the host**, even on a machine with a public IP and no firewall — matching the pattern already used by the `app`, `ollama` and `mcp-web-search` services in the same file. (`ollama` publishes `"${BIND_HOST:-127.0.0.1}:${OLLAMA_BIND_PORT:-11434}:11434"` so the host-run dev path can reach it; containers use the `backend` network and do not need it.)
+  - `docker-compose.yml`'s `db` service publishes port 5432 as `"${BIND_HOST:-127.0.0.1}:5432:5432"`, so by default Postgres is bound to localhost only and is **not reachable from outside the host**, even on a machine with a public IP and no firewall — matching the pattern already used by the `app` and `ollama` services in the same file. (`ollama` publishes `"${BIND_HOST:-127.0.0.1}:${OLLAMA_BIND_PORT:-11434}:11434"` so the host-run dev path can reach it; containers use the `backend` network and do not need it.)
 - **Forward-looking control**: gitleaks secret scanning now runs in CI (`.github/workflows/gitleaks.yml`) and as a local pre-commit hook (`.pre-commit-config.yaml`) to prevent any *new* credential leak. Both only scan the push/PR diff or staged changes — never full history — so they never re-encounter this historical leak; `.gitleaks.toml` deliberately has no allowlist entry for it (see that file's header comment for why) and only allowlists CI's own non-secret placeholder test credentials.
 
 ### 2. `ecdsa` timing side-channel — PYSEC-2026-1325 — resolved 2026-09-20
@@ -209,17 +209,10 @@ a gain of one deleted heading.
   without credentials, or the first time an outbound fetch is made on behalf of an untrusted
   tenant rather than an operator.
 
-### 10. The MCP server authenticates with one shared token, not per-user
+### 10. Closed: the MCP servers
 
-- **What**: the web-search MCP server (`--profile mcp`, off by default) authenticates callers
-  with a single shared secret, `MCP_AUTH_TOKEN`, compared with `hmac.compare_digest`. It
-  holds no session and no user, so that token is the whole of its access control.
-- **The residual**: anything holding the token can make the server search the web and fetch
-  public pages. It holds no database credentials and none of the application's signing keys.
-- **Why accepted**: it is off by default, runs on the internal `backend` network with its
-  port bound to loopback, and the only intended caller is the application.
-- **Re-review trigger**: any caller other than this application, any deployment where the
-  server is reachable beyond the compose network, or a server that needs database access.
+Removed. They authenticated with one shared token and were handed the database owner's
+password. The number is kept so that references to the items below still hold.
 
 ### 11. Retrieved text can still carry instructions the model follows
 
@@ -332,7 +325,7 @@ fails on the code before it.
 | R-2 | High | A connector's delete event retired every live document with that filename, in every workspace | **Fixed** (#506) — `tests/integration/test_connector_delete_scope.py` |
 | R-3 | Medium | Chat appended both turns to any `conversation_id`, in any workspace | **Fixed** (#508) — `tests/unit/test_chat_conversation_is_authorised.py`, `tests/integration/test_save_message_scope.py` |
 | R-4 | Medium | Access outlived a deactivated or retired account, and a retired workspace | **Fixed** (#509, #511) — `tests/integration/test_access_ends_with_the_account.py`, `TestASessionEndsWithItsAccount`. A password change ends the sessions before it since item 13 was resolved |
-| R-5 | Medium | The object-authorisation matrix ran as an editor only and probed path ids only | **Fixed** (#510): runs as an editor and an owner, probes body and header ids. R-5b: every function in `src/`, `mcp_servers/` and `plugins/` that passes `ALL_WORKSPACES` carries a recorded reason, and a new one without a reason fails — `tests/unit/test_all_workspaces_has_a_reason.py` |
+| R-5 | Medium | The object-authorisation matrix ran as an editor only and probed path ids only | **Fixed** (#510): runs as an editor and an owner, probes body and header ids. R-5b: every function in `src/` and `plugins/` that passes `ALL_WORKSPACES` carries a recorded reason, and a new one without a reason fails — `tests/unit/test_all_workspaces_has_a_reason.py` |
 | R-6 | Medium | `GET /settings` rendered installation-wide admin statistics for any caller | **Fixed** (#507) — `tests/unit/test_settings_page_stats_are_admin_only.py` |
 | R-7 | Low | A connector's sync history and manual sync took the id alone | **Fixed** (#510) — `TestAConnectorOutsideTheScopeIsNotFound` |
 | R-8 | Low | Feedback and annotations accept conversation and chunk ids from another workspace; a viewer can make any document un-purgeable | **Fixed** — every id a rating or annotation names is looked up in the caller's scope first, the global tier's chunks included except for a workspace API key; the message id too, which the review did not name. `tests/integration/test_object_authorization_over_the_wire.py`, `tests/integration/test_rating_ids_are_in_scope.py` |
@@ -352,7 +345,7 @@ carries a regression test that fails on the code before it.
 | Id | Finding | Status |
 |---|---|---|
 | S1 | `.env.example` placeholders accepted outside `APP_ENV=production`; no minimum length on `ADMIN_PASSWORD` | **Fixed** (QP-1): refused in every `APP_ENV`, 16-character minimum, the example starts as production, the nginx overlay pins it — `tests/unit/test_placeholder_secrets_refused.py` |
-| S2 | The application's database identity defaults to the `postgres` superuser | **Fixed** (QP-2, ADR-5 amended): with `PG_APP_PASSWORD` set, which compose requires, requests run as `localchat_app`, a non-owner that cannot use `COPY ... PROGRAM` or run DDL — `tests/integration/test_app_role_is_not_owner.py`. No MCP server holds database credentials |
+| S2 | The application's database identity defaults to the `postgres` superuser | **Fixed** (QP-2, ADR-5 amended): with `PG_APP_PASSWORD` set, which compose requires, requests run as `localchat_app`, a non-owner that cannot use `COPY ... PROGRAM` or run DDL — `tests/integration/test_app_role_is_not_owner.py`. The MCP servers, which connected as `PG_USER`, are removed |
 | S3 | Login answered an unknown or inactive user without hashing, so timing named valid usernames | **Fixed** (QP-1): every path costs one hash — `TestVerifyUserPasswordTiming` |
 | S4 | `safe_fetch` allowed carrier-grade NAT (100.64.0.0/10) | **Fixed** (QP-1): `is_global` required as well as the category checks — `tests/unit/test_safe_fetch.py` |
 | S5 | Resource caps: request-body size, and decompressed size and ratio before an OOXML file is opened | **Fixed** (QP-2): 413 past `MAX_CONTENT_LENGTH` on every route but upload, which caps each file instead; an Office file over 200 MB unpacked, or with a part over 1 MB compressed more than 200x, is refused at upload and in every loader — `tests/unit/test_request_and_ooxml_limits.py` |

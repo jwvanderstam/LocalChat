@@ -470,12 +470,3 @@ C:/temp/localchat-venv/Scripts/python.exe -m pip check         # expect: no brok
 
 Then point the IDE interpreter at that venv, or activate it before running the quality
 gates — a gate run on the wrong interpreter proves nothing about CI.
-
----
-
-## MCP server (`--profile mcp`)
-
-### `mcp-web-search` answers every call with 401
-
-`MCP_AUTH_TOKEN` is unset or differs from the app's. Without it the server starts and then
-refuses every call; chat falls back to searching in-process.

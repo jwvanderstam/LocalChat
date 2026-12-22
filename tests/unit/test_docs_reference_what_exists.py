@@ -46,7 +46,7 @@ _FOREIGN_ENDPOINTS: dict[tuple[str, str], str] = {
     ("docs/DEPLOYMENT_SCALEWAY.md", "/api/tags"): "Ollama's native API, not ours",
 }
 
-_PATH = re.compile(r"`((?:src|tests|scripts|mcp_servers|migrations|static|templates)/[^`\s]*)`")
+_PATH = re.compile(r"`((?:src|tests|scripts|migrations|static|templates)/[^`\s]*)`")
 # Preceded by a host (`http://ollama:11434/api/tags`) it belongs to another server.
 _ENDPOINT = re.compile(r"(?<![\w.:/-])(/api/[A-Za-z0-9_./{}-]*\*?)")
 

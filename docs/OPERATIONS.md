@@ -300,7 +300,6 @@ All values are `.env` overrides (see `.env.example`), sized by default for a
 | `app` | `3g` | 8 |
 | `db` | `2g` | 4 |
 | `redis` | `512m` | 2 |
-| `mcp-web-search` | `512m` | 2 |
 
 Limits are ceilings, not allocations — a container only uses what it needs.
 

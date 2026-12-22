@@ -49,8 +49,6 @@ serving a half-migrated database could serve it without isolation. The error is 
 | `redis` | Cache and rate-limit backend | internal |
 | `ollama` | Local LLM inference | `127.0.0.1:11434` (`OLLAMA_BIND_PORT`) |
 
-The web-search MCP server is behind a profile: `docker compose --profile mcp up -d`.
-
 Ports bind to `127.0.0.1` deliberately. Put a TLS proxy in front rather than binding
 `0.0.0.0` — see [TLS](#tls) below.
 

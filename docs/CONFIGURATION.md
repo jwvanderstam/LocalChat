@@ -277,7 +277,7 @@ KEEP_TABLES_INTACT = True     # Don't split tables across chunks
 
 **Added 2026-08-27.** The sections above were written by hand and covered 45 of the 107
 values `src/config.py` reads. The 65 below were reachable, documented nowhere, and include
-the master switches for web search, tool calling, MCP and plugins — every one of them a
+the master switches for web search, tool calling and plugins — every one of them a
 feature you could not discover from this page.
 
 Defaults are read from `src/config.py`; where a default is empty the feature is off or the
@@ -298,7 +298,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `TOOL_CALLING_ENABLED` | `True` | The function-calling loop (`src/tools/`) |
 | `QUERY_PLANNER_ENABLED` | `True` | Decomposes a query into a `QueryPlan` before retrieval |
 | `LONG_TERM_MEMORY_ENABLED` | `False` | Extracts durable facts from conversations and injects them into the prompt |
-| `MCP_ENABLED` | `false` | Search the web through the MCP server (`--profile mcp`) instead of in-process |
 | `PLUGINS_ENABLED` | `True` | Load `.py` plugins from `PLUGINS_DIR` at startup |
 | `DOCS_ENABLED` | `True` | The in-app `/docs` viewer and the Settings help text |
 | `REINGEST_ENABLED` | `false` | Re-ingest documents older than `REINGEST_MAX_AGE_HOURS` |
@@ -323,29 +322,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `GPU_BACKEND` | `auto` | `auto` / `nvidia` / `apple` / `cpu`. Forces the detection result (MM-1) |
 | `MODEL_VRAM_HEADROOM_MB` | `1500` | VRAM left free when deciding whether a model fits |
 | `SHARED_POOL_OS_RESERVE_MB` | `3000` | RAM reserved for the OS on shared-memory GPUs |
-
-### MCP server
-
-| Variable | Default | Effect |
-|---|---|---|
-| `MCP_WEB_SEARCH_URL` | `http://localhost:5002` | Web-search server |
-| `MCP_TIMEOUT` | `30` | Per-request timeout, seconds |
-| `MCP_AUTH_TOKEN` | *(empty)* | Shared secret between the app and the MCP server. **Required when `MCP_ENABLED=true`** — see below |
-| `MCP_CIRCUIT_FAILURE_THRESHOLD` | `5` | Consecutive failures before the breaker opens |
-| `MCP_CIRCUIT_RECOVERY_TIMEOUT` | `60` | Seconds the breaker stays open |
-
-> **`MCP_AUTH_TOKEN` is the server's entire access control.** It holds no session and no
-> user, so whatever reaches `POST /mcp` is served. Unset fails closed: the server refuses
-> every call, and the app refuses to boot with `MCP_ENABLED=true`. `docker-compose.yml`
-> wires one variable to both.
->
-> ```bash
-> MCP_AUTH_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
-> ```
-
-> The URL default is **`localhost`**, which is right for a host-run app and wrong inside
-> Compose, where the server answers on its service name. `docker-compose.yml` sets it — the
-> same override rule as `OLLAMA_BASE_URL`.
 
 ### Retrieval, reranking and ingest
 
@@ -416,7 +392,7 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `UVICORN_WORKERS` | `1` | Worker processes. **Only `1` is supported** — the app refuses to boot otherwise |
 | `UVICORN_TIMEOUT` | `600` | uvicorn's `--timeout-keep-alive`, applied by `docker-entrypoint.py`. **Not a request timeout**: it closes a connection that has been idle this long, which for an SSE stream means one that has produced nothing. Keep it ≥ `OLLAMA_EMBED_TIMEOUT`; behind the nginx overlay, `proxy_read_timeout 300s` in `nginx/nginx.conf` is the lower and therefore real ceiling |
 | `SERVER_HOST` / `SERVER_PORT` | `localhost` / `5000` (host-run); `0.0.0.0` / `5000` (container) | Interface and port the process listens on — read by `app.py` and `docker-entrypoint.py`, not `config.py` |
-| `BIND_HOST` / `BIND_PORT` | `127.0.0.1` / `5000` | **Compose only.** The host interface and port `docker-compose.yml` publishes the app on; `BIND_HOST` also governs `db`, `ollama` and the MCP ports. `127.0.0.1` keeps them off the network — the nginx overlay is the supported way out |
+| `BIND_HOST` / `BIND_PORT` | `127.0.0.1` / `5000` | **Compose only.** The host interface and port `docker-compose.yml` publishes the app on; `BIND_HOST` also governs the `db` and `ollama` ports. `127.0.0.1` keeps them off the network — the nginx overlay is the supported way out |
 
 > **`MAX_CONTENT_LENGTH` is now enforced.** It was a Flask-era value echoed in the stats
 > endpoint and applied to nothing: the upload was read with one unbounded call. The body is

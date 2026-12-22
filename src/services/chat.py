@@ -113,25 +113,6 @@ def _citation(r: RetrievalResult) -> dict[str, Any]:
 
 def get_web_context(message: str) -> tuple[str, list[dict[str, Any]]]:
     """Return (context_for_prompt, source_entries) for a web-enhanced query."""
-    if config.MCP_ENABLED:
-        try:
-            from ..mcp_client import mcp_registry
-            result = mcp_registry.web_search.call_tool("search", {"query": message})
-            if isinstance(result, dict):
-                context = result.get("context", "")
-                if context:
-                    from ..rag.web_search import to_source_dict
-                    sources = [
-                        to_source_dict(r.get("title", ""), r.get("url", ""))
-                        for r in (result.get("results") or [])
-                        if r.get("url")
-                    ]
-                    return context, sources
-                logger.warning("[ENHANCED/MCP] Web search server returned no results")
-                return "", []
-        except Exception as mcp_err:  # noqa: BLE001 — same for web search
-            logger.warning("[ENHANCED/MCP] web-search call failed, falling back: %s", mcp_err)
-
     from ..rag.web_search import WebSearchProvider, to_source_dict
     searcher = WebSearchProvider()
     web_results = searcher.search(message)

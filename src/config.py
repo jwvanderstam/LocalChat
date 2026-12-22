@@ -236,14 +236,6 @@ def _production_errors(errors: list[str]) -> None:
             "CORS_ORIGINS is wildcarded ('*') with CORS enabled — set specific "
             "origin domains for production"
         )
-    # The MCP server has no session and no user; the token is its whole access
-    # control. Enabling it without one fails at boot rather than at the first
-    # refused call (audit C3).
-    if MCP_ENABLED and not MCP_AUTH_TOKEN:
-        errors.append(
-            "MCP_AUTH_TOKEN must be set when MCP_ENABLED=true — the MCP server "
-            "has no other authentication, and refuses every call without it"
-        )
     # Without a usable key, encrypt() returns its input and OAuth tokens, message
     # content and long-term memories are written to Postgres in plain text. The
     # only signal is one warning on the first write, per worker — so this has to
@@ -422,24 +414,6 @@ QUERY_PLANNER_ENABLED: bool = os.environ.get('QUERY_PLANNER_ENABLED', 'True').lo
 # and inject them into the system prompt. Extraction is triggered manually via
 # POST /api/memory/extract (or a cron job pointing at that endpoint).
 LONG_TERM_MEMORY_ENABLED: bool = os.environ.get('LONG_TERM_MEMORY_ENABLED', 'False').lower() == 'true'
-
-# ============================================================================
-# MCP SERVER CONFIGURATION
-# ============================================================================
-# Set MCP_ENABLED=true to route web search through its own process/container
-# (see docker-compose.yml and mcp_servers/). When the server is unreachable its
-# circuit breaker opens and the app searches in-process instead.
-MCP_ENABLED: bool = os.environ.get('MCP_ENABLED', 'false').lower() == 'true'
-MCP_WEB_SEARCH_URL: str = os.environ.get('MCP_WEB_SEARCH_URL', 'http://localhost:5002')
-MCP_TIMEOUT: int = int(os.environ.get('MCP_TIMEOUT', '30'))
-# Shared secret the app presents to its MCP server, and the only thing standing
-# between it and any caller that can reach its port. It holds no session and no
-# user: whoever reaches /mcp gets whatever the tool returns. Unset means the
-# server refuses every call rather than serving anonymously (audit C3).
-MCP_AUTH_TOKEN: str = os.environ.get('MCP_AUTH_TOKEN', '')
-# Circuit breaker: open after N consecutive failures, attempt recovery after M seconds
-MCP_CIRCUIT_FAILURE_THRESHOLD: int = int(os.environ.get('MCP_CIRCUIT_FAILURE_THRESHOLD', '5'))
-MCP_CIRCUIT_RECOVERY_TIMEOUT: int = int(os.environ.get('MCP_CIRCUIT_RECOVERY_TIMEOUT', '60'))
 
 # ============================================================================
 # PLUGIN SYSTEM CONFIGURATION

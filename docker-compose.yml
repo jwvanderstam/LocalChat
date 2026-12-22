@@ -147,69 +147,6 @@ services:
       start_period: 20s
 
   # ----------------------------------------------------------
-  # LocalChat MCP server: web search
-  #
-  # An independent process using the same base image. It holds no database credentials.
-  # Enabled only when MCP_ENABLED=true in the app service.
-  # Start it:  docker compose --profile mcp up -d
-  # ----------------------------------------------------------
-
-  mcp-web-search:
-    profiles: ["mcp"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: ghcr.io/jwvanderstam/localchat:latest
-    restart: unless-stopped
-    # Exec form, no shell: the runtime stage is a Docker Hardened Image with no
-    # shell and no package manager, so `sh -c` cannot execute. Same reason the app
-    # service uses exec form and docker-entrypoint.py expands its variables.
-    command:
-      - python
-      - -m
-      - uvicorn
-      - mcp_servers.web_search.server:app
-      - --host
-      - 0.0.0.0
-      - --port
-      - "5002"
-      - --workers
-      - "2"
-      - --timeout-keep-alive
-      - "60"
-      - --log-level
-      - info
-    environment:
-      # config.py refuses to import without these two, and this server signs nothing.
-      # It fetches pages from the open internet, so it gets no real key: the
-      # application's would let whoever compromised it forge a session.
-      SECRET_KEY:      unused-by-this-server
-      JWT_SECRET_KEY:  unused-by-this-server
-      # The server's whole access control: it holds no session and no user, and
-      # refuses every call without it. Must match the app's value (audit C3).
-      # Not `:?` — compose interpolates every service whether or not its profile is
-      # active, so requiring it here would break `docker compose config` for the
-      # default stack. Unset fails closed instead: the server refuses every call,
-      # and the app refuses to boot with MCP_ENABLED=true and no token.
-      MCP_AUTH_TOKEN:  ${MCP_AUTH_TOKEN:-}
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:5002:5002"
-    healthcheck:
-      # No curl in the hardened image either; urllib raises a non-zero exit on failure.
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/health', timeout=5)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          memory: ${MCP_MEM_LIMIT:-512m}
-          cpus: "${MCP_CPU_LIMIT:-2}"
-    networks:
-      - backend
-
-  # ----------------------------------------------------------
   # LocalChat application
   # ----------------------------------------------------------
   app:
@@ -295,12 +232,6 @@ services:
       UVICORN_TIMEOUT:      ${UVICORN_TIMEOUT:-600}
       OLLAMA_EMBED_TIMEOUT: ${OLLAMA_EMBED_TIMEOUT:-600}
       DEFAULT_MODEL:        ${DEFAULT_MODEL:-llama3.1}
-
-      # ── MCP Server Routing (Feature 3.1) ─────────────────
-      # Set to true when mcp-web-search is running (docker compose --profile mcp up -d).
-      MCP_ENABLED:             ${MCP_ENABLED:-false}
-      MCP_AUTH_TOKEN:          ${MCP_AUTH_TOKEN:-}
-      MCP_WEB_SEARCH_URL:      http://mcp-web-search:5002
     ports:
       # Bind to 127.0.0.1 so the app is NOT directly reachable from the
       # outside.  Let Nginx / Traefik forward traffic on port 443.

@@ -80,7 +80,6 @@ def _post(client: TestClient, body: dict, headers: dict[str, str]):
         cfg.app_state.get_active_model.return_value = "llama3.2"
         for c in (cfg, chat_cfg):
             c.WEB_SEARCH_ENABLED = False
-            c.MCP_ENABLED = False
             c.QUERY_PLANNER_ENABLED = False
             c.LONG_TERM_MEMORY_ENABLED = False
         return client.post("/api/chat", json=body, headers=headers)
@@ -121,7 +120,6 @@ class TestTheService:
         processor = MagicMock()
         processor.retrieve_context.return_value = [_result("ours.md", None), _result("theirs.md", "global")]
         processor.format_context_for_llm.return_value = "ctx"
-        with patch.object(chat.config, "MCP_ENABLED", False):
-            _, sources = chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="hybrid")
+        _, sources = chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="hybrid")
         assert [(s["filename"], s["knowledge_tier"]) for s in sources] == [
             ("ours.md", "local"), ("theirs.md", "global")]
