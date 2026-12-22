@@ -8,11 +8,8 @@ TQ-2 made migrations run as a *side effect* of needing a correct schema. This as
 them as a *property*, on a database of its own so nothing depends on what an earlier
 test left behind:
 
-* the upgrade succeeds, judged by **exit status** — `_run_alembic_migrations()` catches
-  and logs failures, so the application starts happily on an unmigrated schema, and for
-  several days in August 2026 that log line went to a logger Alembic had just disabled.
-  A check reading output would have passed throughout. The process exit code cannot be
-  swallowed.
+* the upgrade succeeds, judged by **exit status**, which cannot be swallowed the way a
+  log line can.
 * the database lands on the single head the script directory declares.
 * a second upgrade is a no-op. "Additive migrations only" is a claim nothing verified.
 
@@ -157,3 +154,51 @@ class TestTheCheckWouldNoticeAFailure:
             with psycopg.connect(**_admin_dsn()) as conn:  # type: ignore[arg-type]
                 conn.autocommit = True
                 conn.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
+
+
+@pytest.mark.db
+class TestTheBootStopsUnlessTheSchemaIsUsable:
+    """The boot's own migration step, in a process of its own, against a real database."""
+
+    @staticmethod
+    def _boot_step(dbname: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-c",
+             "from src.app_bootstrap import _run_alembic_migrations; _run_alembic_migrations()"],
+            cwd=REPO_ROOT, env={**os.environ, "PG_DB": dbname},
+            capture_output=True, text=True, timeout=300,
+        )
+
+    @staticmethod
+    def _stamp(dbname: str, revision: str) -> None:
+        with psycopg.connect(**{**_admin_dsn(), "dbname": dbname}) as conn:  # type: ignore[arg-type]
+            conn.execute("UPDATE alembic_version SET version_num = %s", (revision,))
+
+    def test_a_failing_migration_raises(self, migrated_database):
+        """0017 onwards alters `documents`; without that table the chain cannot apply."""
+        _alembic("upgrade head", migrated_database)
+        head = _alembic("current", migrated_database).stdout.split()[0]
+        dsn = {**_admin_dsn(), "dbname": migrated_database}
+        self._stamp(migrated_database, "0016")
+        with psycopg.connect(**dsn) as conn:  # type: ignore[arg-type]
+            conn.execute("ALTER TABLE documents RENAME TO documents_away")
+        try:
+            result = self._boot_step(migrated_database)
+        finally:
+            with psycopg.connect(**dsn) as conn:  # type: ignore[arg-type]
+                conn.execute("ALTER TABLE documents_away RENAME TO documents")
+            self._stamp(migrated_database, head)
+        assert result.returncode != 0
+        assert 'relation "documents" does not exist' in result.stderr
+
+    def test_a_schema_newer_than_the_code_is_accepted(self, migrated_database):
+        """Rolling the image back is supported; refusing to start would remove it."""
+        _alembic("upgrade head", migrated_database)
+        head = _alembic("current", migrated_database).stdout.split()[0]
+        self._stamp(migrated_database, "9999")
+        try:
+            result = self._boot_step(migrated_database)
+        finally:
+            self._stamp(migrated_database, head)
+        assert result.returncode == 0, result.stderr
+        assert "newer than this version" in result.stdout + result.stderr

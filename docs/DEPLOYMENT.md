@@ -34,9 +34,9 @@ INFO - src.app_bootstrap - Application bootstrap complete
 INFO:     Uvicorn running on http://0.0.0.0:5000
 ```
 
-If migrations fail the app **still starts** — `_run_alembic_migrations()` catches and
-logs the error rather than aborting. Check for `Alembic migration failed` before
-assuming a green container means a migrated schema.
+If a migration fails, the app does not start: row-level security is part of the schema, so
+serving a half-migrated database could serve it without isolation. The error is in
+`docker compose logs app`, and the previous image still runs on the unchanged schema.
 
 ## Services
 
@@ -181,7 +181,7 @@ docker compose up -d --build
 ```
 
 Schema migrations are additive (`ADD COLUMN IF NOT EXISTS`), so an older application
-generally runs against a newer schema. Alembic `downgrade` is **not** part of the supported
+runs against a newer schema and logs a warning that it is newer. Alembic `downgrade` is **not** part of the supported
 path — see [MIGRATIONS.md](MIGRATIONS.md).
 
 ## The application image

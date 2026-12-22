@@ -108,9 +108,8 @@ module — not the app logger — and then `upgrade head` aborts with:
 alembic.script.revision.MultipleHeads: Multiple heads are present for given argument 'head'
 ```
 
-`_run_alembic_migrations()` catches that and logs it, so the app still starts and
-**no migration is applied at all** — including every previously pending one. Verify a
-new migration by running it, not by reading it:
+No migration is applied, including every previously pending one, and the app does not
+start. Verify a new migration by running it, not by reading it:
 
 ```bash
 alembic heads                    # exactly one line
@@ -130,6 +129,6 @@ the push.
 1. Pull the new code.
 2. Restart the app — migrations run automatically on startup.
 
-No manual steps required. If the app cannot connect to the database, migrations
+No manual steps required. If a migration fails, the app does not start. If the app cannot connect to the database, migrations
 are skipped: the app logs an error and starts in degraded mode, or exits if
 `REQUIRE_DATABASE=true`. Fix the DB connection and restart.

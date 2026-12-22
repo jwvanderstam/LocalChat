@@ -21,7 +21,8 @@ Usage::
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -142,17 +143,26 @@ _LEADING_HEADING_RE = re.compile(r"^\s*<h[1-6][^>]*>.*?</h[1-6]>", re.DOTALL | r
 
 @dataclass(frozen=True)
 class DocEntry:
+    """One markdown file, rendered when first read: rendering all of them takes seconds."""
+
     slug: str
     path: Path
     title: str
-    html: str
-    fragments: dict[str, str] = field(default_factory=dict)
-    mtime: float = 0.0
+    raw: str
+    mtime: float
+
+    @cached_property
+    def html(self) -> str:
+        return markdown.markdown(self.raw, extensions=_MD_EXTENSIONS)
+
+    @cached_property
+    def fragments(self) -> dict[str, str]:
+        return _split_fragments(self.raw)
 
 
 class DocsService:
     """
-    Loads and caches the repo's fixed markdown catalogue as rendered HTML.
+    Loads the repo's fixed markdown catalogue and serves it as rendered HTML.
 
     Args:
         root_dir: Repository root that catalogue paths are relative to.
@@ -166,7 +176,7 @@ class DocsService:
         self._docs: dict[str, DocEntry] = {}
 
     def load_all(self) -> int:
-        """Scan the catalogue, parse and cache each doc. Returns count loaded."""
+        """Read every catalogued file. Returns count loaded."""
         loaded = 0
         for slug, rel_path in self._catalogue:
             path = self._root_dir / rel_path
@@ -179,18 +189,12 @@ class DocsService:
                 slug=slug,
                 path=path,
                 title=_extract_title(raw, path),
-                html=markdown.markdown(raw, extensions=_MD_EXTENSIONS),
-                fragments=_split_fragments(raw),
+                raw=raw,
                 mtime=path.stat().st_mtime,
             )
             loaded += 1
         logger.info(f"[DOCS] Loaded {loaded} doc(s) from {self._root_dir}")
         return loaded
-
-    def reload_all(self) -> int:
-        """Re-read every catalogued file from disk, picking up edits."""
-        self._docs = {}
-        return self.load_all()
 
     def list_docs(self) -> list[dict[str, Any]]:
         """Return ``{slug, title, path}`` for every loaded doc."""
