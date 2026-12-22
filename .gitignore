@@ -127,6 +127,7 @@ scratch.py
 !/scripts/mutation_gate.py
 !/scripts/eval_retrieval.py
 !/scripts/eval_answers.py
+!/scripts/eval_models.py
 !/scripts/eval_review.html
 # Not ad-hoc: deployment scripts, documented in the Scaleway plan and the file map.
 !/scripts/scaleway/
