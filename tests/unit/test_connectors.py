@@ -124,6 +124,30 @@ class TestLocalFolderConnector:
         (volume / "a.txt").unlink()
         assert [e.event_type for e in c.poll()] == [EventType.DELETED]
 
+    @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
+    def test_a_volume_lost_during_the_scan_deletes_nothing(self, tmp_path, monkeypatch):
+        volume, mount = tmp_path / "volume", tmp_path / "mount"
+        volume.mkdir()
+        (volume / "a.txt").write_text("a")
+        mount.symlink_to(volume)
+        c = self._make(str(mount))
+        c.poll()
+        scandir = os.scandir
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+
+            def lose_the_volume(path):
+                mount.unlink()
+                mount.symlink_to(other)
+                return scandir(path)
+
+            monkeypatch.setattr(os, "scandir", lose_the_volume)
+            with pytest.raises(OSError, match="during the scan"):
+                c.poll()
+            monkeypatch.undo()
+            mount.unlink()
+        mount.symlink_to(volume)
+        assert c.poll() == []
+
     def test_a_file_that_vanishes_during_the_scan_does_not_hide_the_others(self, tmp_path):
         (tmp_path / "a.txt").write_text("a")
         (tmp_path / "gone.txt").symlink_to(tmp_path / "nowhere")

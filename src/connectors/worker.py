@@ -207,6 +207,8 @@ class SyncWorker:
         is renamed when its file is.
         """
         name = os.path.basename(source.filename)
+        if not name:
+            raise ValueError("the source gave no file name")
         if not connector.workspace_id:
             return name
         item = _item_key(source)

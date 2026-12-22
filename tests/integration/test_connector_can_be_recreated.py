@@ -168,6 +168,15 @@ def test_a_file_renamed_at_the_source_renames_its_document(database, world, data
     assert _contents(database, world.workspace) == {first[0]: data.decode()}
 
 
+def test_an_event_without_a_file_name_leaves_the_document_as_it_was(database, world):
+    connector = world.connect(world.leaver)
+    world.sync(connector, EventType.ADDED, OLD, item="id-1")
+    world.sync(connector, EventType.MODIFIED, NEW, name="folder/", item="id-1")
+    documents = database.documents.list_all(scope=world.workspace)
+    assert [d["filename"] for d in documents] == [NAME]
+    assert list(_contents(database, world.workspace).values()) == [OLD.decode()]
+
+
 def test_a_file_renamed_to_a_taken_name_does_not_replace_its_holder(database, world):
     upload = database.documents.insert(
         "taken.txt", "uploaded", workspace_id=world.workspace, scope=world.workspace

@@ -163,6 +163,8 @@ class LocalFolderConnector(BaseConnector):
         root = self.config.get("path", "")
         device = os.stat(root).st_dev
         current = self._scan(previous)
+        if os.stat(root).st_dev != device:
+            raise OSError(f"{root} moved to another device during the scan")
         if previous and not current and device != self._device:
             raise OSError(f"{root} is empty and on another device: its volume is not mounted")
 
