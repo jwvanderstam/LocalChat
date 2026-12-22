@@ -38,7 +38,7 @@ def list_conversations(
     except (ValueError, TypeError):
         return JSONResponse({"success": False, "message": "limit and offset must be integers"}, status_code=400)
     # total/has_more so a caller can tell a full page from the end of the list. The
-    # default page is 50; without this the rest were simply invisible.
+    # default page is 50; without this the rest would be invisible.
     return conversations.page(limit, offset, get_scope(request))
 
 
@@ -73,7 +73,7 @@ def get_conversation(conversation_id: UuidId, request: Request, conversations: C
     return {"id": conversation_id, "messages": messages}
 
 
-def _build_markdown_export(conversation_id: str, messages: list) -> str:
+def _build_markdown_export(conversation_id: str, messages: list[dict[str, Any]]) -> str:
     lines = [f"# Conversation {conversation_id}", ""]
     for msg in messages:
         role_label = "You" if msg["role"] == "user" else "Assistant"
@@ -82,7 +82,7 @@ def _build_markdown_export(conversation_id: str, messages: list) -> str:
     return "\n".join(lines)
 
 
-def _build_binary_export(fmt: str, title: str, messages: list) -> bytes:
+def _build_binary_export(fmt: str, title: str, messages: list[dict[str, Any]]) -> bytes:
     from ..utils.export import export_conversation_docx, export_conversation_pdf
     if fmt == "docx":
         return export_conversation_docx(title, messages)

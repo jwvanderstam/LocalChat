@@ -74,9 +74,7 @@ def try_mcp_rag(
 ) -> tuple[str, list[dict[str, Any]]] | None:
     """Retrieve through the local-docs MCP server, or None to fall back.
 
-    *workspace_id* is passed on rather than dropped. It used to be absent from this
-    call entirely, and the server read a missing workspace as "every workspace", so
-    turning MCP on silently removed workspace isolation from chat (audit C3).
+    *workspace_id* is passed on, so the server searches only the caller's workspace.
     """
     try:
         from ..mcp_client import mcp_registry
@@ -144,11 +142,10 @@ def _citation(r: RetrievalResult) -> dict[str, Any]:
         "section_title": r.metadata.get("section_title"),
         "chunk_id": r.chunk_id,
         # Carried so the interface can say the sources are weak rather than
-        # presenting them as if they were not. This is what a citation to an
-        # unrelated document looked like from the outside: indistinguishable.
+        # presenting them as if they were not.
         "low_relevance": bool(r.metadata.get("low_relevance")),
         # "global" when the chunk came from a contribution, so a citation says which
-        # tier it is (GKB-3); a workspace document is "local".
+        # tier it is; a workspace document is "local".
         "knowledge_tier": r.metadata.get("knowledge_tier", "local"),
     }
 
@@ -203,13 +200,9 @@ def get_doc_count_cached(db: Any, scope: Scope) -> tuple[int, bool]:
 def _ollama_refresh_worker(app_state: Any) -> None:
     """Refresh Ollama liveness on a background thread; never blocks the request path.
 
-    Stoppable on purpose. Unstoppable it polled every 10 s for the life of the
-    process, and `check_connection()` calls `logger.exception()` when Ollama is
-    unreachable — so with no Ollama it wrote a traceback to stderr every 10 s
-    forever. In a test run that outlived the suite: the interpreter finalised
-    while this thread held the stderr buffer lock, giving
-    `Fatal Python error: _enter_buffered_busy` and exit 134 after every test had
-    passed. Roughly 1 run in 13, because the write has to coincide with shutdown.
+    Stoppable on purpose: `check_connection()` logs a traceback when Ollama is
+    unreachable, and an interpreter that exits while this thread holds the stderr
+    buffer lock dies with `Fatal Python error: _enter_buffered_busy`.
     """
     while not _ollama_refresh_stop.wait(_OLLAMA_STATUS_TTL):
         try:
@@ -266,7 +259,7 @@ def get_filename_filter(fields: dict[str, Any], db: Any, scope: Scope) -> list[s
         return []
     try:
         # None means the conversation is not in this scope; retrieval is then simply
-        # unfiltered, which is what it was before a filter was ever set.
+        # unfiltered, as for a conversation without a filter.
         return db.conversations.document_filter(conversation_id, scope=scope) or []
     except Exception as filter_err:  # noqa: BLE001 — the document filter is a refinement; unfiltered retrieval is correct but broader
         logger.warning("[RAG] Could not read document filter: %s", filter_err)
@@ -489,8 +482,8 @@ def apply_model_override(fields: dict[str, Any], active_model: str) -> tuple[str
 class ChatService:
     """The chat route's database-backed steps, bound to one database, model client and processor.
 
-    The route asks for this with ``Depends`` and never holds the database itself (QP-5,
-    ADR-7). Each method delegates to the module function of the same job, which keeps the
+    The route asks for this with ``Depends`` and never holds the database itself
+    (ADR-7). Each method delegates to the module function of the same job, which keeps the
     functions testable on their own; what this adds is that the route cannot reach the
     database except through these.
     """

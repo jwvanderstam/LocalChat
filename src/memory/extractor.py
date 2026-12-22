@@ -11,10 +11,14 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES
+
+if TYPE_CHECKING:
+    from ..db import Database
+    from ..ollama_client import OllamaClient
 
 logger = get_logger(__name__)
 
@@ -47,8 +51,8 @@ class MemoryExtractor:
         conversation_id: str,
         messages: list[dict[str, str]],
         model: str,
-        ollama_client: Any,
-        db: Any,
+        ollama_client: OllamaClient,
+        db: Database,
         workspace_id: str | None = None,
     ) -> int:
         """
@@ -70,7 +74,7 @@ class MemoryExtractor:
             db.memories.mark_extracted(conversation_id)
             return 0
 
-        # The user's own turns only (GR-1b). An assistant turn is shaped by retrieved
+        # The user's own turns only. An assistant turn is shaped by retrieved
         # documents, so an instruction planted in one could otherwise be extracted into a
         # memory and resurface in every later conversation in the workspace, long after the
         # document is gone — the one path on which an injection persists. A user turn is
@@ -110,10 +114,10 @@ class MemoryExtractor:
 
     def _try_persist_memory_item(
         self,
-        item: dict,
+        item: dict[str, Any],
         conversation_id: str,
-        ollama_client: Any,
-        db: Any,
+        ollama_client: OllamaClient,
+        db: Database,
         workspace_id: str | None = None,
     ) -> bool:
         """Embed and store one memory item. Returns True if a new memory was inserted."""
@@ -123,13 +127,14 @@ class MemoryExtractor:
         if not content or len(content) < 5:
             return False
         try:
-            ok, embedding = ollama_client.generate_embedding(
-                ollama_client.get_embedding_model(), content
-            )
+            embedding_model = ollama_client.get_embedding_model()
+            if not embedding_model:
+                return False
+            ok, embedding = ollama_client.generate_embedding(embedding_model, content)
             if not ok or not embedding:
                 return False
             # The workspace the memory will be written to. One with none dedupes across
-            # every workspace, as it did before the scope was a type.
+            # every workspace.
             if db.memories.is_duplicate(embedding, scope=workspace_id or ALL_WORKSPACES):
                 logger.debug(f"[Memory] Skipping duplicate: {content[:60]}")
                 return False
@@ -147,7 +152,7 @@ class MemoryExtractor:
             return False
 
     @staticmethod
-    async def _call_llm(transcript: str, model: str, ollama_client: Any) -> list[dict]:
+    async def _call_llm(transcript: str, model: str, ollama_client: OllamaClient) -> list[dict[str, Any]]:
         """Call the LLM and parse the JSON array response (async)."""
         prompt_messages = [
             {"role": "system", "content": _EXTRACT_SYSTEM},
@@ -162,4 +167,4 @@ class MemoryExtractor:
         if not match:
             logger.debug(f"[Memory] No JSON array in LLM output: {raw[:120]!r}")
             return []
-        return json.loads(match.group(0))
+        return [item for item in json.loads(match.group(0)) if isinstance(item, dict)]

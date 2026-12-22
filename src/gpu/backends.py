@@ -1,4 +1,4 @@
-"""GPU backend detection for model-fit estimation (MM-1).
+"""GPU backend detection for model-fit estimation.
 
 Each backend exposes ``backend_name``, ``memory_model``, ``total_mb``, and
 ``free_mb``.  ``detect()`` probes hardware in order (NVIDIA → Apple → CPU)

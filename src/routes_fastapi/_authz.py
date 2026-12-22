@@ -44,9 +44,7 @@ def deny(request: Request, workspace_id: str | None, min_role: str) -> JSONRespo
 def require_caller(request: Request) -> str:
     """Return the authenticated caller's id, or raise 401.
 
-    Six OAuth routes and the connector create path used to fall back to the
-    literal string ``"admin"`` here, putting a non-identity where a user id was
-    expected (BUG-4). There is no safe default for "who is this", so refuse.
+    There is no safe default for "who is this", so refuse.
     """
     user_id = get_current_user_id(request)
     if not user_id:

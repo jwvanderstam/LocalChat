@@ -159,10 +159,10 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
     logger.info("Active model changed to: %s", resolved)
 
     # Models are loaded with keep_alive=-1, which means Ollama never evicts them, so
-    # switching left the previous one resident forever. Two chat models in VRAM is
+    # switching would leave the previous one resident forever. Two chat models in VRAM is
     # not merely waste: the memory budget the model list reports is *free* memory, so
-    # the model still holding it was reported as no longer fitting, and its own
-    # activate button was disabled (QA-4).
+    # the model still holding it would be reported as not fitting, with its own
+    # activate button disabled.
     #
     # Best-effort on purpose. The switch has already happened and been recorded; a
     # failure to evict is a memory problem, not a reason to tell the caller their

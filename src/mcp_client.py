@@ -103,7 +103,7 @@ class MCPClient:
         self.timeout = timeout
         self._session = requests.Session()
         self._session.headers["Content-Type"] = "application/json"
-        # The servers refuse anonymous calls (audit C3). Sent on every request
+        # The servers refuse anonymous calls. Sent on every request
         # rather than negotiated, because there is no session to establish.
         if config.MCP_AUTH_TOKEN:
             self._session.headers["Authorization"] = f"Bearer {config.MCP_AUTH_TOKEN}"
@@ -123,7 +123,7 @@ class MCPClient:
             self._req_id += 1
             return self._req_id
 
-    def _rpc(self, method: str, params: dict) -> Any:
+    def _rpc(self, method: str, params: dict[str, Any]) -> Any:
         """
         Execute one JSON-RPC call.  Raises RuntimeError on circuit open or
         any transport/protocol error.
@@ -160,7 +160,7 @@ class MCPClient:
     # Public API
     # ------------------------------------------------------------------
 
-    def call_tool(self, name: str, arguments: dict) -> Any:
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         """Call a named tool and return the decoded result dict/list."""
         result = self._rpc("tools/call", {"name": name, "arguments": arguments})
         content = (result or {}).get("content", [])
@@ -217,7 +217,7 @@ class MCPClientRegistry:
             config.MCP_TIMEOUT,
         )
 
-    def health_summary(self) -> dict[str, dict]:
+    def health_summary(self) -> dict[str, dict[str, Any]]:
         """Return health status for all servers (cached per server)."""
         servers = {
             "local_docs": (self.local_docs, config.MCP_LOCAL_DOCS_URL),

@@ -7,11 +7,17 @@ Optimized batch processing for embedding generation with parallel execution.
 
 """
 
+from __future__ import annotations
+
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import TYPE_CHECKING
 
 from .. import config
 from ..utils.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from ..ollama_client import OllamaClient
 
 logger = get_logger(__name__)
 
@@ -21,7 +27,7 @@ class BatchEmbeddingProcessor:
 
     def __init__(
         self,
-        ollama_client,
+        ollama_client: OllamaClient,
         batch_size: int = 64,
         max_workers: int = 8,
     ) -> None:

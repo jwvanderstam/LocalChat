@@ -51,7 +51,7 @@ def validate_path(file_path: str, base_dir: str) -> bool:
         return False
 
 
-def sanitize_json_keys(data: dict, max_depth: int = 10) -> dict:
+def sanitize_json_keys(data: dict[str, Any], max_depth: int = 10) -> dict[str, Any]:
     if max_depth <= 0:
         logger.warning("Max recursion depth reached in sanitize_json_keys")
         return data
@@ -80,7 +80,7 @@ def escape_sql_like(pattern: str) -> str:
     return pattern
 
 
-# GR-1a: retrieved text is written by someone other than the person asking, so each source
+# Retrieved text is written by someone other than the person asking, so each source
 # reaches the model inside a tag naming it, and the system prompt says tagged text is data.
 # A source must not be able to close its own fence and carry on as if it were the prompt,
 # so these tag names are defused wherever they occur inside one.

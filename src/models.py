@@ -304,7 +304,7 @@ class UpdateUserRequest(BaseModel):
     """Body of PUT /api/users/{id} (admin). Only the fields sent are changed."""
 
     # Strict, because the last-administrator rule tests ``is_active is False``: a
-    # string "false" passed it and was then stored as false by Postgres (R-10).
+    # string "false" would pass it and then be stored as false by Postgres.
     email: StrictStr | None = None
     role: Literal["admin", "user"] | None = None
     is_active: StrictBool | None = None
@@ -354,7 +354,7 @@ class LoginRequest(BaseModel):
 
 
 class ContributionRequest(BaseModel):
-    """Documents a workspace contributes to the global knowledge tier (GKB-2)."""
+    """Documents a workspace contributes to the global knowledge tier."""
 
     # A contribution is a curated choice, not a bulk export; the cap says so and bounds
     # the one transaction the copy runs in.

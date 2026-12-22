@@ -250,8 +250,8 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
 
     # Mandatory, not "checked when present". This endpoint is public — it has to be,
     # since the caller is an external system with no session — so the secret is the
-    # whole credential, and a connector configured without one accepted anything that
-    # knew its id (audit M4). compare_digest, not ==, so a secret cannot be recovered
+    # whole credential, and a connector without one would accept anything that
+    # knows its id. compare_digest, not ==, so a secret cannot be recovered
     # a character at a time from response timing.
     secret = (connector.get("config") or {}).get("secret") or ""
     if not secret:

@@ -1,4 +1,4 @@
-"""Annotations on chunks: the use cases behind ``annotation_routes`` (QP-4, ADR-7).
+"""Annotations on chunks: the use cases behind ``annotation_routes`` (ADR-7).
 
 Who may act is the route's ``deny()``; listing and retiring take the ``Scope`` that guard
 authorised.

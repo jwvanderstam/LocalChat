@@ -104,59 +104,16 @@ directory = "htmlcov"
 output = "coverage.xml"
 
 [tool.mypy]
-# CI runs `mypy src --ignore-missing-imports`. Modules QP-4 has moved to repositories
-# and services are held to strict typing from the PR that creates them (ROADMAP QP-4).
+strict = true
+
+# Until their open change merges.
 [[tool.mypy.overrides]]
-module = [
-    "src.cache.*",
-    "src.connectors.*",
-    "src.monitoring",
-    "src.rag.*",
-    "src.tools.*",
-    "src.db.users",
-    "src.db.tokens",
-    "src.db.annotations",
-    "src.db.connectors",
-    "src.db.contributions",
-    "src.db.conversations",
-    "src.db.documents",
-    "src.db.feedback",
-    "src.db.memories",
-    "src.db.oauth_tokens",
-    "src.db.workspaces",
-    "src.db.workspace_keys",
-    "src.services.admin_stats",
-    "src.services.annotations",
-    "src.services.chat",
-    "src.services.connectors",
-    "src.services.contributions",
-    "src.services.conversations",
-    "src.services.documents",
-    "src.services.errors",
-    "src.services.feedback",
-    "src.services.logs",
-    "src.services.memories",
-    "src.services.passwords",
-    "src.services.users",
-    "src.services.workspaces",
-    "src.routes_fastapi._services",
-    "src.plugins",
-    "src.plugins.hooks",
-    "src.plugins.manifest",
-    "src.plugins.services",
-    "src.utils.caller",
-]
-# `strict = true` is global-only; these are the per-module flags it turns on.
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-disallow_untyped_calls = true
-disallow_untyped_decorators = true
-disallow_any_generics = true
-check_untyped_defs = true
-warn_return_any = true
-warn_unused_ignores = true
-no_implicit_reexport = true
-strict_equality = true
+module = ["src.db.connection", "src.security_fastapi"]
+disallow_any_generics = false
+disallow_incomplete_defs = false
+disallow_untyped_defs = false
+warn_return_any = false
+warn_unused_ignores = false
 
 # QP-3 (ROADMAP Initiative 12, ADR-7): the layering, as contracts `lint-imports` checks.
 # Higher layers may import lower ones, never the reverse. QP-5 emptied the exceptions;

@@ -35,8 +35,8 @@ def get_scope(request: Request) -> Scope:
 
     Set by ``check_workspace_access`` once its checks pass, so reading it is only
     valid after a guard has run. Unset means no guard ran — a route that forgot
-    one — and the answer is to refuse, not to guess: guessing is what made every
-    unscoped query installation-wide (C1/C2).
+    one — and the answer is to refuse, not to guess: a guess would make the
+    query installation-wide.
     """
     scope = getattr(request.state, "resolved_scope", None)
     if scope is None:

@@ -1,10 +1,10 @@
 """Workspaces, their members and their API keys: the use cases behind ``workspace_routes``.
 
-Who may act on a workspace is still decided before a method here is called, by the
+Who may act on a workspace is decided before a method here is called, by the
 route's ``deny()`` — the one guard every workspace-scoped router shares, which also
 admits workspace API keys. What lives here is what depends on the caller beyond that
 yes or no: which workspaces they are shown, who owns a workspace they create, and whose
-name goes on a retirement or a revocation (QP-4, ADR-7).
+name goes on a retirement or a revocation (ADR-7).
 """
 
 from __future__ import annotations
@@ -36,9 +36,7 @@ class WorkspacesService:
     def visible_to(self, user_id: str | None) -> list[dict[str, Any]]:
         """The workspaces this caller may use: all of them for an admin, else their own.
 
-        Everyone used to see every workspace. Selecting one you were not a member of
-        produced a correct Access Denied, but the list had already told you the names
-        of workspaces you have no business knowing about.
+        Listing the others would disclose their names, even though selecting one is refused.
         """
         # "anonymous" means the RBAC bypass is on and there is no caller to scope by;
         # narrowing to their memberships would empty the switcher entirely.

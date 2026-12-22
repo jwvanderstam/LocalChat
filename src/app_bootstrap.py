@@ -33,9 +33,7 @@ def _preserve_root_logging() -> Iterator[None]:
     logger even with ``disable_existing_loggers=False``: alembic.ini sets
     ``[logger_root] level = WARN`` and swaps in its own console handler. Application
     loggers carry no handlers of their own and inherit that level, so every INFO line
-    after migrations was dropped — including this module's own "migrations applied".
-    ERROR still got through, which is why the failure mode looked like partial
-    logging rather than none.
+    after migrations would be dropped, this module's own "migrations applied" included.
     """
     root = logging.getLogger()
     level, handlers = root.level, root.handlers[:]
@@ -66,12 +64,12 @@ def _run_alembic_migrations() -> None:
 
 
 def _drop_to_app_identity(db: Any) -> None:
-    """After the owner has built the schema, serve every request as ``localchat_app`` (S2)."""
+    """After the owner has built the schema, serve every request as ``localchat_app``."""
     if not config.PG_APP_PASSWORD:
         logger.warning(
             "[DB] PG_APP_PASSWORD is not set, so every request runs as PG_USER, which owns "
             "the schema and in the shipped compose is a superuser. Set it to run requests "
-            "as the non-owner role localchat_app (audit S2; docs/OPERATIONS.md)."
+            "as the non-owner role localchat_app (docs/OPERATIONS.md)."
         )
         return
     db.ensure_app_role()
@@ -110,7 +108,7 @@ def _clear_upload_staging() -> None:
                 removed += 1
             elif os.path.isdir(path) and name.startswith(config.UPLOAD_STAGING_PREFIX):
                 # Each upload stages into its own directory so two of the same name
-                # cannot collide (audit H4); an interrupted ingest leaves the whole
+                # cannot collide; an interrupted ingest leaves the whole
                 # directory, not a loose file. Only our own prefix — a directory an
                 # operator put here deliberately is not an orphan.
                 shutil.rmtree(path)
@@ -342,7 +340,7 @@ def _subscribe_reranker_finetune(db: Any, bus: Any) -> None:
         except Exception:
             logger.exception("[Reranker] Weekly fine-tune failed")
         finally:
-            # A failed attempt waits a week too, as the timer it replaced did.
+            # A failed attempt waits a week too.
             due[0] = time.monotonic() + _WEEK_SECONDS
 
     bus.subscribe("on_scheduler_tick", "core.reranker", _weekly_train)
@@ -355,8 +353,7 @@ def _seed_admin_user(db: Any) -> None:
     With ADMIN_PASSWORD set, that password is used. Without it — outside production
     only — a random one is generated and logged once, so a fresh clone still comes
     up with `docker compose up` and no .env edit, and comes up with authorisation
-    ON rather than off. Before SEC-1 an empty ADMIN_PASSWORD disabled authorisation
-    entirely; now it simply means the password is generated for you.
+    ON rather than off.
 
     Guarded on APP_ENV, not on the password being empty: the generated value lands
     in the startup log, which is acceptable on a developer machine and nowhere else.

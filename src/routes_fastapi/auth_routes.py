@@ -178,7 +178,7 @@ def get_own_identity(request: Request, users: Users) -> Any:
 
     ``can_write`` is decided by the same ``check_workspace_access`` the routes
     themselves call, so the UI never reimplements the role hierarchy — a second
-    copy of that rule is exactly what let the member routes drift (BUG-3).
+    copy of that rule would drift from it.
     """
     # Through resolve_principal, not get_current_user_id: a revoked token decodes
     # fine, and answering it with an id and roles is what the public allowlist
@@ -197,7 +197,7 @@ def get_own_identity(request: Request, users: Users) -> Any:
         "workspace_id": workspace_id,
         "workspace_role": workspace_role,
         "can_write": check_workspace_access(request, None, "editor") is None,
-        # GKB-2's two guards, answered here for the same reason as can_write:
+        # The global tier's two guards, answered here for the same reason as can_write:
         # contributing is require_admin_dep, withdrawing is ws:owner.
         "can_contribute": global_role == "admin",
         "can_withdraw": check_workspace_access(request, None, "owner") is None,

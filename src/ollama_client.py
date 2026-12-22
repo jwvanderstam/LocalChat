@@ -190,8 +190,8 @@ class OllamaClient:
             return None
 
         embed_families = ('nomic-embed', 'mxbai-embed', 'all-minilm', 'embed')
-        chat_models = [
-            m for m in models
+        chat_models: list[str] = [
+            m['name'] for m in models
             if not any(m['name'].lower().startswith(f) for f in embed_families)
         ]
         if not chat_models:
@@ -207,13 +207,13 @@ class OllamaClient:
             return None
 
         if preferred:
-            for m in chat_models:
-                if m['name'].startswith(preferred):
-                    logger.debug(f"Preferred model matched: {m['name']}")
-                    return m['name']
+            for name in chat_models:
+                if name.startswith(preferred):
+                    logger.debug(f"Preferred model matched: {name}")
+                    return name
             logger.debug(f"Preferred model {preferred!r} not found; using first available")
 
-        model_name = chat_models[0]['name']
+        model_name = chat_models[0]
         logger.debug(f"First available model: {model_name}")
         return model_name
 
@@ -312,7 +312,7 @@ class OllamaClient:
             logger.warning("No models available for vision")
             return None
 
-        model_names = [m['name'] for m in models]
+        model_names: list[str] = [m['name'] for m in models]
 
         for family in vision_families:
             for name in model_names:
@@ -566,7 +566,7 @@ class OllamaClient:
             raise RuntimeError(f"Cannot reach Ollama at {self.base_url}: {exc}") from exc
 
         if response.status_code == 200:
-            data = response.json()
+            data: dict[str, Any] = response.json()
             _record_usage(model, data)
             tool_calls = data.get("message", {}).get("tool_calls")
             if tool_calls:
@@ -684,16 +684,14 @@ class OllamaClient:
                 timeout=config.OLLAMA_EMBED_TIMEOUT,
             )
             if response.status_code == 200:
-                embeddings = response.json().get("embeddings", [])
+                embeddings: list[list[float] | None] = response.json().get("embeddings", [])
                 if len(embeddings) == len(texts):
                     logger.debug(f"Batch embed returned {len(embeddings)} embeddings")
                     return embeddings
                 logger.warning(
                     f"Batch embed returned {len(embeddings)} results for {len(texts)} texts; padding"
                 )
-                result: list[list[float] | None] = list(embeddings)
-                result += [None] * (len(texts) - len(embeddings))
-                return result
+                return embeddings + [None] * (len(texts) - len(embeddings))
             logger.warning(
                 f"Batch embed failed: HTTP {response.status_code}; falling back to per-text"
             )
@@ -726,7 +724,7 @@ class OllamaClient:
         try:
             response = self._session.get(f"{self.base_url}/api/ps", timeout=5)
             if response.status_code == 200:
-                result = response.json().get("models", [])
+                result: list[dict[str, Any]] = response.json().get("models", [])
                 self._running_models_cache = result
                 self._running_models_cache_time = now
                 return result
@@ -761,7 +759,7 @@ class OllamaClient:
                 return size_bytes // (1024 * 1024) + config.MODEL_VRAM_HEADROOM_MB
         return config.MODEL_VRAM_HEADROOM_MB
 
-    def _find_model_in_list(self, model_names: list, preferred: list) -> str | None:
+    def _find_model_in_list(self, model_names: list[str], preferred: list[str]) -> str | None:
         """Return first model from preferred list found (by substring) in model_names."""
         for embed_model in preferred:
             for model_name in model_names:

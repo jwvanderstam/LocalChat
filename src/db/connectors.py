@@ -41,7 +41,7 @@ class ConnectorsRepository:
         """Insert a new connector row and return its UUID string.
 
         *created_by* is the only source of the identity whose OAuth token the
-        connector may spend (BUG-4); it is never taken from client config.
+        connector may spend; it is never taken from client config.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot create connector: DB not connected")
@@ -67,7 +67,7 @@ class ConnectorsRepository:
         """Return connector row dict, or None when there is none in scope.
 
         A connector's config holds the credentials and paths it syncs, so reading one
-        from another workspace is a disclosure, not just a listing (C2).
+        from another workspace is a disclosure, not just a listing.
         """
         if not self._db.is_connected:
             return None
@@ -293,8 +293,8 @@ class ConnectorsRepository:
     ) -> bool:
         """Soft-delete the document one connector ingested under *filename* in *scope*.
 
-        Matching on the filename alone retired that name in every workspace and in the
-        global tier (QP-9 review, R-2); the connector's own id and workspace bound it.
+        Matching on the filename alone would retire that name in every workspace and in
+        the global tier; the connector's own id and workspace bound it.
         """
         if not self._db.is_connected:
             return False

@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TextIO
 
 #: Everything that can start a new line in a log consumer, or drive a terminal.
 #: C0 controls (CR, LF, VT, FF, ESC, the file/group/record separators), DEL, the C1
@@ -31,16 +32,16 @@ _LOG_UNSAFE = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]')
 def sanitize_log_value(value: object) -> str:
     """Flatten a user-supplied value before embedding it in a log message.
 
-    Stripping CR/LF alone is not enough, which is what this used to do.
+    Stripping CR/LF alone is not enough.
     `str.splitlines()` — and most log consumers — also break on VT, FF, the ASCII
-    separators, NEL and U+2028/U+2029, so a message containing any of them still
-    forged new log records. ESC survived too, letting a crafted value clear or
+    separators, NEL and U+2028/U+2029, so a message containing any of them would
+    forge new log records, and ESC would let a crafted value clear or
     overwrite lines in anyone's terminal when they read the log.
     """
     return _LOG_UNSAFE.sub(' ', str(value))
 
 
-class SafeStreamHandler(logging.StreamHandler):
+class SafeStreamHandler(logging.StreamHandler[TextIO]):
     """
     StreamHandler that silently drops 'I/O operation on closed file' errors.
 
@@ -104,7 +105,7 @@ class JsonFormatter(logging.Formatter):
 
 #: The request ID of the current async context. RequestIdMiddleware sets it; the filter
 #: below reads it. Defined here rather than beside the middleware, which already imports
-#: this module: the other way round, the two imported each other (QP-3).
+#: this module.
 request_id_var: ContextVar[str] = ContextVar("request_id", default="")
 
 
@@ -198,7 +199,7 @@ def _install_startup_buffer() -> _StartupBuffer:
     # setup_logging() sets the real level moments later.
     root_logger.setLevel(logging.INFO)
     # Attaching any handler suppresses logging's last-resort stderr writer, which
-    # is what carried WARNING and above until now. Without this the buffer would
+    # is what carries WARNING and above until then. Without this the buffer would
     # swallow them outright whenever setup_logging() never runs.
     atexit.register(_flush_startup_buffer_to_stderr)
     return buffer
@@ -307,11 +308,11 @@ def _build_syslog_handler(address: str, protocol: str) -> logging.Handler:
 
 #: Libraries that log at INFO or DEBUG about their own internals. httpx narrates
 #: every request the app makes; the markdown extension registry emits ~1275 DEBUG
-#: records per boot. Together they were the bulk of the log file, which matters
+#: records per boot. Together they are the bulk of a log file, which matters
 #: twice over: they crowd out the application's own records inside a bounded
 #: rotation, and their messages never pass through this project's log sanitiser —
-#: httpx logs full URLs, query string included, which is how third-party signed
-#: URLs ended up on disk.
+#: httpx logs full URLs, query string included, so third-party signed URLs
+#: would end up on disk.
 _NOISY_THIRD_PARTY = (
     "httpx",
     "httpcore",
@@ -350,7 +351,7 @@ def setup_logging(
 
     A sink that cannot be built is reported and skipped — logging is diagnostics,
     and losing a diagnostic channel is never a reason to take the application
-    down. An unwritable log file used to crash-loop the container.
+    down.
 
     Args:
         log_level: Minimum level (DEBUG, INFO, WARNING, ERROR, CRITICAL).

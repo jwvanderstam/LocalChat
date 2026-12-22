@@ -5,7 +5,7 @@ follow up with bootstrap_app(app) from src.app_bootstrap.
 
 Tests call only create_app(), which is safe with zero mocking.
 Pass config_override={'TESTING': True} to disable rate limiting. It does *not*
-affect authorisation: TQ-1b removed that bypass, so tests authenticate for real.
+affect authorisation: tests authenticate for real.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
+from starlette.middleware.base import RequestResponseEndpoint
 
 from . import config
 from .utils.logging_config import get_logger
@@ -166,7 +167,7 @@ def _init_security(app: FastAPI, testing: bool) -> None:
             )
 
     @app.middleware("http")
-    async def _log_requests(request: Request, call_next):
+    async def _log_requests(request: Request, call_next: RequestResponseEndpoint) -> Response:
         from .utils.logging_config import sanitize_log_value as _slv
         logger.info("%s %s", _slv(request.method), _slv(request.url.path))
         response = await call_next(request)
@@ -216,15 +217,15 @@ def _register_routers(app: FastAPI) -> None:
 
 def _register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(404)
-    async def not_found(_request: Request, _exc):
+    async def not_found(_request: Request, _exc: Exception) -> JSONResponse:
         return JSONResponse({"success": False, "error": "NotFound", "message": "Resource not found"}, status_code=404)
 
     @app.exception_handler(405)
-    async def method_not_allowed(_request: Request, _exc):
+    async def method_not_allowed(_request: Request, _exc: Exception) -> JSONResponse:
         return JSONResponse({"success": False, "error": "MethodNotAllowed", "message": "Method not allowed"}, status_code=405)
 
     @app.exception_handler(500)
-    async def internal_error(_request: Request, _exc):
+    async def internal_error(_request: Request, _exc: Exception) -> JSONResponse:
         logger.error("Unhandled exception", exc_info=_exc)
         return JSONResponse({"success": False, "error": "InternalServerError", "message": "An unexpected error occurred"}, status_code=500)
 

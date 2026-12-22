@@ -1,6 +1,6 @@
 """Answer feedback and the reranker it trains: the use cases behind two route modules.
 
-QP-4's last aggregate. ``feedback_routes`` records ratings and reads their statistics;
+``feedback_routes`` records ratings and reads their statistics;
 ``settings_routes`` lists, promotes, rolls back and retrains reranker versions. Who may
 call is the route's ``deny()`` or ``require_admin_dep``.
 """
