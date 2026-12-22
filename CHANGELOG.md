@@ -17,6 +17,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **transformers 5.27.1** (was 5.16.1), for CVE-2026-145808, rated high: `transformers serve`
   could be made to load an arbitrary model. LocalChat loads its reranker in-process and never
   runs that server. The bump brings huggingface-hub 2.8 with it.
+- **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
+  and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
 
 ### Changed
 

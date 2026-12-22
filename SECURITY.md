@@ -319,6 +319,16 @@ and 12. What the entry recorded while it was open:
   that ships the QP-9 review's fixes.
 - **Ends when**: that change lands. It removes this entry.
 
+### 14. Pillow CVE-2026-137940: no fixed release
+
+- **What**: Pillow 13.0.0 and older crash the process when `ImageMath` divides a crafted
+  image's pixels by -1. No fixed release exists (2026-12-22).
+- **Why it is not reachable here**: nothing in `src/` uses `ImageMath`, and neither does any
+  package in `requirements.txt`; only Pillow's own module defines it.
+- **The suppression**: `pip-audit --ignore-vuln CVE-2026-137940` in
+  `.github/workflows/tests.yml`, for this one ID. Without it no pull request can merge.
+- **Ends when**: a fixed Pillow is released. That bump removes the suppression and this entry.
+
 ## QP-9 security review (2026-10-30): findings register
 
 A separate agent session reviewed the security-critical paths against
