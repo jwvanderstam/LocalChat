@@ -15,10 +15,11 @@ If you discover a security vulnerability in LocalChat, please report it privatel
 
 ## Known & Accepted Risks
 
-The items below are known and accepted, each with its reason and what would change that. Items
-keep their number for good, because code, tests and documents cite them by it. Numbers 2 and
-12 are resolved; they are in the [security register](docs/history/SECURITY_REGISTER.md), with
-every finding of past reviews and where its fix landed.
+The items below are known and accepted, each with its reason and what would change that; one
+marked **Open** is not accepted and has a fix under way. Items keep their number for good,
+because code, tests and documents cite them by it. Numbers 2 and 12 are resolved; they are in
+the [security register](docs/history/SECURITY_REGISTER.md), with every finding of past reviews
+and where its fix landed.
 
 Check each entry against the source when you edit this file. An entry that is merely old reads
 exactly like one that is still true.
@@ -241,13 +242,14 @@ exactly like one that is still true.
   repair is one SQL update.
 - **Re-review trigger**: any change to how administrators are deactivated or retired.
 
-### 16. The MCP servers connect as the schema owner
+### 16. **Open:** the MCP servers connect as the schema owner
 
 - **What**: the application's requests run as `localchat_app`, which owns nothing. The MCP
   servers still connect as `PG_USER`, by default the `postgres` superuser.
-- **Why accepted**: they are off by default, reachable only on the internal network, and read
+- **Status**: open, not accepted. A compromised MCP server would hold owner rights on the
+  database. The fix is to connect them with a role that owns nothing, as the application does.
+- **Until then**: they are off by default, reachable only on the internal network, and read
   through the same workspace scope as the application (item 10).
-- **Re-review trigger**: the same as item 10.
 
 ## Supply chain
 
