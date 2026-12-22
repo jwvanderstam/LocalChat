@@ -434,16 +434,6 @@ jobs:
           path: .hf-cache
           key: hf-cross-encoder-ms-marco-MiniLM-L-6-v2
 
-      # TEMPORARY, reverted in the next commit: the ranks behind the current baseline.
-      - name: Score the corpus of main at 6c82d20
-        env:
-          PG_DB: rag_main
-        run: |
-          git fetch --depth 1 origin 6c82d20492133913d7b3a1a8c9f1a3d460ef5ade
-          git worktree add /tmp/main FETCH_HEAD
-          cp scripts/eval_retrieval.py /tmp/main/scripts/
-          cd /tmp/main && python scripts/eval_retrieval.py --fake-ollama --ingest --check
-
       - name: Score retrieval against the baseline
         run: python scripts/eval_retrieval.py --fake-ollama --ingest --check
 
