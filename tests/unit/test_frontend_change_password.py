@@ -8,11 +8,12 @@ the request it sent (or did not send), the message it showed, and the fields it 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
 
-from tests.utils.js_harness import NODE_MISSING, run_js
+from tests.utils.js_harness import NODE_MISSING, run_js, run_js_snippet
 
 pytestmark = [
     pytest.mark.unit,
@@ -27,7 +28,7 @@ def _submit(current: str, new: str, confirm: str, answer: dict[str, Any] | None 
     return run_js(
         "account.js",
         fields={"current-password": current, "new-password": new, "confirm-password": confirm},
-        routes=[(_URL, answer if answer is not None else {"success": True})],
+        routes=[(_URL, answer if answer is not None else {"success": True, "keys": []})],
     )
 
 
@@ -67,3 +68,59 @@ def test_a_refusal_shows_the_servers_reason_and_keeps_the_form():
                      {"success": False, "message": "Current password is incorrect"})
     assert (result["html"][_STATUS], result["values"]["new-password"]) == (
         "Current password is incorrect", "a new password!")
+
+
+def _key(key_id: str, name: str) -> dict[str, Any]:
+    return {"id": key_id, "workspace_id": f"ws-of-{key_id}", "workspace_name": f"Space {key_id}",
+            "name": name, "key_prefix": "lcw_AAAA", "created_at": "2026-08-08T10:00:00Z",
+            "last_used_at": None}
+
+
+_KEYS = [_key("k1", "n8n"), _key("k2", "<img src=x>")]
+
+
+def _listed(html: str) -> list[str]:
+    return re.findall(r'data-revoke-key="([^"]+)"', html)
+
+
+def test_success_lists_every_key_the_user_created_with_its_workspace_escaped():
+    html = _submit("old secret", "a new password!", "a new password!",
+                   {"success": True, "keys": _KEYS})["html"]["password-keys"]
+    assert (_listed(html), "Space k1" in html, "Space k2" in html, "<img" in html) == (
+        ["k1", "k2"], True, True, False)
+
+
+def test_a_user_without_keys_sees_no_list():
+    html = _submit("old secret", "a new password!", "a new password!")["html"]["password-keys"]
+    assert html == ""
+
+
+def _revoke_first_key(*, confirmed: bool, answer: dict[str, Any]) -> dict[str, Any]:
+    """Change the password, then press Revoke on the first key listed."""
+    return run_js_snippet(f"""
+        ROUTES.push(['/keys/', {json.dumps(answer)}],
+                    ['{_URL}', {json.dumps({"success": True, "keys": _KEYS})}]);
+        for (const id of ['current-password', 'new-password', 'confirm-password'])
+            el(id).value = 'a new password!';
+        globalThis.localchatConfirm = async () => {json.dumps(confirmed)};
+        await import('./account.js');
+        await submitted.submit[0]({{ preventDefault() {{}} }});
+        const button = {{ dataset: {{ revokeKey: 'k1', ws: 'ws-of-k1', name: 'n8n' }} }};
+        await submitted.click[0]({{ target: {{ closest: () => button }} }});
+        globalThis.result = {{
+            deleted: calls.filter((c) => c.method === 'DELETE').map((c) => c.url),
+            html: el('password-keys').innerHTML,
+            status: el('{_STATUS}').textContent,
+        }};
+    """)
+
+
+@pytest.mark.parametrize(("confirmed", "answer", "deleted", "listed", "status"), [
+    (True, {"success": True}, ["/api/workspaces/ws-of-k1/keys/k1"], ["k2"], "Key revoked."),
+    (True, {"success": False, "message": "Not an owner"},
+     ["/api/workspaces/ws-of-k1/keys/k1"], ["k1", "k2"], "Not an owner"),
+    (False, {"success": True}, [], ["k1", "k2"], "Password changed."),
+], ids=["confirmed", "refused", "dismissed"])
+def test_revoking_a_key_takes_only_that_key_off_the_list(confirmed, answer, deleted, listed, status):
+    result = _revoke_first_key(confirmed=confirmed, answer=answer)
+    assert (result["deleted"], _listed(result["html"]), result["status"]) == (deleted, listed, status)

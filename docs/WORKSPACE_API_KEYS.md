@@ -108,6 +108,9 @@ Clark-Wilson soft-delete, so the audit trail survives the credential.
 `created_at` and `last_used_at`. It never returns a key or a hash. `last_used_at` is
 the practical way to spot a key nothing uses any more.
 
+A key keeps working when its creator changes their password. Settings → Account then lists
+the live keys they created, so they can revoke any they do not recognise.
+
 ## Wiring an n8n → Discord bridge
 
 1. Create a key named after the bridge, role `viewer` unless it must upload.

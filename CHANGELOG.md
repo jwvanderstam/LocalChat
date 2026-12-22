@@ -19,6 +19,12 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+- **Changing your password shows the API keys you created that still work,** each with a
+  button to revoke it. Keys are not revoked automatically, because integrations such as n8n
+  depend on them. A key someone made from a stolen session no longer goes unnoticed.
+- **The workspace presence stream is removed** (`GET /api/workspaces/{id}/presence`), and
+  `PRESENCE_TTL_SECONDS` with it. No page used it, and an open stream kept sending member ids
+  after a sign-out or a password change.
 
 ### Changed
 

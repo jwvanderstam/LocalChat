@@ -290,12 +290,10 @@ session in the same response. Known limits, from the separate review of #524:
   whole seconds. A sign-in with the old password that reads the hash before the change
   commits and issues its token after it passes too, since login spends the PBKDF2 time
   between the two (L-1).
-- A workspace API key outlives the change: a key resolves without looking at its
-  creator, so one minted from a stolen session keeps working. Revoke the keys of the
-  workspaces the account owns as part of the recovery (L-2).
-- A presence stream (`/api/workspaces/{id}/presence`) is authorised once, when it opens,
-  so one opened before the change keeps streaming member ids after it, as it already did
-  after a sign-out or a deactivation (L-3, older than this change).
+- A workspace API key outlives the change, by decision: revoking it would silently break
+  the integration that uses it. The Account tab lists the live keys the user created right
+  after the change, with a button to revoke each, so one minted from a stolen session is
+  seen. An admin reset shows no such list; review the keys in Settings → Users (L-2).
 - An admin who resets their own password through `PUT /api/users/{id}` signs themselves
   out with it; the self-service change gives a new session, the admin reset does not (L-4).
 

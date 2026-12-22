@@ -446,7 +446,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `PLUGINS_DIR` | `plugins` | Directory scanned for plugins |
 | `SCHEDULER_TICK_SECONDS` | `3600` | Interval of the core scheduler's `on_scheduler_tick`; the weekly reranker fine-tune is one of its subscribers, so it runs at most this late |
 | `PLUGIN_<PLUGIN>_<KEY>` | the plugin's declared default | A setting a plugin declares in `PLUGIN_CONFIG`. `<PLUGIN>` is its file name upper-cased, with anything but letters and digits made `_`. Read by `plugin_setting()` in `config.py`; see [plugins/README.md](../plugins/README.md) |
-| `PRESENCE_TTL_SECONDS` | `30` | How long a workspace presence entry stays live |
 | `CONNECTOR_LOCAL_ROOTS` | *(empty)* | Comma-separated absolute directories the `local_folder` connector may watch. **Empty disables that connector type** — see below |
 
 > **`CONNECTOR_LOCAL_ROOTS` empty means off, not unrestricted.** A `local_folder`

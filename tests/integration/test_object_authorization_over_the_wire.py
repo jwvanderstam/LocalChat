@@ -297,20 +297,10 @@ def _client(base_url: str) -> httpx.Client:
 
 
 def _status(client: httpx.Client, method: str, url: str, **kwargs: Any) -> int | str:
-    """The status code, reading the response headers but never its body.
-
-    `GET /api/workspaces/{workspace_id}/presence` is an SSE stream: it is *supposed*
-    never to finish, so reading the body hangs until the timeout and the probe blames
-    a healthy route. Authorisation happens before the first byte is streamed, so the
-    status line is both sufficient and the only part that can be read safely. Streaming
-    every request keeps one code path rather than a list of which routes stream.
-
-    A genuine hang still returns "timeout" rather than raising out of whichever test
-    reached it first, naming nothing.
-    """
+    """The status code, or "timeout": a hang must name its route, not raise out of the
+    first test that reached it."""
     try:
-        with client.stream(method, url, **kwargs) as response:
-            return response.status_code
+        return client.request(method, url, **kwargs).status_code
     except httpx.TimeoutException:
         return "timeout"
 

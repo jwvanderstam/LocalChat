@@ -4,13 +4,34 @@
  * POST /api/users/me/password decides; the checks here only save a round trip for
  * the mistakes a user can see for themselves. A wrong current password comes back
  * as 400, not 401, so auth.js does not mistake it for an expired session.
+ *
+ * API keys outlive the change, so the ones this user created are listed to review.
  */
-(function () {
-'use strict';
+import { escapeHtml } from './ui.js';
 
 // Mirrors config.USER_PASSWORD_MIN_LENGTH. The server enforces it either way; this
 // only lets the form say so before sending.
 const MIN_LENGTH = 12;
+
+function renderKeys(keys) {
+    if (!keys.length) return '';
+    const day = (value) => new Date(value).toLocaleDateString();
+    return `
+    <p class="small mt-3 mb-2">API keys you created still work. Revoke any you do not recognise.</p>
+    <ul class="list-group">${keys.map((key) => `
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div>
+          ${escapeHtml(key.name)} <code class="small">${escapeHtml(key.key_prefix)}…</code>
+          <div class="small text-muted">
+            ${escapeHtml(key.workspace_name)}, created ${day(key.created_at)},
+            ${key.last_used_at ? `last used ${day(key.last_used_at)}` : 'never used'}
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-revoke-key="${escapeHtml(key.id)}"
+                data-ws="${escapeHtml(key.workspace_id)}" data-name="${escapeHtml(key.name)}">Revoke</button>
+      </li>`).join('')}
+    </ul>`;
+}
 
 function initAccount() {
     const form = document.getElementById('change-password-form');
@@ -19,6 +40,8 @@ function initAccount() {
     const fresh = document.getElementById('new-password');
     const confirmation = document.getElementById('confirm-password');
     const status = document.getElementById('password-status');
+    const keyList = document.getElementById('password-keys');
+    let keys = [];
 
     function say(message, ok) {
         status.textContent = message;
@@ -53,6 +76,7 @@ function initAccount() {
                 say(data.message || 'The password was not changed.', false);
                 return;
             }
+            keys = data.keys;
         } catch (err) {
             say('The password was not changed: the server could not be reached.', false);
             return;
@@ -61,12 +85,34 @@ function initAccount() {
         fresh.value = '';
         confirmation.value = '';
         say('Password changed.', true);
+        keyList.innerHTML = renderKeys(keys);
+    });
+
+    keyList.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-revoke-key]');
+        if (!button) return;
+        if (!await window.localchatConfirm({
+            title: `Revoke ${button.dataset.name}?`,
+            body: 'Anything using this key stops working immediately.',
+            confirmText: 'Revoke',
+        })) return;
+        try {
+            const resp = await fetch(
+                `/api/workspaces/${button.dataset.ws}/keys/${button.dataset.revokeKey}`,
+                { method: 'DELETE' });
+            const data = await resp.json();
+            if (!data.success) {
+                say(data.message || 'The key was not revoked.', false);
+                return;
+            }
+        } catch (err) {
+            say('The key was not revoked: the server could not be reached.', false);
+            return;
+        }
+        keys = keys.filter((key) => key.id !== button.dataset.revokeKey);
+        keyList.innerHTML = renderKeys(keys);
+        say('Key revoked.', true);
     });
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAccount);
-} else {
-    initAccount();
-}
-})();
+initAccount();

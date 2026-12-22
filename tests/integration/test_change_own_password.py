@@ -83,3 +83,29 @@ def test_a_wrong_current_password_leaves_the_account_unchanged(database, account
     resp = _change(database, user_id, "not it")
     assert (resp.status_code, _works(database, username, CURRENT),
             _works(database, username, NEW)) == (400, True, False)
+
+
+def test_a_change_lists_the_callers_live_keys_and_they_keep_working(database, account):
+    """Another user's key, a revoked one and a retired workspace's are left out."""
+    user_id, _ = account
+    spaces = [database.workspaces.create(name=f"{name}-{uuid.uuid4().hex[:8]}")
+              for name in ("first", "second", "retired")]
+    first, second, retired = spaces
+    try:
+        n8n, listed = database.api_keys.create(first, "n8n", created_by=user_id)
+        _, also_listed = database.api_keys.create(second, "discord", created_by=user_id)
+        _, revoked = database.api_keys.create(first, "old", created_by=user_id)
+        database.api_keys.revoke(revoked["id"], first)
+        database.api_keys.create(first, "not theirs")
+        database.api_keys.create(retired, "unreachable", created_by=user_id)
+        database.workspaces.retire(retired)
+
+        keys = _change(database, user_id, CURRENT).json()["keys"]
+
+        assert {(k["id"], k["workspace_id"]) for k in keys} == {
+            (listed["id"], first), (also_listed["id"], second)}
+        assert database.api_keys.resolve(n8n) == (first, "viewer")
+    finally:
+        for workspace_id in spaces:
+            database.workspaces.retire(workspace_id)
+            database.workspaces.purge(workspace_id)  # and its keys, which name the user
