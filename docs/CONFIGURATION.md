@@ -298,7 +298,7 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `TOOL_CALLING_ENABLED` | `True` | The function-calling loop (`src/tools/`) |
 | `QUERY_PLANNER_ENABLED` | `True` | Decomposes a query into a `QueryPlan` before retrieval |
 | `LONG_TERM_MEMORY_ENABLED` | `False` | Extracts durable facts from conversations and injects them into the prompt |
-| `MCP_ENABLED` | `false` | Talk to the domain MCP servers (`--profile mcp`) |
+| `MCP_ENABLED` | `false` | Search the web through the MCP server (`--profile mcp`) instead of in-process |
 | `PLUGINS_ENABLED` | `True` | Load `.py` plugins from `PLUGINS_DIR` at startup |
 | `DOCS_ENABLED` | `True` | The in-app `/docs` viewer and the Settings help text |
 | `REINGEST_ENABLED` | `false` | Re-ingest documents older than `REINGEST_MAX_AGE_HOURS` |
@@ -324,40 +324,28 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `MODEL_VRAM_HEADROOM_MB` | `1500` | VRAM left free when deciding whether a model fits |
 | `SHARED_POOL_OS_RESERVE_MB` | `3000` | RAM reserved for the OS on shared-memory GPUs |
 
-### MCP servers
+### MCP server
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MCP_LOCAL_DOCS_URL` | `http://localhost:5001` | Local-docs server |
 | `MCP_WEB_SEARCH_URL` | `http://localhost:5002` | Web-search server |
-| `MCP_CLOUD_CONNECTORS_URL` | `http://localhost:5003` | Cloud-connectors server |
 | `MCP_TIMEOUT` | `30` | Per-request timeout, seconds |
-| `MCP_AUTH_TOKEN` | *(empty)* | Shared secret between the app and its MCP servers. **Required when `MCP_ENABLED=true`** — see below |
+| `MCP_AUTH_TOKEN` | *(empty)* | Shared secret between the app and the MCP server. **Required when `MCP_ENABLED=true`** — see below |
+| `MCP_CIRCUIT_FAILURE_THRESHOLD` | `5` | Consecutive failures before the breaker opens |
+| `MCP_CIRCUIT_RECOVERY_TIMEOUT` | `60` | Seconds the breaker stays open |
 
-> **`MCP_AUTH_TOKEN` is the MCP servers' entire access control.** They hold no session
-> and no user: whatever reaches `POST /mcp` is served. They also sit on the `backend`
-> network with the database and retrieve from documents, so "whatever reaches them" is
-> the whole corpus.
->
-> Until an external audit in September 2026 there was no check at all, and the retrieval
-> tool could not even accept a workspace — so with `MCP_ENABLED=true` every answer was
-> drawn from every workspace regardless of who asked. Both halves are fixed: the servers
-> require a bearer token (compared in constant time), and `search` requires a workspace.
->
-> Unset fails closed in three places rather than one: the servers refuse every call, the
-> app refuses to boot with `MCP_ENABLED=true`, and `get_rag_context` falls through to the
-> direct path rather than calling an unscoped search. Set the same value on the app and on
-> all three servers — `docker-compose.yml` already wires one variable to all four.
+> **`MCP_AUTH_TOKEN` is the server's entire access control.** It holds no session and no
+> user, so whatever reaches `POST /mcp` is served. Unset fails closed: the server refuses
+> every call, and the app refuses to boot with `MCP_ENABLED=true`. `docker-compose.yml`
+> wires one variable to both.
 >
 > ```bash
 > MCP_AUTH_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 > ```
-| `MCP_CIRCUIT_FAILURE_THRESHOLD` | `5` | Consecutive failures before the breaker opens |
-| `MCP_CIRCUIT_RECOVERY_TIMEOUT` | `60` | Seconds the breaker stays open |
 
-> The three URL defaults are **`localhost`**, which is right for a host-run app and wrong
-> inside Compose, where the servers answer on their service names. The `mcp` profile sets
-> them in `docker-compose.yml` — the same override rule as `OLLAMA_BASE_URL`.
+> The URL default is **`localhost`**, which is right for a host-run app and wrong inside
+> Compose, where the server answers on its service name. `docker-compose.yml` sets it — the
+> same override rule as `OLLAMA_BASE_URL`.
 
 ### Retrieval, reranking and ingest
 

@@ -8,8 +8,21 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Removed
+
+- **The `local-docs` and `cloud-connectors` MCP servers.** Both were handed the database
+  owner's password, a superuser in the shipped compose, and neither could use it: nothing in
+  them opened a connection, so every document call failed and chat fell back to searching
+  in-process. `cloud-connectors` had no caller at all. `MCP_LOCAL_DOCS_URL` and
+  `MCP_CLOUD_CONNECTORS_URL` are gone; `MCP_ENABLED` now moves web search only.
+  After upgrading, `docker compose --profile mcp up -d --remove-orphans` clears the old
+  containers.
+
 ### Security
 
+- **The web-search MCP server no longer holds the application's signing keys.** It fetches
+  pages from the internet and signs nothing, so compose gives it placeholders. With the real
+  `JWT_SECRET_KEY`, whoever compromised it could have forged a session.
 - **A failed migration stops the start.** The error was logged and the app served whatever
   schema was there. Row-level security is created and forced by migrations, so a failed
   upgrade could leave workspaces without it while everything looked healthy. A database

@@ -1,21 +1,14 @@
-"""P0-2 — enabling MCP must not remove workspace isolation, and must not be open.
+"""Enabling MCP must not widen what a chat can read, and the server must not be open.
 
-Audit finding C3, three separate holes that only together made it exploitable:
-
-1. `get_rag_context` dropped `workspace_id` when `MCP_ENABLED=true` and returned the
-   MCP result, so chat retrieval stopped being workspace-scoped the moment the flag
-   was turned on.
-2. The MCP `search()` tool could not accept a workspace at all, and retrieval reads a
-   missing workspace as *every* workspace.
-3. The MCP servers had no authentication of any kind — whatever reached `POST /mcp`
-   was served, from a process sitting on the same network as the database.
-
-Decision D4 kept the servers and authorised them, rather than removing them.
+Retrieval once left the application for an MCP server that dropped the workspace, and the
+servers had no authentication (audit C3). Retrieval no longer goes through MCP at all, and
+the one server that remains holds no credential but the token callers present to it.
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -35,7 +28,7 @@ TOKEN = "a-shared-secret"
 
 @pytest.mark.unit
 class TestTheServersAreNotOpen:
-    """Hole 3. They hold no session and no user, so the token is all there is."""
+    """A server holds no session and no user, so the token is all there is."""
 
     def _server(self) -> MCPServer:
         srv = MCPServer("fixture")
@@ -80,66 +73,42 @@ class TestTheServersAreNotOpen:
 
 @pytest.mark.unit
 class TestEnablingMcpDoesNotWidenTheScope:
-    """Hole 1. The flag changed where retrieval happened *and* what it could see."""
+    """The flag moves web search out of the process, and nothing else."""
 
-    def _chat_module(self):
+    def test_retrieval_stays_in_process_with_the_callers_scope(self, monkeypatch):
         from src.services import chat
 
-        return chat
-
-    def test_the_workspace_reaches_the_mcp_search(self):
-        chat = self._chat_module()
         registry = MagicMock()
-        registry.local_docs.call_tool.return_value = {"context": "ctx", "sources": []}
-
-        with patch("src.mcp_client.mcp_registry", registry):
-            chat.try_mcp_rag("q", [], [0], WS)
-
-        arguments = registry.local_docs.call_tool.call_args[0][1]
-        assert arguments["workspace_id"] == WS
-
-    def test_an_unscoped_chat_request_does_not_go_through_mcp(self):
-        """No workspace, no MCP: it falls through to the direct path, which scopes."""
-        chat = self._chat_module()
+        monkeypatch.setattr("src.mcp_client.mcp_registry", registry)
+        monkeypatch.setattr(chat.config, "MCP_ENABLED", True)
         doc_processor = MagicMock()
         doc_processor.retrieve_context.return_value = []
 
-        with (
-            patch.object(chat.config, "MCP_ENABLED", True),
-            patch.object(chat, "try_mcp_rag") as mcp_call,
-        ):
-            chat.get_rag_context("q", doc_processor, [0], scope=ALL_WORKSPACES)
+        chat.get_rag_context("q", doc_processor, [0], scope=WS)
 
-        assert not mcp_call.called
-        assert doc_processor.retrieve_context.called
+        assert doc_processor.retrieve_context.call_args.kwargs["scope"] == WS
+        assert registry.mock_calls == []
 
 
 @pytest.mark.unit
-class TestTheSearchToolRequiresAWorkspace:
-    """Hole 2, on both servers that retrieve."""
+class TestTheServerHoldsNoCredentials:
+    """It fetches pages from the open internet, so what it holds is what an attacker gets."""
 
-    def test_local_docs_refuses_without_one(self):
-        from mcp_servers.local_docs import server
-
-        with pytest.raises(ValueError, match="workspace_id is required"):
-            server.search("anything")
-
-    def test_cloud_connectors_refuses_without_one(self):
-        from mcp_servers.cloud_connectors import server
-
-        with pytest.raises(ValueError, match="workspace_id is required"):
-            server.search("anything")
-
-    def test_both_schemas_tell_the_model_it_is_required(self):
-        """A handler that refuses is right; a schema that omits it invites the failure."""
-        from mcp_servers.cloud_connectors import server as cloud
-        from mcp_servers.local_docs import server as local
-
-        for module in (local, cloud):
-            schema = next(
-                t for t in module._server._tools.values() if t["name"] == "search"
-            )["inputSchema"]
-            assert "workspace_id" in schema["required"]
+    def test_no_mcp_service_is_handed_a_secret_but_its_own_token(self):
+        yaml = pytest.importorskip("yaml", reason="PyYAML parses the compose file")
+        compose = yaml.safe_load((Path(__file__).parents[2] / "docker-compose.yml").read_text(encoding="utf-8"))
+        environments = {
+            name: service["environment"]
+            for name, service in compose["services"].items()
+            if "mcp" in service.get("profiles", [])
+        }
+        assert environments == {
+            "mcp-web-search": {
+                "SECRET_KEY": "unused-by-this-server",
+                "JWT_SECRET_KEY": "unused-by-this-server",
+                "MCP_AUTH_TOKEN": "${MCP_AUTH_TOKEN:-}",
+            }
+        }
 
 
 @pytest.mark.unit

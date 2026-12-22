@@ -369,7 +369,8 @@ owner, and installation-wide access becomes an explicit flag, reached in two ste
   still holds; an explicit flag gives the same guarantee without the second credential.
 - **What S2 buys now, before B is reached:** a SQL injection runs as a role that cannot use
   `COPY ... PROGRAM`, run DDL, or alter roles.
-- **Not yet covered:** the MCP servers (off by default) still connect as `PG_USER`.
+- **MCP:** the two servers that held `PG_USER`'s password are removed. The one that remains,
+  web search, has no database credentials.
 
 **Revisit when:** tenant administrators must be separated from platform operators, or a
 deployment requires that operators cannot read workspace content. Then the `ALL_WORKSPACES`

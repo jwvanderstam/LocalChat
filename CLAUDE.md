@@ -75,7 +75,7 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/connectors/` | Document sources: local folder, SharePoint, OneDrive, Google Drive, webhook |
 | `src/cache/` | Multi-backend caching with TTLs |
 | `src/mcp_client.py` | MCP HTTP client + circuit breaker |
-| `mcp_servers/` | Domain MCP servers (docs :5001, web :5002, connectors :5003) |
+| `mcp_servers/` | The web-search MCP server (:5002) |
 
 Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 

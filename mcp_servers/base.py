@@ -34,11 +34,9 @@ _AUTH_TOKEN = os.environ.get("MCP_AUTH_TOKEN", "")
 def _authorised(request: Request) -> bool:
     """True when the caller presents the shared secret.
 
-    These servers hold no session and no user: whatever reaches them is served, so
-    this is the whole of their access control. An unset token refuses everything
-    rather than serving anonymously — they sit on the compose network with the
-    database and retrieve from every workspace, so open-by-default is the wrong
-    failure (audit C3).
+    A server holds no session and no user: whatever reaches it is served, so this is
+    the whole of its access control. An unset token refuses everything rather than
+    serving anonymously (audit C3).
 
     compare_digest, not ==, so a wrong token cannot be found a character at a time.
     """

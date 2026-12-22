@@ -33,10 +33,6 @@ _NO_WORKSPACE_YET = (
     "scoped transaction admits"
 )
 _ADMIN_PURGE = "reached only from an admin-only purge route"
-_MCP_LIST = (
-    "an MCP tool behind the MCP_AUTH_TOKEN bearer, installation-wide by design; the "
-    "application never calls it"
-)
 _SYNC_WORKER = "called only by the SyncWorker, with the id of a connector it loaded itself"
 
 #: ``module:function`` -> why an installation-wide scope is right for every caller.
@@ -113,8 +109,6 @@ REASONS: dict[str, str] = {
         "GET /api/gkb/documents, admin-only",
     "src/services/admin_stats.py:_collect_document_stats":
         "admin statistics, gathered only for a caller the database says is an admin (R-6)",
-    "mcp_servers/cloud_connectors/server.py:list_sources": _MCP_LIST,
-    "mcp_servers/local_docs/server.py:list_sources": _MCP_LIST,
 }
 
 

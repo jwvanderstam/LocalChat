@@ -53,10 +53,9 @@ Row-level security is forced on the ten workspace tables (ADR-5, migration `0023
 
 ## MCP servers
 
-- Domain servers live in `mcp_servers/` and run as separate **uvicorn** processes.
-  (HK-4 ported them from Flask/WSGI to FastAPI/ASGI and switched `docker-compose.yml`
-  from gunicorn to uvicorn; this line kept saying gunicorn until 2026-08-27.)
-- All three implement the `MCPServer` base class from `mcp_servers/base.py` (JSON-RPC 2.0).
+- A server lives in `mcp_servers/`, runs as its own **uvicorn** process, and implements the
+  `MCPServer` base class from `mcp_servers/base.py` (JSON-RPC 2.0). Web search is the only one.
+- A server gets no database credentials and none of the application's signing keys.
 - The main app communicates through `src/mcp_client.py` only — never by direct import of `mcp_servers/`.
 
 ## Adding a new feature

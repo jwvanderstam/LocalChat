@@ -290,41 +290,18 @@ class TestMCPClientRegistry:
             cfg.MCP_CIRCUIT_FAILURE_THRESHOLD = 5
             cfg.MCP_CIRCUIT_RECOVERY_TIMEOUT = 60
             cfg.MCP_TIMEOUT = 10
-            cfg.MCP_LOCAL_DOCS_URL = "http://localhost:5001"
             cfg.MCP_WEB_SEARCH_URL = "http://localhost:5002"
-            cfg.MCP_CLOUD_CONNECTORS_URL = "http://localhost:5003"
             reg = MCPClientRegistry()
         return reg
 
-    def test_has_three_clients(self):
+    def test_web_search_is_the_only_server(self):
         reg = self._make_registry()
-        assert hasattr(reg, "local_docs")
-        assert hasattr(reg, "web_search")
-        assert hasattr(reg, "cloud_connectors")
+        reg.web_search.health = MagicMock(return_value=True)
+        assert reg.health_summary() == {
+            "web_search": {"url": "http://localhost:5002", "healthy": True, "circuit": "closed"},
+        }
 
-    def test_health_summary_has_all_keys(self):
+    def test_health_summary_reports_an_unhealthy_server(self):
         reg = self._make_registry()
-        # Mock health() on each client to avoid real HTTP calls
-        for attr in ("local_docs", "web_search", "cloud_connectors"):
-            getattr(reg, attr).health = MagicMock(return_value=False)
-        summary = reg.health_summary()
-        assert set(summary.keys()) == {"local_docs", "web_search", "cloud_connectors"}
-
-    def test_health_summary_entry_structure(self):
-        reg = self._make_registry()
-        for attr in ("local_docs", "web_search", "cloud_connectors"):
-            getattr(reg, attr).health = MagicMock(return_value=True)
-        summary = reg.health_summary()
-        for entry in summary.values():
-            assert "url" in entry
-            assert "healthy" in entry
-            assert "circuit" in entry
-
-    def test_health_summary_reflects_health_value(self):
-        reg = self._make_registry()
-        reg.local_docs.health = MagicMock(return_value=True)
         reg.web_search.health = MagicMock(return_value=False)
-        reg.cloud_connectors.health = MagicMock(return_value=False)
-        summary = reg.health_summary()
-        assert summary["local_docs"]["healthy"] is True
-        assert summary["web_search"]["healthy"] is False
+        assert reg.health_summary()["web_search"]["healthy"] is False

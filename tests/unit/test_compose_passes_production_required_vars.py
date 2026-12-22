@@ -5,12 +5,8 @@ built from it is in production mode no matter what compose says. `src/config.py`
 to import in that mode without `SECRET_KEY` and `JWT_SECRET_KEY` — it raises `ValueError`
 at module scope, which uvicorn surfaces as a crash before the first request.
 
-The three `mcp-*` services passed `SECRET_KEY` and not `JWT_SECRET_KEY`. `mcp-local-docs`
-and `mcp-cloud-connectors` import `src.config` at module level, so both crash-looped on
-every `docker compose --profile mcp up`; `mcp-web-search` survived only because its `src`
-import sits inside a function and would have failed on the first search instead. Found on
-2026-09-25 by booting the profile for P2-2 — no CI job had ever started it, which is the
-same blind spot that hid the exec-form defect this file's neighbour was written for.
+The `mcp-*` services once passed `SECRET_KEY` and not `JWT_SECRET_KEY`. `mcp-web-search`
+imports `src` inside a function, so it starts without them and fails on the first search.
 
 This is the cheap half of that check: it reads the files, so it runs in the fast suite and
 does not wait for `security-smoke` to boot anything.

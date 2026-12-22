@@ -300,7 +300,7 @@ All values are `.env` overrides (see `.env.example`), sized by default for a
 | `app` | `3g` | 8 |
 | `db` | `2g` | 4 |
 | `redis` | `512m` | 2 |
-| `mcp-*` | `512m` | 2 |
+| `mcp-web-search` | `512m` | 2 |
 
 Limits are ceilings, not allocations — a container only uses what it needs.
 
@@ -418,9 +418,6 @@ flag; a superuser owner, as in the shipped compose, bypasses them as Postgres al
 set its password, as it already does for `localchat_scoped`. The boot refuses a
 `localchat_app` that exists with superuser, `BYPASSRLS`, `CREATEROLE` or `CREATEDB`, instead
 of serving requests as it.
-
-**Not covered yet:** the MCP servers (`--profile mcp`, off by default) still connect as
-`PG_USER`.
 
 ## Routine Maintenance
 

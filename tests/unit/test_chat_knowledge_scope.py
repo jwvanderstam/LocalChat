@@ -125,19 +125,3 @@ class TestTheService:
             _, sources = chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="hybrid")
         assert [(s["filename"], s["knowledge_tier"]) for s in sources] == [
             ("ours.md", "local"), ("theirs.md", "global")]
-
-    def test_a_global_question_does_not_go_through_mcp(self):
-        """MCP's search reads one workspace; the tier would be dropped silently."""
-        processor = MagicMock()
-        processor.retrieve_context.return_value = []
-        with patch.object(chat.config, "MCP_ENABLED", True), \
-             patch.object(chat, "try_mcp_rag") as mcp:
-            chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="global")
-        assert (mcp.called, processor.retrieve_context.call_args.kwargs["knowledge_scope"]) == (False, "global")
-
-    def test_a_local_question_still_goes_through_mcp(self):
-        processor = MagicMock()
-        with patch.object(chat.config, "MCP_ENABLED", True), \
-             patch.object(chat, "try_mcp_rag", return_value=("ctx", [])) as mcp:
-            chat.get_rag_context("q", processor, [0], scope=WS, knowledge_scope="local")
-        assert mcp.called is True

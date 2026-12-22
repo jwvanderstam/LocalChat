@@ -10,10 +10,8 @@ Usage:
     from src.mcp_client import mcp_registry
 
     # When MCP_ENABLED=true, use instead of direct imports:
-    result = mcp_registry.local_docs.call_tool("search", {
-        "query": "...", "filters": {}, "top_k": 10
-    })
-    # → {"context": "...", "sources": [...]}
+    result = mcp_registry.web_search.call_tool("search", {"query": "..."})
+    # → {"context": "...", "results": [...]}
 """
 
 import json
@@ -201,28 +199,16 @@ class MCPClientRegistry:
     """Registry of all MCP server clients for LocalChat."""
 
     def __init__(self) -> None:
-        self.local_docs = MCPClient(
-            "local-docs",
-            config.MCP_LOCAL_DOCS_URL,
-            config.MCP_TIMEOUT,
-        )
         self.web_search = MCPClient(
             "web-search",
             config.MCP_WEB_SEARCH_URL,
-            config.MCP_TIMEOUT,
-        )
-        self.cloud_connectors = MCPClient(
-            "cloud-connectors",
-            config.MCP_CLOUD_CONNECTORS_URL,
             config.MCP_TIMEOUT,
         )
 
     def health_summary(self) -> dict[str, dict]:
         """Return health status for all servers (cached per server)."""
         servers = {
-            "local_docs": (self.local_docs, config.MCP_LOCAL_DOCS_URL),
             "web_search": (self.web_search, config.MCP_WEB_SEARCH_URL),
-            "cloud_connectors": (self.cloud_connectors, config.MCP_CLOUD_CONNECTORS_URL),
         }
         return {
             key: {

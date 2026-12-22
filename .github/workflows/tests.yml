@@ -845,8 +845,8 @@ jobs:
   # replaces only what a runner cannot provide — see that file and the test that pins it)
   # and asserts over the wire, through nginx:
   #   1. a forged X-Forwarded-For does not buy a fresh rate-limit budget (audit H3)
-  #   2. the MCP servers refuse an unauthenticated call, and accept an authenticated one
-  #      (audit C3) — both sides, because with MCP_AUTH_TOKEN unset they refuse
+  #   2. the MCP server refuses an unauthenticated call, and accepts an authenticated one
+  #      (audit C3) — both sides, because with MCP_AUTH_TOKEN unset it refuses
   #      everything and the first assertion would pass without testing the token at all
   security-smoke:
     runs-on: ubuntu-latest
@@ -985,35 +985,34 @@ jobs:
 
       # Audit C3. Both sides: a refusal alone is satisfied by MCP_AUTH_TOKEN being unset,
       # which is the tautological case the ticket warns about.
-      - name: The MCP servers refuse an unauthenticated call and accept an authenticated one
+      - name: The MCP server refuses an unauthenticated call and accepts an authenticated one
         run: |
           rpc='{"jsonrpc":"2.0","id":1,"method":"health"}'
           fail=0
-          for port in 5001 5002 5003; do
-            none=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-              -d "$rpc" "http://127.0.0.1:$port/mcp")
-            wrong=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-              -H 'Authorization: Bearer not-the-token' -d "$rpc" "http://127.0.0.1:$port/mcp")
-            right=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-              -H "Authorization: Bearer $MCP_AUTH_TOKEN" -d "$rpc" "http://127.0.0.1:$port/mcp")
-            echo "  port $port -> no-bearer=$none wrong-bearer=$wrong right-bearer=$right"
-            if [ "$none" != "401" ]; then
-              echo "::error::port $port accepted a call with no bearer ($none)"
-              fail=1
-            fi
-            if [ "$wrong" != "401" ]; then
-              echo "::error::port $port accepted a wrong bearer ($wrong)"
-              fail=1
-            fi
-            if [ "$right" != "200" ]; then
-              echo "::error::port $port refused the correct bearer ($right); the token check is not being exercised"
-              fail=1
-            fi
-          done
+          port=5002
+          none=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d "$rpc" "http://127.0.0.1:$port/mcp")
+          wrong=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -H 'Authorization: Bearer not-the-token' -d "$rpc" "http://127.0.0.1:$port/mcp")
+          right=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $MCP_AUTH_TOKEN" -d "$rpc" "http://127.0.0.1:$port/mcp")
+          echo "  port $port -> no-bearer=$none wrong-bearer=$wrong right-bearer=$right"
+          if [ "$none" != "401" ]; then
+            echo "::error::port $port accepted a call with no bearer ($none)"
+            fail=1
+          fi
+          if [ "$wrong" != "401" ]; then
+            echo "::error::port $port accepted a wrong bearer ($wrong)"
+            fail=1
+          fi
+          if [ "$right" != "200" ]; then
+            echo "::error::port $port refused the correct bearer ($right); the token check is not being exercised"
+            fail=1
+          fi
           if [ "$fail" != "0" ]; then
             exit 1
           fi
-          echo "OK: all three servers refuse without the token and answer with it"
+          echo "OK: the server refuses without the token and answers with it"
 
       - name: Stack logs
         if: always()

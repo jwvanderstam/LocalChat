@@ -236,14 +236,13 @@ def _production_errors(errors: list[str]) -> None:
             "CORS_ORIGINS is wildcarded ('*') with CORS enabled — set specific "
             "origin domains for production"
         )
-    # The MCP servers have no session and no user; the token is their whole access
-    # control. Enabling them without one is enabling an unauthenticated service that
-    # can retrieve from every workspace, so it fails at boot rather than at the first
+    # The MCP server has no session and no user; the token is its whole access
+    # control. Enabling it without one fails at boot rather than at the first
     # refused call (audit C3).
     if MCP_ENABLED and not MCP_AUTH_TOKEN:
         errors.append(
-            "MCP_AUTH_TOKEN must be set when MCP_ENABLED=true — the MCP servers "
-            "have no other authentication, and refuse every call without it"
+            "MCP_AUTH_TOKEN must be set when MCP_ENABLED=true — the MCP server "
+            "has no other authentication, and refuses every call without it"
         )
     # Without a usable key, encrypt() returns its input and OAuth tokens, message
     # content and long-term memories are written to Postgres in plain text. The
@@ -427,20 +426,16 @@ LONG_TERM_MEMORY_ENABLED: bool = os.environ.get('LONG_TERM_MEMORY_ENABLED', 'Fal
 # ============================================================================
 # MCP SERVER CONFIGURATION
 # ============================================================================
-# Set MCP_ENABLED=true to route retrieval and web search through separate
-# MCP servers instead of direct in-process imports.  Each server runs as its
-# own process/container (see docker-compose.yml and mcp_servers/).
-# When an MCP server is unreachable its circuit breaker opens and the core
-# app falls back to direct imports automatically — zero data loss.
+# Set MCP_ENABLED=true to route web search through its own process/container
+# (see docker-compose.yml and mcp_servers/). When the server is unreachable its
+# circuit breaker opens and the app searches in-process instead.
 MCP_ENABLED: bool = os.environ.get('MCP_ENABLED', 'false').lower() == 'true'
-MCP_LOCAL_DOCS_URL: str = os.environ.get('MCP_LOCAL_DOCS_URL', 'http://localhost:5001')
 MCP_WEB_SEARCH_URL: str = os.environ.get('MCP_WEB_SEARCH_URL', 'http://localhost:5002')
-MCP_CLOUD_CONNECTORS_URL: str = os.environ.get('MCP_CLOUD_CONNECTORS_URL', 'http://localhost:5003')
 MCP_TIMEOUT: int = int(os.environ.get('MCP_TIMEOUT', '30'))
-# Shared secret the app presents to its MCP servers, and the only thing standing
-# between them and any caller that can reach their ports. They hold no session and
-# no user: whoever reaches /mcp gets whatever the tool returns. Unset means the
-# servers refuse every call rather than serving anonymously (audit C3).
+# Shared secret the app presents to its MCP server, and the only thing standing
+# between it and any caller that can reach its port. It holds no session and no
+# user: whoever reaches /mcp gets whatever the tool returns. Unset means the
+# server refuses every call rather than serving anonymously (audit C3).
 MCP_AUTH_TOKEN: str = os.environ.get('MCP_AUTH_TOKEN', '')
 # Circuit breaker: open after N consecutive failures, attempt recovery after M seconds
 MCP_CIRCUIT_FAILURE_THRESHOLD: int = int(os.environ.get('MCP_CIRCUIT_FAILURE_THRESHOLD', '5'))
