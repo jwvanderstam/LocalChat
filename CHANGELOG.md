@@ -19,6 +19,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+- **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
+  a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
+  was retired. Each sync now checks first; if the creator is retired, deactivated or no longer a
+  member, the connector is retired, its sync log says why, and its documents stay. A global
+  admin needs no membership. To resume, a current owner creates the connector again.
 
 ### Changed
 

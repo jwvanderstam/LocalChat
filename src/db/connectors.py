@@ -193,6 +193,35 @@ class ConnectorsRepository:
                 row = cur.fetchone()
         return int(row[0]) if row else None
 
+    def retire_if_creator_left(self, connector_id: str) -> bool:
+        """Soft-delete a connector whose creator lost access. True if it was retired.
+
+        A connector publishes on its creator's authority, so that ends with the account or
+        the membership (CONN-1); a global admin needs no membership. ``deleted_by`` stays
+        NULL: no user did this. A connector older than ``created_by`` names nobody to check.
+        """
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot check the connector's creator: DB not connected")
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE connectors c SET deleted_at = NOW()
+                    WHERE c.id = %s AND c.deleted_at IS NULL AND c.created_by IS NOT NULL
+                      AND NOT EXISTS (
+                          SELECT 1 FROM users u
+                          LEFT JOIN workspace_members wm
+                                 ON wm.user_id = u.id AND wm.workspace_id = c.workspace_id
+                          WHERE u.id = c.created_by AND u.deleted_at IS NULL AND u.is_active
+                            AND (u.role = 'admin' OR wm.user_id IS NOT NULL)
+                      )
+                    """,
+                    (connector_id,),
+                )
+                retired = cur.rowcount > 0
+                conn.commit()
+        return bool(retired)
+
     def set_sync_status(
         self,
         connector_id: str,

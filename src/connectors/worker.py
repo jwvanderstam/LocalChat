@@ -9,13 +9,14 @@ Lifecycle:
     SyncWorker.stop()    — signal the thread to exit gracefully
 
 Per-connector sync cycle:
-    1. Call connector.poll() to get DocumentEvents since last run.
-    2. For ADDED / MODIFIED: fetch bytes → write to tmp file → call
+    1. Retire the connector instead if its creator has lost access (CONN-1).
+    2. Call connector.poll() to get DocumentEvents since last run.
+    3. For ADDED / MODIFIED: fetch bytes → write to tmp file → call
        doc_processor.ingest_document() (re-uses the same pipeline as
        manual uploads including chunking, embedding, and de-duplication).
-    3. For DELETED: call db.connectors.retire_document_by_filename().
-    4. Update connectors.last_sync_at and last_error via db.
-    5. Append a row to connector_sync_log.
+    4. For DELETED: call db.connectors.retire_document_by_filename().
+    5. Update connectors.last_sync_at and last_error via db.
+    6. Append a row to connector_sync_log.
 
 A connector's configured ``sync_interval`` (seconds) is respected.
 The worker sleeps in short bursts so stop() is responsive.
@@ -42,6 +43,7 @@ logger = get_logger(__name__)
 _TICK = 5              # seconds between "is it time for this connector?" checks
 _MAX_FILE_MB = 50      # reject fetched files larger than this
 _REINGEST_TICK = 3600  # re-ingest loop check interval (1 hour)
+_CREATOR_LEFT = "Stopped: the user who created this connector no longer has access"
 
 
 class SyncWorker:
@@ -115,9 +117,12 @@ class SyncWorker:
 
         log_id = self._db.connectors.start_sync_log(connector_id)
         try:
-            events = connector.poll()
-            for event in events:
-                self._handle_event(connector, event, counts)
+            if self._db.connectors.retire_if_creator_left(connector_id):
+                self._registry.remove(connector_id)
+                error_msg = _CREATOR_LEFT
+            else:
+                for event in connector.poll():
+                    self._handle_event(connector, event, counts)
         except Exception as exc:
             error_msg = str(exc)
             logger.exception("[SyncWorker] Connector %s error", connector_id)
