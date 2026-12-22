@@ -372,11 +372,7 @@ def get_rag_context_multi_hop(
         chunks_retrieved_ref[0] += len(merged)
 
     local_context = doc_processor.format_context_for_llm(merged, max_length=config.MAX_CONTEXT_LENGTH)
-    sources = [
-        {**_citation(r), "combined_score": r.metadata.get("combined_score")}
-        for r in merged
-    ]
-    return local_context, sources
+    return local_context, [_citation(r) for r in merged]
 
 
 def persist_user_message(
