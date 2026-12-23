@@ -81,7 +81,7 @@ def _caller_is_admin(request: Request) -> bool:
 def settings(request: Request) -> HTMLResponse:
     # The page renders for anyone, since every user changes their own password here, but
     # the stats are what /api/settings/stats guards at admin: version, model, health and
-    # installation-wide totals. Rendered for every caller, they bypassed that guard (R-6).
+    # installation-wide totals. Rendered for every caller, they would bypass that guard.
     # The admin tabs are rendered for an admin only, so a user is never sent them.
     is_admin = _caller_is_admin(request)
     stats: dict[str, Any] = {}

@@ -8,10 +8,14 @@ formats the top-K results for injection into the LLM system prompt.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
+
+if TYPE_CHECKING:
+    from ..db import Database
+    from ..ollama_client import OllamaClient
 
 logger = get_logger(__name__)
 
@@ -26,14 +30,14 @@ class MemoryRetriever:
     def retrieve(
         self,
         query: str,
-        ollama_client: Any,
-        db: Any,
+        ollama_client: OllamaClient,
+        db: Database,
         top_k: int = 3,
         min_similarity: float = 0.55,
         additional_workspace_ids: list[str] | None = None,
         *,
         scope: Scope,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """
         Return top-k memories relevant to *query*, scoped to a workspace.
 
@@ -86,7 +90,7 @@ class MemoryRetriever:
         return memories
 
     @staticmethod
-    def format_for_prompt(memories: list[dict]) -> str:
+    def format_for_prompt(memories: list[dict[str, Any]]) -> str:
         """Return a formatted string for insertion into a system prompt."""
         if not memories:
             return ""

@@ -1,17 +1,15 @@
 """Connectors and the OAuth accounts they spend: the use cases behind two route modules.
 
-QP-4's sixth aggregate, and where CONN-1's authorisation model lives (ROADMAP CONN-1,
-decided 2026-10-24). The route's ``deny()`` admits a workspace owner; the rules here are
-what that guard cannot express:
+The route's ``deny()`` admits a workspace owner; the rules here are what that guard
+cannot express:
 
 * a connector spends only its creator's OAuth token, so ``user_id`` is refused in its
-  config (BUG-4);
+  config;
 * a type whose config names something outside the workspace, a server path, is a global
-  admin's decision, at creation and at every config change (audit C4);
+  admin's decision, at creation and at every config change;
 * a config is validated by its own connector class before it is stored.
 
-The admin check needs the request, so the route passes it in as ``require_admin``; it is
-called at the point the route used to call it, so the order of refusals is unchanged.
+The admin check needs the request, so the route passes it in as ``require_admin``.
 """
 
 from __future__ import annotations
@@ -32,7 +30,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 # A connector spends its owner's OAuth token. Accepting the owner from client
-# config would let any workspace owner name someone else's account (BUG-4), so
+# config would let any workspace owner name someone else's account, so
 # the field is refused outright rather than silently overwritten.
 _OWNER_IN_CONFIG = (
     "'user_id' may not be set in config; a connector uses the account of the user who created it"
@@ -40,8 +38,8 @@ _OWNER_IN_CONFIG = (
 
 # Connector types whose configuration names something outside the workspace — a
 # server-side path — and so is a global decision, not a workspace owner's. Any
-# user may create a workspace and become its owner, which is what made
-# `local_folder` a way to read any file the server process can reach (audit C4).
+# user may create a workspace and become its owner, so an owner-only check would
+# let anyone read any file the server process can reach.
 ADMIN_ONLY_TYPES = frozenset({"local_folder"})
 
 _PROVIDERS = ("google_drive", "microsoft", "onedrive")
@@ -107,8 +105,8 @@ class ConnectorsService:
         instance = self._validate(connector_type, config)
         if workspace_id is None:
             # A global admin passes the guard without naming a workspace. Refused here,
-            # before the insert: a connector with no workspace was written and registered,
-            # then its read-back refused the missing scope and the caller got a 500.
+            # before the insert: a connector with no workspace could be written but never
+            # read back.
             raise ServiceError(400, "Select a workspace for the connector")
         if not display_name:
             display_name = instance.display_name
@@ -137,8 +135,7 @@ class ConnectorsService:
         if "config" in fields:
             # A config change is a fresh configuration decision, so it faces the same
             # two checks creation does. Without this, an owner could repoint a
-            # local_folder connector an admin had created — the whole of C4, through
-            # the other door, since nothing here validated or re-authorised.
+            # local_folder connector an admin had created.
             existing = self._db.connectors.get(connector_id, scope=scope)
             if existing is None:
                 return None
@@ -174,7 +171,7 @@ class ConnectorsService:
         """The connector's sync log, or None when *scope* has no such connector.
 
         ``connector_sync_log`` has no workspace and no row-level security, so the
-        connector is looked up in the scope first; the log carries its error text (R-7).
+        connector is looked up in the scope first; the log carries its error text.
         """
         if self._db.connectors.get(connector_id, scope=scope) is None:
             return None

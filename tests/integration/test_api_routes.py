@@ -11,8 +11,12 @@ Author: LocalChat Team
 Created: January 2025
 """
 
+from unittest.mock import Mock
 
 import pytest
+
+from src import config
+from src.exceptions import EmbeddingGenerationError
 
 
 class TestStatusEndpoint:
@@ -111,15 +115,18 @@ class TestChatEndpoint:
         # Should start streaming or return error if no model
         assert response.status_code in [200, 400, 500]
 
-    def test_chat_with_rag_mode(self, client, mock_ollama):
-        """Test chat with RAG mode enabled."""
+    def test_chat_with_rag_mode(self, client, monkeypatch):
+        """The question reaches retrieval, and an empty result is still answered."""
+        monkeypatch.setitem(config.app_state.state, 'active_model', 'llama3.2')
+        retrieve = Mock(return_value=[])
+        monkeypatch.setattr(client.app.state.doc_processor, 'retrieve_context', retrieve)
+
         response = client.post('/api/chat', json={
             'message': 'What is in the documents?',
             'use_rag': True
         })
 
-        # Should attempt to retrieve context
-        assert response.status_code in [200, 400, 500]
+        assert (response.status_code, retrieve.call_args.args) == (200, ('What is in the documents?',))
 
     def test_chat_with_history(self, client, mock_ollama):
         """Test chat with conversation history."""
@@ -162,16 +169,20 @@ class TestChatErrorHandling:
         # Should return error
         assert response.status_code in [400, 422, 500]
 
-    def test_chat_handles_rag_retrieval_error(self, client, mock_ollama):
-        """Test chat handles RAG retrieval errors gracefully."""
-        # This will test error handling when RAG fails
+    def test_chat_handles_rag_retrieval_error(self, client, monkeypatch):
+        """A question whose documents could not be searched is a 503, not an answer."""
+        monkeypatch.setitem(config.app_state.state, 'active_model', 'llama3.2')
+        monkeypatch.setattr(
+            client.app.state.doc_processor, 'retrieve_context',
+            Mock(side_effect=EmbeddingGenerationError('No embedding model available')),
+        )
+
         response = client.post('/api/chat', json={
             'message': 'Test question',
             'use_rag': True
         })
 
-        # Should either work or return error, but not crash
-        assert response.status_code in [200, 400, 500]
+        assert response.status_code == 503
 
 
 class TestAPIResponseFormats:

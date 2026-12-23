@@ -1,9 +1,8 @@
 """Workspace scope — the value a database query is restricted to.
 
-``workspace_id: str | None`` made "no scope" and "every workspace" the same value,
-and the default one. Every query that forgot to pass a workspace silently ran
-installation-wide, which is how a workspace-scoped guard came to sit in front of
-an unscoped delete (C1/C2). The type here removes that value: a scope is either a
+With ``workspace_id: str | None``, "no scope" and "every workspace" would be the same
+value, and the default one: a query that forgets its workspace would silently run
+installation-wide. The type here removes that value: a scope is either a
 workspace id or :data:`ALL_WORKSPACES`, said out loud.
 """
 
@@ -75,7 +74,7 @@ def current_request_scope() -> Scope:
     """The scope the current request was authorised for.
 
     Raises rather than returning None: every caller of this is about to query
-    documents, and "no scope" used to mean "every workspace" (audit C3).
+    documents, and "no scope" must never be read as "every workspace".
     """
     scope = _REQUEST_SCOPE.get()
     if scope is None:

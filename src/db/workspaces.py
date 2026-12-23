@@ -257,9 +257,9 @@ class WorkspaceMembersRepository:
     def role(self, workspace_id: str, user_id: str) -> str | None:
         """The user's role in this live workspace, or None: not a member, or either side retired.
 
-        The membership row outlives both its user and its workspace, so read alone it let
-        a deactivated or retired user, and anyone in a retired workspace, keep their
-        access after the action that should have ended it (QP-9 review, R-4).
+        The membership row outlives both its user and its workspace, so read alone it would
+        let a deactivated or retired user, and anyone in a retired workspace, keep their
+        access.
         """
         if not self._db.is_connected:
             return None

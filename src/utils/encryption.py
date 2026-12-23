@@ -9,14 +9,19 @@ local/dev deployments but not for production.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..utils.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from cryptography.fernet import Fernet
 
 logger = get_logger(__name__)
 
 _WARNED_NO_KEY = False
 
 
-def _get_fernet():
+def _get_fernet() -> Fernet | None:
     """Return a Fernet instance or None if no key is configured."""
     from .. import config
 
@@ -59,6 +64,5 @@ def decrypt(text: str | None) -> str | None:
         try:
             return fernet.decrypt(text.encode()).decode()
         except Exception:  # noqa: BLE001 — a value stored before encryption was enabled decrypts as itself
-            # Value may have been stored before encryption was enabled.
             return text
     return text

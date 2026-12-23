@@ -1,22 +1,18 @@
 """Fetch a URL the application was asked to fetch, without reaching inward.
 
 Two places take a URL from outside and retrieve it: the web-search result fetcher
-and the webhook connector. Both guarded it by *looking at the hostname string* —
-an IP literal in a private range was refused, and a DNS name was waved through with
-a comment saying the check could not resolve it. So `http://internal.example.com`
-pointing at `10.0.0.5`, or a bare compose service name like `http://db:5432`, went
-straight past both (audit M4), from a process sitting on the same network as the
-database and the model server.
+and the webhook connector. This process sits on the same network as the database and
+the model server, and the hostname alone says nothing: `http://internal.example.com`
+may point at `10.0.0.5`, and `http://db:5432` is a compose service.
 
-What this adds, in the order it matters:
+What this does, in the order it matters:
 
 * **Resolution before decision.** Every address a name resolves to is checked, not
   the name. One private address anywhere in the record set refuses the fetch, so a
   round-robin record that mixes public and private answers cannot be retried until
   it wins.
 * **Redirects are re-validated.** A public URL that 302s to `http://169.254.169.254`
-  was previously followed without a second look, which makes the first check
-  decorative.
+  would otherwise make the first check decorative.
 * **Caps on bytes and time**, so a slow or endless response cannot hold a worker or
   exhaust memory.
 
@@ -72,7 +68,7 @@ def _address_is_reachable_externally(addr: str) -> bool:
     endpoint at 169.254.169.254 is only the famous member of link-local.
 
     ``is_global`` is what the categories missed: carrier-grade NAT (100.64.0.0/10)
-    is none of them, and reached a provider's internal network (audit S4). It is
+    is none of them, and reaches a provider's internal network. It is
     required *in addition*, not instead: on its own it accepts the NAT64 form of
     loopback (64:ff9b::7f00:1), which ``is_reserved`` refuses.
     """

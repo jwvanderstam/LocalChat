@@ -156,7 +156,7 @@ class ConversationsRepository:
         """Return messages (role, content, timestamp) ordered ASC, or None if not found.
 
         Out of scope reads as not found, so a conversation in another workspace cannot
-        be told apart from one that does not exist (C2).
+        be told apart from one that does not exist.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot get messages: Database is not connected")
@@ -216,9 +216,6 @@ class ConversationsRepository:
         scope: Scope,
     ) -> int | None:
         """Append a message to a live conversation in *scope*; None when there is none.
-
-        It wrote to any conversation id on an all-workspaces connection, so a chat naming
-        another workspace's conversation appended to it (QP-9 review, R-3).
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot save message: Database is not connected")
@@ -277,9 +274,8 @@ class ConversationsRepository:
         conversation in scope.
 
         The distinction matters to the caller: an empty list means "this conversation
-        exists and is unfiltered", None means "you cannot see this conversation". Both
-        used to be [], which made the route's own 404 branch unreachable and had it
-        answer 200 for a conversation in someone else's workspace.
+        exists and is unfiltered", None means "you cannot see this conversation", which
+        the route answers with a 404.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot get document filter: Database is not connected")

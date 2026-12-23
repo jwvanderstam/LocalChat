@@ -6,8 +6,8 @@ Loads a fixed catalogue of the repo's own markdown files (``CLAUDE.md``,
 ``.claude/rules/*.md``, ``docs/*.md``, ``README.md``, ``SECURITY.md``) and
 renders them to HTML, so in-app documentation (the ``/docs`` viewer and
 per-setting help text on the settings page) is generated from the same
-files a human reads instead of being hand-duplicated in templates — the
-two can no longer silently drift apart.
+files a human reads instead of being hand-duplicated in templates, and the
+two cannot drift apart.
 
 Usage::
 
@@ -37,10 +37,8 @@ logger = get_logger(__name__)
 # handler can never be tricked into reading an arbitrary file.
 _CATALOGUE: list[tuple[str, str]] = [
     # Order is the order the viewer lists them in (list_docs walks the loaded dict,
-    # which preserves insertion). Product and operator documentation first: the
-    # contributor and coding-agent material below is genuinely useful to have in the
-    # viewer on a self-hosted box, but it led the list, so an instruction file for an
-    # AI coding agent was the first thing anyone opening Documentation saw.
+    # which preserves insertion). Product and operator documentation first, the
+    # contributor and coding-agent material below it.
     ("readme", "README.md"),
     ("docs-index", "docs/README.md"),
     ("docs-configuration", "docs/CONFIGURATION.md"),
@@ -155,7 +153,8 @@ class DocEntry:
 
     @cached_property
     def html(self) -> str:
-        return markdown.markdown(self.raw, extensions=_MD_EXTENSIONS)
+        rendered: str = markdown.markdown(self.raw, extensions=_MD_EXTENSIONS)
+        return rendered
 
     @cached_property
     def fragments(self) -> dict[str, str]:

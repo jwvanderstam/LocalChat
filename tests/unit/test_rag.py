@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from src.exceptions import EmbeddingGenerationError
 from src.utils.scope import ALL_WORKSPACES
 from tests.utils.helpers import (
     generate_mock_embedding,
@@ -347,15 +348,14 @@ class TestRetrieval:
     @patch('src.rag.processor.db')
     @patch('src.rag.processor.ollama_client')
     def test_retrieve_context_no_embedding_model(self, mock_ollama, mock_db):
-        """Should handle no embedding model."""
+        """Nothing was searched, so the answer is an error rather than an empty list."""
         from src.rag import DocumentProcessor
         processor = DocumentProcessor()
 
         mock_ollama.get_embedding_model.return_value = None
 
-        results = processor.retrieve_context("test query", scope=ALL_WORKSPACES)
-
-        assert results == []
+        with pytest.raises(EmbeddingGenerationError):
+            processor.retrieve_context("test query", scope=ALL_WORKSPACES)
 
 
 # ============================================================================
@@ -461,19 +461,15 @@ class TestRAGEdgeCases:
 
         assert embeddings == []
 
-    @patch('src.rag.retrieval.ollama_client')
-    def test_retrieve_context_empty_query(self, mock_ollama):
-        """Should handle empty query."""
+    @pytest.mark.parametrize("query", ["", "👍", "$$$"])
+    def test_a_query_with_nothing_to_search_for_matches_nothing(self, query):
+        """An embedder that returns no vector for empty text must not read as one that is down."""
         from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
+        ollama = Mock()
+        ollama.get_embedding_model.return_value = "nomic-embed-text"
+        ollama.generate_embedding.return_value = (False, [])
 
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-        mock_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
-
-        results = processor.retrieve_context("", scope=ALL_WORKSPACES)
-
-        # Should handle gracefully
-        assert isinstance(results, list)
+        assert DocumentProcessor(db=Mock(), ollama_client=ollama).retrieve_context(query, scope=ALL_WORKSPACES) == []
 
     def test_rerank_empty_results(self):
         """Should handle empty results."""

@@ -1,4 +1,4 @@
-"""Long-term memories: the use cases behind ``longterm_memory_routes`` (QP-4, ADR-7).
+"""Long-term memories: the use cases behind ``longterm_memory_routes`` (ADR-7).
 
 Who may act is decided before a method here is called, by the route's ``deny()``; every
 method takes the ``Scope`` that guard authorised. Retrieval of memories for a chat is

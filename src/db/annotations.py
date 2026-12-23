@@ -107,7 +107,7 @@ class AnnotationsRepository:
 
         If *user_id* is provided, only deletes if the annotation belongs to that user.
         Returns True if a live row was retired. Scoped through the chunk's document,
-        so an annotation in another workspace is not retirable by id (C2).
+        so an annotation in another workspace is not retirable by id.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot delete annotation: DB not connected")
