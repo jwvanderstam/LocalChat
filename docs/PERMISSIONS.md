@@ -14,9 +14,10 @@ no route, or the counts are wrong. Add the row in the same PR as the route.
 
 | Level | Meaning | Mechanism |
 |---|---|---|
-| `public` | No credentials required. Every entry is deliberate — see the allowlist below. | none |
+| `public` | No credentials required. Every entry is deliberate — see [the list](#routes-you-can-reach-without-signing-in). | none |
 | `authenticated` | Any logged-in user. Used where no workspace context exists yet. | `require_auth` |
 | `ws:viewer` / `ws:editor` / `ws:owner` | Membership of the active workspace, at that level or higher. | `check_workspace_access` via `_authz.deny()` |
+| **`admin`** | Global `users.role = 'admin'`. Node-wide operations. | `require_admin_dep` |
 
 > **Two connector rows carry a condition the level column cannot express.** Creating a
 > `local_folder` connector, or changing an existing one's `config`, additionally requires a
@@ -31,7 +32,6 @@ no route, or the counts are wrong. Add the row in the same PR as the route.
 > decided 2026-10-19). The ticket said workspace owner, but the tier is read by every
 > workspace, so an owner-only guard would let any user publish to everyone. Withdrawing a
 > contribution (`DELETE .../contributions`) only narrows the tier and stays `ws:owner`.
-| **`admin`** | Global `users.role = 'admin'`. Node-wide operations. | `require_admin_dep` |
 
 **Two kinds of principal reach the `ws:*` levels.** A *user*, whose role comes from
 `workspace_members`; and a *workspace API key*, which carries its own role and is pinned to
@@ -54,9 +54,9 @@ Global `admin` short-circuits every workspace check, so an admin passes all `ws:
 | authenticated | 9 |
 | **Total** | **115** |
 
-## The public allowlist
+## Routes you can reach without signing in
 
-These 21 are unauthenticated **by decision**, each for a stated reason:
+These 21 routes are public **by decision**, each for a stated reason:
 
 | Routes | Why public |
 |---|---|

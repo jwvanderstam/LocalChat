@@ -4,7 +4,7 @@
 # the container itself. Idempotent — a second run updates the existing container
 # rather than creating a second one.
 #
-# Everything here was learned by deploying once by hand (D3). Three details cost
+# Everything here was learned by deploying once by hand. Three details cost
 # a failed attempt each, and none of them is guessable from the CLI help:
 #
 #   * `memory-limit-bytes` does NOT take bytes. It requires a G/GB unit —
@@ -251,7 +251,7 @@ if [[ -n "$CONTAINER_ID" ]]; then
     "${NETWORK_ARGS[@]}" "${ENV_ARGS[@]}" "${SECRET_ARGS[@]}" >/dev/null
 else
   note "absent — creating"
-  # min/max scale 1 is D1 and D2: no scale-to-zero cold start on a 3 GB image,
+  # One instance, never more and never fewer: no cold start on a 3 GB image,
   # and no way for concurrency to multiply the bill.
   CONTAINER_ID=$(scw_json container container create \
     namespace-id="$NAMESPACE_ID" name="$DEPLOY_CONTAINER" region="$DEPLOY_REGION" \

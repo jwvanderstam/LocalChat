@@ -2,7 +2,7 @@
 #
 # Stands up the LocalChat test stack's Phase 1 on Scaleway: a scoped project, a
 # Serverless SQL Database, and an IAM identity that can reach that database and
-# nothing else. See docs/DEPLOYMENT_SCALEWAY.md §4 and §10.
+# nothing else. See docs/DEPLOYMENT_SCALEWAY.md §10.
 #
 # Idempotent at every level except one. Re-running finds what exists and leaves
 # it alone; only the API key cannot work that way, because Scaleway shows a
@@ -248,7 +248,7 @@ if [[ -n "$DB_ID" ]]; then
   note "exists ($DB_ID)"
 else
   # cpu-min/cpu-max are required by the CLI, so the Terraform provider's
-  # max_cpu = 15 default cannot silently apply on this path (§4).
+  # max_cpu = 15 default cannot silently apply on this path.
   DB_ID=$(scw_json sdb-sql database create name="$PROVISION_DB_NAME" \
     cpu-min="$PROVISION_CPU_MIN" cpu-max="$PROVISION_CPU_MAX" project-id="$PROJECT_ID" \
     | "$PYTHON" -c "$FIELD" id) || die "database creation returned no id"

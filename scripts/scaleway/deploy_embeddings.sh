@@ -14,7 +14,7 @@
 #     The cost is that there is no way in if something goes wrong: the cloud
 #     image sets no password for the serial console to log in with, and a key
 #     only reaches the box if it is registered in *this* project (both reasoned,
-#     neither tried — DEPLOYMENT_SCALEWAY.md §11, 2026-09-14). A box that fails
+#     neither tried — DEPLOYMENT_SCALEWAY.md §11). A box that fails
 #     is replaced, not read; whether to change that is §12's.
 #   * The model is pulled through the application's own POST /api/models/pull,
 #     not from cloud-init. The cloud-init pull failed silently on the first run

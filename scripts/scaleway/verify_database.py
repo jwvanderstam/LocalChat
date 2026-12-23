@@ -9,7 +9,7 @@ Four things decide that, and only one of them is obvious:
 3. ``SET hnsw.ef_search`` survives into a *later* transaction. ``src/db/connection.py``
    sets it once per physical connection in the pool's ``configure`` callback and
    assumes it sticks. Behind a transaction-pooling proxy it does not, and nothing
-   errors — retrieval just quietly gets worse. This is §4's open caveat.
+   errors — retrieval just quietly gets worse.
 4. The identity is scoped: it can read and write, and it cannot drop the database.
 
 Run it after ``provision.sh``:
@@ -137,7 +137,7 @@ def main() -> int:
                 cur.execute("COMMIT")
                 if str(observed) == "100":
                     report.ok("hnsw.ef_search persists across transactions", observed)
-                    report.note("The pool's configure callback is enough; §4's caveat does not bite.")
+                    report.note("The pool's configure callback is enough; the setting survives.")
                 else:
                     report.bad(
                         "hnsw.ef_search persists across transactions",
