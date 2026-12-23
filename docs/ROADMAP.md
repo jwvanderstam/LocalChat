@@ -1404,7 +1404,7 @@ recorded and the rest continue) and resume after a kill or sleep, which had ende
   - **(b) The agent layer** (#580): `src/agent/` (the aggregator and the model router), and the planner's `tools` field, which the chat showed as badges for tools that never ran. ADR-6 stands; a harness experiment starts from the pipeline.
   - **(c) The cloud fallback** (#581): `src/llm_client.py` and its refusal routing, which sent a question to a cloud endpoint against LocalChat's local-first premise. `documents.local_only` stays, unused.
 
-  Not in scope: the MCP servers, the plugin framework, long-term memory and the cloud connectors.
+  Not in scope: the MCP servers (removed later, see P2-8), the plugin framework, long-term memory and the cloud connectors.
 - **Nightly.** Needs a machine with a model; the command is the same when there is one.
 - **A weekly answer-level eval** (moved from QP-7, 2026-11-20): a small CPU-sized model
   against `answer_baseline.json`, reported but not blocking. The calibration it waited on is
@@ -1516,6 +1516,12 @@ that evidence cannot be produced again.
 **Driver 5.** D5 removed the S3 connector (#380). D4 was taken as **B**, keep MCP behind a
 token, against the plan's advice to remove — recorded with the residual in SECURITY.md §10.
 Nothing further to do unless §10's re-review trigger fires.
+
+**D4 replaced 2026-12-23 by the maintainer: the old implementation is removed, MCP is not.**
+None of the three servers could search as shipped, and two held the database owner's
+password. MCP returns as a new endpoint, tested against a real client. It must authorise
+each caller to one workspace, as the workspace API keys do, and hold no database
+credentials of its own.
 
 ---
 
@@ -1776,7 +1782,7 @@ moved to v3.5.0: v3.4.0 became the release of QP-9's fixes (see the gate under Q
 >   policy keeps them working as before. QP-4 moves each onto an explicit scope or flag,
 >   and QP-5 drops the policy and adds the plan's `FORCE ROW LEVEL SECURITY`. Adding `FORCE`
 >   now would bind the owner's migrations while the destination is not yet built.
-> - The MCP servers still connect as `PG_USER`.
+> - The MCP servers still connect as `PG_USER`. (Removed 2026-12-23, see P2-8.)
 
 - **Decide first: amend ADR-5.** The plan does not mention it, but S2 removes two things
   [ADR-5](ADR.md) relies on.
