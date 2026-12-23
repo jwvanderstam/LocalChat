@@ -270,21 +270,6 @@ def require_auth(
         raise HTTPException(exc.status_code, detail={"message": exc.message}) from None
 
 
-def _current_global_role(request: Request, claims: dict[str, Any]) -> str | None:
-    """Return the caller's role *as the database has it now*, not as the token claims it.
-
-    The role is minted into the JWT at login and the token lives for
-    ``JWT_ACCESS_TOKEN_EXPIRES``. Trusting that claim means a demoted admin keeps
-    administrative access until their token expires, and a promoted user does not
-    get it until they sign in again — while ``/api/users/me`` reads the database and
-    reports the new role immediately, so the UI and the guard disagree.
-
-    Returns ``None`` when the role cannot be established, which callers treat as
-    "not an administrator".
-    """
-    return _read_global_role(request, claims)[1]
-
-
 def _issued_at(claims: dict[str, Any]) -> datetime:
     """The token's ``iat``. A token without one reads as issued at the epoch, so any
     password change ends it."""
