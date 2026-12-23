@@ -150,7 +150,7 @@ flowchart LR
 
 Routes parse, authorise and hand off to a service; all SQL lives in repositories
 ([ADR-7](docs/ADR.md)). FastAPI and Uvicorn serve it, psycopg3 talks to PostgreSQL 16,
-Alembic migrates it. The entry point is `app.py`; every module is listed in the
+Alembic migrates it. The entry point is `app.py`; where things live is in the
 [module index](.claude/rules/file-map.md).
 
 ## Documentation

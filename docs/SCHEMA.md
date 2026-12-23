@@ -2,200 +2,16 @@
 
 PostgreSQL 16+ with the [pgvector](https://github.com/pgvector/pgvector) extension.
 
-> Verified against a fresh database migrated to head (`0020`) at `83f1c00` on 2026-10-23:
-> every table, column, index, `ON DELETE` action and row-level-security policy below was read
-> back from `information_schema`/`pg_catalog`, not from the code.
-
 ---
 
 ## Entity-Relationship Diagram
 
-The diagram shows relationships and each table's key columns. [Tables](#tables) below is the
-complete column reference.
+Relationships only; the columns are under [Tables](#tables).
 
 ```mermaid
 erDiagram
-    documents {
-        int     id           PK
-        string  filename
-        string  content
-        json    metadata
-        string  content_hash
-        string  doc_type
-        boolean local_only
-        uuid    workspace_id FK
-        timestamp created_at
-    }
-    document_chunks {
-        int       id          PK
-        int       document_id FK
-        string    chunk_text
-        int       chunk_index
-        vector    embedding
-        json      metadata
-        timestamp created_at
-    }
-    chunk_stats {
-        int       chunk_id                PK
-        int       retrieved_count
-        int       positive_feedback_count
-        int       negative_feedback_count
-        timestamp last_retrieved_at
-    }
-    entities {
-        uuid   id        PK
-        string name
-        string type
-        int    doc_count
-    }
-    entity_relations {
-        uuid   source_id PK
-        uuid   target_id PK
-        int    doc_id    FK
-        int    chunk_id  PK
-        string relation
-        float  weight
-    }
-    conversations {
-        uuid      id                  PK
-        string    title
-        json      document_ids
-        uuid      workspace_id        FK
-        timestamp created_at
-        timestamp updated_at
-        timestamp memory_extracted_at
-    }
-    conversation_messages {
-        int       id              PK
-        uuid      conversation_id FK
-        string    role
-        string    content
-        json      plan_json
-        timestamp created_at
-    }
-    memories {
-        uuid      id           PK
-        string    content
-        vector    embedding
-        uuid      source_conv  FK
-        string    memory_type
-        float     confidence
-        uuid      workspace_id FK
-        timestamp created_at
-        timestamp last_used
-        int       use_count
-    }
-    workspaces {
-        uuid   id            PK
-        string name
-        string description
-        string system_prompt
-        string model_class
-        timestamp created_at
-    }
-    users {
-        uuid    id              PK
-        string  username
-        string  email
-        string  hashed_password
-        boolean is_active
-        string  role
-        timestamp created_at
-    }
-    workspace_members {
-        uuid  workspace_id PK
-        uuid  user_id      PK
-        string role
-        timestamp created_at
-    }
-    answer_feedback {
-        uuid    id              PK
-        int     message_id      FK
-        uuid    conversation_id FK
-        int     rating
-        string  feedback_type
-        uuid    workspace_id    FK
-        timestamp created_at
-    }
-    connectors {
-        uuid    id             PK
-        uuid    workspace_id   FK
-        string  connector_type
-        string  display_name
-        json    config
-        boolean enabled
-        int     sync_interval
-        timestamp last_sync_at
-        string  last_error
-        timestamp created_at
-    }
-    connector_sync_log {
-        int   id           PK
-        uuid  connector_id FK
-        timestamp started_at
-        timestamp finished_at
-        int   files_added
-        int   files_updated
-        int   files_deleted
-        string error
-    }
-    reranker_versions {
-        uuid    id         PK
-        timestamp trained_at
-        string  base_model
-        float   ndcg_before
-        float   ndcg_after
-        int     pair_count
-        string  model_path
-        boolean active
-    }
-    oauth_tokens {
-        uuid   id            PK
-        uuid   user_id       FK
-        string provider
-        string access_token
-        string refresh_token
-        timestamp expires_at
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    annotations {
-        uuid   id              PK
-        int    chunk_id        FK
-        uuid   conversation_id FK
-        uuid   user_id         FK
-        string text
-        timestamp created_at
-        timestamp deleted_at
-        uuid   deleted_by      FK
-    }
-
-    workspace_api_keys {
-        uuid   id           PK
-        uuid   workspace_id FK
-        string name
-        string key_prefix
-        string key_hash
-        string role
-        timestamp created_at
-        uuid   created_by   FK
-        timestamp last_used_at
-        timestamp revoked_at
-        uuid   revoked_by   FK
-    }
-
-    revoked_tokens {
-        uuid   jti        PK
-        timestamp expires_at
-    }
-
     documents             ||--o{ document_chunks       : "has"
-    documents             ||--o{ entity_relations      : "doc_id"
     document_chunks       ||--|| chunk_stats           : "stats"
-    document_chunks       ||--o{ entity_relations      : "chunk_id"
-    entities              ||--o{ entity_relations      : "source"
-    entities              ||--o{ entity_relations      : "target"
     conversations         ||--o{ conversation_messages : "has"
     conversations         ||--o{ memories              : "source_conv"
     workspaces            ||--o{ documents             : "scoped"
@@ -232,17 +48,17 @@ Stores the original documents ingested into the system.
 | `content_hash` | `VARCHAR(64)` | SHA-256 of file content; used for deduplication |
 | `doc_type` | `VARCHAR(20)` | Detected document type (e.g. `pdf`, `docx`) |
 | `chunker_version` | `VARCHAR(50)` | Chunker version used at ingest time |
-| `local_only` | `BOOLEAN` | **Unused since the cloud fallback was removed (DEL-3, 2026-11-30):** nothing writes or reads it, and it stays because migrations are additive. It kept a document's text from reaching the fallback |
+| `local_only` | `BOOLEAN` | Unused: nothing writes or reads it. It remains because migrations are additive |
 | `workspace_id` | `UUID` | FK → `workspaces.id` (SET NULL on delete) |
 | `language` | `VARCHAR(10)` | ISO 639-1 code detected at ingest (`langdetect`); `NULL` when undetected |
 | `last_ingested_at` | `TIMESTAMPTZ` | Last (re-)ingest; the connector worker's staleness check reads it |
 | `source_id` | `VARCHAR` | The connector a document came from; `NULL` for an upload. Indexed |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson CW-1); `NULL` = live |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who triggered the retirement |
-| `contributed_at` | `TIMESTAMPTZ` | GKB-1: when the document was contributed to the global tier; `NULL` for every workspace document |
+| `contributed_at` | `TIMESTAMPTZ` | When the document was contributed to the global tier; `NULL` for every workspace document |
 | `contributed_by` | `UUID` | FK → `users.id`; who contributed it |
-| `archived_at` | `TIMESTAMPTZ` | GKB-1: a contribution retired from the global tier; `NULL` = live |
-| `archived_by` | `UUID` | FK → `users.id`; who archived it (GKB-2, migration 0020) |
+| `archived_at` | `TIMESTAMPTZ` | When a contribution was retired from the global tier; `NULL` = live |
+| `archived_by` | `UUID` | FK → `users.id`; who archived it |
 | `source_project_id` | `UUID` | FK → `workspaces.id` (SET NULL on delete); the workspace it was contributed from |
 | `outcome` | `VARCHAR(32)` | Contribution envelope: the project's outcome |
 | `sector` | `VARCHAR(128)` | Contribution envelope: the project's sector |
@@ -255,16 +71,16 @@ One live row per `(filename, workspace_id)` is enforced by
 inserting a new one, so the document `id` (and anything that cites it)
 never changes across a content update.
 
-**The global tier (GKB-1, migration 0019).** A document is global knowledge when
+**The global tier.** A document is global knowledge when
 `workspace_id IS NULL AND contributed_at IS NOT NULL AND archived_at IS NULL`. A NULL
 workspace alone is not the marker: `workspace_id` is `ON DELETE SET NULL`, so a purged
 workspace's retired documents have one too. The CHECK `documents_contributed_is_global`
 forbids a contributed document that still has a workspace, and `documents_global_idx` is a
 partial index on the marker. Row-level security lets any scoped transaction *read* the
 tier (`localchat_global_read`, `FOR SELECT`, on `documents` and `document_chunks`); writes
-still need 0017's `workspace_id = scope`, so no workspace can change it.
+still need `workspace_id = scope`, so no workspace can change it.
 
-**Contributions (GKB-2, migration 0020).** A live contribution is unique per
+**Contributions.** A live contribution is unique per
 `(filename, source_project_id)` — `documents_contribution_filename_uidx` — so two projects
 can each contribute `retro.md`, and re-contributing from the same project updates the
 global row in place. The key is the project's id, not its name, so a renamed workspace
@@ -299,33 +115,9 @@ Running retrieval and feedback counters per chunk. One row per chunk (1-to-1 wit
 | `negative_feedback_count` | `INTEGER` | Thumbs-down feedback count |
 | `last_retrieved_at` | `TIMESTAMPTZ` | Most recent retrieval timestamp |
 
-### `entities`
+### `entities` and `entity_relations`
 
-Named entities extracted by GraphRAG from ingested documents. **Unused since GraphRAG was removed (2026-11-27):** nothing writes or reads it, and it stays because migrations are additive.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | `UUID` | Primary key |
-| `name` | `TEXT` | Entity surface form (e.g. `"PostgreSQL"`) |
-| `type` | `VARCHAR(50)` | Entity class (e.g. `"ORG"`, `"PERSON"`) |
-| `doc_count` | `INTEGER` | Number of documents containing this entity |
-
-`UNIQUE(name, type)` — each entity surface+type combination is stored once.
-
-### `entity_relations`
-
-Co-occurrence relationships between entities, anchored to specific chunks. Unused since 2026-11-27, like `entities`.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `source_id` | `UUID` | FK → `entities.id` (CASCADE DELETE) |
-| `target_id` | `UUID` | FK → `entities.id` (CASCADE DELETE) |
-| `doc_id` | `INTEGER` | FK → `documents.id` (CASCADE DELETE) |
-| `chunk_id` | `INTEGER` | FK → `document_chunks.id` (CASCADE DELETE) |
-| `relation` | `VARCHAR(50)` | Relation type; default `"mentioned_with"` |
-| `weight` | `FLOAT` | Co-occurrence strength; default `1.0` |
-
-Primary key is `(source_id, target_id, chunk_id)`.
+Unused: nothing writes or reads them. They remain because migrations are additive.
 
 ### `conversations`
 
@@ -340,7 +132,7 @@ One row per chat session.
 | `created_at` | `TIMESTAMP` | Session start (UTC) |
 | `updated_at` | `TIMESTAMP` | Last message timestamp (UTC) |
 | `memory_extracted_at` | `TIMESTAMP` | When long-term memory was last extracted for this session |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0006`); `NULL` = live |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
 ### `conversation_messages`
@@ -372,7 +164,7 @@ Long-term facts extracted from conversations for persistent context.
 | `created_at` | `TIMESTAMP` | Extraction timestamp |
 | `last_used` | `TIMESTAMP` | Last time this memory was surfaced |
 | `use_count` | `INTEGER` | Number of times surfaced |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0009`); `NULL` = live |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
 ### `workspaces`
@@ -387,7 +179,7 @@ Logical containers scoping documents, conversations, and memories.
 | `system_prompt` | `TEXT` | Workspace-level system prompt override |
 | `model_class` | `TEXT` | Default model class for this workspace |
 | `created_at` | `TIMESTAMPTZ` | Creation timestamp |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0008`); `NULL` = live |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
 A `Default` workspace is auto-created on first startup.
@@ -405,9 +197,9 @@ Application user accounts.
 | `is_active` | `BOOLEAN` | `false` = account disabled |
 | `role` | `TEXT` | Global role: `"admin"` or `"user"` |
 | `created_at` | `TIMESTAMPTZ` | Account creation timestamp |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0007`); `NULL` = live |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
-| `tokens_valid_after` | `TIMESTAMPTZ` | Set by a password change (migration `0024`); a token issued before it is refused. `NULL` = no change yet |
+| `tokens_valid_after` | `TIMESTAMPTZ` | Set by a password change; a token issued before it is refused. `NULL` = no change yet |
 
 The initial admin user is seeded from `ADMIN_USERNAME` / `ADMIN_PASSWORD` env vars on first startup.
 
@@ -441,7 +233,7 @@ User thumbs-up / thumbs-down ratings on assistant responses.
 
 ### `connectors`
 
-Configured live-sync connectors (local folder, S3, SharePoint, OneDrive, webhook, etc.).
+Configured live-sync connectors (local folder, SharePoint, OneDrive, Google Drive, webhook).
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -455,8 +247,8 @@ Configured live-sync connectors (local folder, S3, SharePoint, OneDrive, webhook
 | `last_sync_at` | `TIMESTAMPTZ` | Timestamp of last successful sync |
 | `last_error` | `TEXT` | Last error message, if any |
 | `created_at` | `TIMESTAMPTZ` | Connector creation timestamp |
-| `created_by` | `UUID` | FK → `users.id`; the only identity whose OAuth token the connector may spend (BUG-4, migration `0016`) |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0011`); `NULL` = live |
+| `created_by` | `UUID` | FK → `users.id`; the only identity whose OAuth token the connector may spend |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
 ### `connector_sync_log`
@@ -523,8 +315,8 @@ Free-text notes a user attaches to a retrieved chunk. A CDI: soft-deleted, never
 | `user_id` | `UUID` | FK -> `users.id` (SET NULL on delete) - the author |
 | `text` | `TEXT` | The annotation body. `NOT NULL` |
 | `created_at` | `TIMESTAMPTZ` | Defaults to `NOW()` |
-| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (migration `0010`, CW-2e) |
-| `deleted_by` | `UUID` | FK -> `users.id` - who retired it (migration `0010`) |
+| `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker |
+| `deleted_by` | `UUID` | FK -> `users.id` - who retired it |
 
 ### `workspace_api_keys`
 
@@ -551,7 +343,7 @@ Scoped, revocable credentials for programmatic access to exactly one workspace. 
 
 ### `revoked_tokens`
 
-The JWT deny-list (SEC-2). A token whose `jti` appears here is refused. The check is
+The JWT deny-list. A token whose `jti` appears here is refused. The check is
 **fail-closed**: if the lookup errors, the token is treated as revoked.
 
 | Column | Type | Notes |
@@ -572,11 +364,9 @@ rows, not of live state.
 | `document_chunks_chunk_index_idx` | `document_chunks` | `(document_id, chunk_index)` | B-tree | Ordered chunk retrieval |
 | `document_chunks_tsv_gin_idx` | `document_chunks` | `chunk_tsv` | GIN | Independent lexical retrieval arm (full-text search) |
 | `documents_filename_workspace_uidx` | `documents` | `(filename, COALESCE(workspace_id, sentinel))` | Unique, partial (`WHERE deleted_at IS NULL AND contributed_at IS NULL`) | One live document per filename per workspace |
-| `documents_contribution_filename_uidx` | `documents` | `(filename, source_project_id)` | Unique, partial (live contributions only) | One live contribution per filename per source project (GKB-2) |
+| `documents_contribution_filename_uidx` | `documents` | `(filename, source_project_id)` | Unique, partial (live contributions only) | One live contribution per filename per source project |
 | `conversation_messages_conv_id_idx` | `conversation_messages` | `(conversation_id, created_at)` | B-tree | Ordered message history |
 | `memories_embedding_hnsw_idx` | `memories` | `embedding vector_cosine_ops` | HNSW | Memory similarity retrieval |
-| `entity_relations_source_idx` | `entity_relations` | `source_id` | B-tree | Outgoing relation lookup |
-| `entity_relations_doc_idx` | `entity_relations` | `doc_id` | B-tree | Relations by document |
 | `documents_workspace_idx` | `documents` | `workspace_id` | B-tree | Documents by workspace |
 | `conversations_workspace_idx` | `conversations` | `workspace_id` | B-tree | Conversations by workspace |
 | `connectors_workspace_idx` | `connectors` | `workspace_id` | B-tree | Connectors by workspace |
@@ -584,12 +374,11 @@ rows, not of live state.
 | `idx_workspace_members_user` | `workspace_members` | `user_id` | B-tree | Workspaces per user |
 | `answer_feedback_created_idx` | `answer_feedback` | `created_at` | B-tree | Feedback time-range queries |
 | `answer_feedback_message_idx` | `answer_feedback` | `message_id` | B-tree | Feedback by message |
-| `idx_<table>_deleted_at` | `documents`, `conversations`, `memories`, `users`, `workspaces`, `connectors`, `annotations` | `deleted_at` | B-tree, partial (`WHERE deleted_at IS NULL`) | The live-rows filter every CDI read carries (Clark-Wilson) |
+| `idx_<table>_deleted_at` | `documents`, `conversations`, `memories`, `users`, `workspaces`, `connectors`, `annotations` | `deleted_at` | B-tree, partial (`WHERE deleted_at IS NULL`) | The live-rows filter every CDI read carries |
 | `idx_documents_source_id` | `documents` | `source_id` | B-tree | Documents by connector |
 | `idx_annotations_chunk` | `annotations` | `chunk_id` | B-tree | Annotations on a chunk |
 | `idx_workspace_api_keys_prefix` | `workspace_api_keys` | `key_prefix` | B-tree, partial (`WHERE revoked_at IS NULL`) | Key lookup on every API-key request |
 | `users_username_key`, `users_email_key` | `users` | `username`; `email` | Unique | One account per name and per address |
-| `entities_name_type_key` | `entities` | `(name, type)` | Unique | One entity per name and type |
 | `oauth_tokens_user_id_provider_key` | `oauth_tokens` | `(user_id, provider)` | Unique | One token per user per provider |
 
 ### HNSW parameters
@@ -615,9 +404,8 @@ WITH (m = 16, ef_construction = 64);
 
 | Delete | Effect |
 |--------|--------|
-| `documents` row | Cascades to `document_chunks` and `entity_relations` (via `doc_id`) |
-| `document_chunks` row | Cascades to `chunk_stats`, `annotations` and `entity_relations` (via `chunk_id`) |
-| `entities` row | Cascades to `entity_relations` |
+| `documents` row | Cascades to `document_chunks` |
+| `document_chunks` row | Cascades to `chunk_stats` and `annotations` |
 | `conversations` row | Cascades to `conversation_messages`; sets `memories.source_conv`, `answer_feedback.conversation_id` and `annotations.conversation_id` to NULL |
 | `conversation_messages` row | Sets `answer_feedback.message_id` to NULL |
 | `workspaces` row | Cascades to `workspace_members`, `workspace_api_keys` and `connectors` (and from there `connector_sync_log`); sets `documents.workspace_id`, `documents.source_project_id`, `conversations.workspace_id`, `memories.workspace_id` and `answer_feedback.workspace_id` to NULL |
@@ -632,21 +420,19 @@ the Clark-Wilson section of `CLAUDE.md`.
 
 ## Row-level security
 
-Migrations `0017`/`0018` (P2-1b, ADR-5) enable row-level security on the ten tables that hold
+Row-level security (ADR-5) covers the ten tables that hold
 or inherit a workspace: `documents`, `conversations`, `memories`, `answer_feedback`,
 `connectors`, `workspace_api_keys`, `workspace_members` directly on `workspace_id`, and
 `document_chunks`, `conversation_messages`, `annotations` through their parent row. Each has
 the policy `localchat_workspace_isolation`, comparing the workspace to the transaction-local
-`app.workspace_id`. `documents` and `document_chunks` also carry `localchat_global_read`
-(migration `0019`, GKB-1), a `FOR SELECT` policy that lets a scoped transaction read live
+`app.workspace_id`. `documents` and `document_chunks` also carry
+`localchat_global_read`, a `FOR SELECT` policy that lets a scoped transaction read live
 contributions in the global tier and write none of them. All ten also carry
-`localchat_all_workspaces` (migration `0022`, QP-5): it admits a transaction that set
+`localchat_all_workspaces`: it admits a transaction that set
 `app.all_workspaces = on`, which `get_connection(scope=ALL_WORKSPACES)` does, for any role but
-`localchat_scoped`. That makes twenty-two policies on ten tables. (Migration `0021`'s
-`localchat_app_transition`, which let the application read every row on an unscoped path,
-was dropped by `0023` once every path named a scope.)
+`localchat_scoped`.
 
-`FORCE ROW LEVEL SECURITY` is on (migration `0023`), so the policies bind every role but a
+`FORCE ROW LEVEL SECURITY` is on, so the policies bind every role but a
 superuser, the tables' owner included: a transaction that names neither a workspace nor the
 flag sees no rows. `get_connection(scope=<workspace>)` switches the transaction into
 `localchat_scoped` with `SET LOCAL ROLE` and sets `app.workspace_id`; `ALL_WORKSPACES` stays on

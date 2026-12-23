@@ -1,7 +1,5 @@
 # Operations Guide
 
-> Verified against the code and `docker-compose.yml` at `ff034d1` on 2026-10-03.
-
 Backup, restore, and maintenance procedures for a production LocalChat deployment.
 
 ---
@@ -63,11 +61,6 @@ docker compose exec db pg_restore \
 `--exit-on-error` matters: without it `pg_restore` reports failures and still
 exits 0, so a restore that dropped half its tables looks like a success.
 
-> An earlier version of this page said the `vector` extension had to exist in the
-> target database first, or the restore would fail on the `embedding` column.
-> That is not true, and the CI job below now proves it on every run. The claim
-> survived because nobody had performed the restore it described.
-
 #### Restoring to managed Postgres, where you are not a superuser
 
 This is where preparation is genuinely needed — Scaleway, RDS, Cloud SQL. Three
@@ -83,7 +76,7 @@ each fails only after the previous one is solved:
 
 The last row is the row-level-security role (ADR-5). A role belongs to the cluster, not the
 database, so `pg_dump` never carries it and a new cluster does not have it. `--no-privileges`
-skips the grants that name it, and those naming `localchat_app` (S2); **the application re-creates
+skips the grants that name it, and those naming `localchat_app`; **the application re-creates
 both roles and their grants when it starts**, so the restored database is fully usable once LocalChat boots against it. That needs
 the application identity to hold `CREATEROLE`, or the provider to create `localchat_scoped`
 (`NOLOGIN`) once.
@@ -377,15 +370,14 @@ retention, not this endpoint.
 
 ## Database Identities
 
-Since v3.3.0 (audit S2, [ADR-5](ADR.md)), LocalChat can use two database identities:
+LocalChat uses two database identities ([ADR-5](ADR.md)):
 
 | Identity | Set by | Used for |
 |---|---|---|
 | `PG_USER` | `PG_USER` / `PG_PASSWORD` | Boot only: base schema, migrations, creating `localchat_scoped` and `localchat_app` |
 | `localchat_app` | `PG_APP_PASSWORD` | Every request. Not a superuser and owns nothing, so it cannot use `COPY ... PROGRAM`, run DDL or alter roles |
 
-With `PG_APP_PASSWORD` empty, the boot logs a warning and every request runs as `PG_USER`,
-as in earlier releases. `docker-compose.yml` requires it.
+With `PG_APP_PASSWORD` empty, the boot logs a warning and every request runs as `PG_USER`. `docker-compose.yml` requires it.
 
 ### Switching an existing install
 

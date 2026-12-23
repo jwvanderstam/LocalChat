@@ -45,7 +45,7 @@ jobs. Which one you need depends on what you are doing right now, not on the top
 | [Database schema](SCHEMA.md) | Tables, columns, indexes, ER diagram |
 | [Route permissions](PERMISSIONS.md) | Minimum role per route, plus the public allowlist |
 | [RAG settings](SETTINGS.md) | Per-parameter descriptions; source of truth for the Settings UI help text |
-| [Module index](../.claude/rules/file-map.md) | Every file in the codebase and its role |
+| [Module index](../.claude/rules/file-map.md) | Where things live, one line per module |
 | API (Swagger) | Served live at `/api/docs/` |
 
 ## Explanation
