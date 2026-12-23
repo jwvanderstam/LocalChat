@@ -158,7 +158,7 @@ class ConnectorsService:
         return self._db.connectors.get(connector_id, scope=scope)
 
     def retire(self, connector_id: str, actor: str | None, scope: Scope) -> bool:
-        retired = self._db.connectors.retire(connector_id, deleted_by=_actor(actor), scope=scope)
+        retired = self._db.connectors.retire(connector_id, deleted_by=actor, scope=scope)
         if retired:
             self._registry.remove(connector_id)
         return retired
@@ -235,8 +235,3 @@ class OAuthAccountsService:
 def _refuse_owner_in(config: dict[str, Any]) -> None:
     if "user_id" in config:
         raise ServiceError(400, _OWNER_IN_CONFIG)
-
-
-def _actor(user_id: str | None) -> str | None:
-    """The user to record, or None for no caller and for the RBAC bypass's "anonymous"."""
-    return user_id if user_id and user_id != "anonymous" else None

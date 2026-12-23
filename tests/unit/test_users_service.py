@@ -42,9 +42,9 @@ class TestIdentity:
         UsersService(db).identity(USER, None)
         db.members.role.assert_called_once_with(DEFAULT, USER)
 
-    def test_anonymous_has_no_identity(self):
+    def test_no_caller_has_no_identity(self):
         db = _db()
-        assert UsersService(db).identity("anonymous", WORKSPACE) == (None, None)
+        assert UsersService(db).identity(None, WORKSPACE) == (None, None)
         db.users.get_by_id.assert_not_called()
 
     def test_a_disconnected_database_gives_no_identity(self):

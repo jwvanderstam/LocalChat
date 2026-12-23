@@ -73,11 +73,11 @@ class DocumentsService:
 
     def retire(self, doc_id: int, actor: str | None, scope: Scope) -> bool:
         with _database_required():
-            return self._db.documents.retire(doc_id, _actor(actor), scope=scope)
+            return self._db.documents.retire(doc_id, actor, scope=scope)
 
     def retire_all(self, actor: str | None, scope: Scope) -> int:
         with _database_required():
-            return self._db.documents.retire_all(scope=scope, deleted_by=_actor(actor))
+            return self._db.documents.retire_all(scope=scope, deleted_by=actor)
 
     def purge(self, doc_id: int) -> bool:
         with _database_required(), purge_refusals("Document"):
@@ -86,8 +86,3 @@ class DocumentsService:
     def purge_all(self) -> int:
         with _database_required():
             return self._db.documents.purge_all()
-
-
-def _actor(user_id: str | None) -> str | None:
-    """The user to record, or None for no caller and for the RBAC bypass's "anonymous"."""
-    return user_id if user_id and user_id != "anonymous" else None

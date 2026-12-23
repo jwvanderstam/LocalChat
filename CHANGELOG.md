@@ -88,8 +88,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Current documents describe only today.** The roadmap lists open, parked and accepted items
   in about 130 lines instead of 2,340; the v3 plan is kept whole in
   `docs/history/ROADMAP_V3.md`. `SECURITY.md` lists only risks that still apply, and resolved
-  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Three residual risks that
-  were only noted beside resolved findings are now items 13, 15 and 16.
+  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Two residual risks that
+  were only noted beside resolved findings are now items 13 and 15. The decision records say
+  what holds now, in 240 lines instead of 630, and the Scaleway guide is steps instead of a
+  diary, in 270 lines instead of 1,060; both link their earlier full text.
 
 ### Fixed
 
@@ -125,6 +127,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   looked like an empty one, so every document from it was retired. The sync now fails and is
   tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
   subfolder keeps its documents while the rest syncs.
+- **One unreadable memory no longer loses the rest.** When the model gave a memory a confidence
+  that is not a number, the memories after it were dropped; now only that one is skipped.
 - **One failing connector no longer stops the others.** An unexpected error in a sync ended
   the worker until the next restart.
 
