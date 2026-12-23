@@ -85,6 +85,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **Keyword search returns the same passages for the same question.** Many passages score
+  equally, and which of them were kept could change when an unrelated document was added.
 - **Chat says so when your documents could not be searched.** With the embedding model down,
   retrieval returned an empty list, so the chat answered from the model alone and told it no
   documents matched. The question is now refused, with the reason and the choice to turn RAG

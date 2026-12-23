@@ -428,6 +428,9 @@ class DocumentsRepository:
         chunk_id) shape as search_similar_chunks so callers can merge both sets.
         score is ts_rank_cd normalized to [0, 1) via rank-normalization option 32,
         comparable in scale to search_similar_chunks' cosine similarity.
+
+        Many chunks tie on that score, so the id decides between them. Without it the
+        chunks at the LIMIT changed whenever any other document was added.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError(_ERR_NOT_CONNECTED)
@@ -471,7 +474,7 @@ class DocumentsRepository:
                       AND dc.deleted_at IS NULL
                       AND d.deleted_at IS NULL
                     {where_extra}
-                    ORDER BY score DESC
+                    ORDER BY score DESC, dc.id
                     LIMIT %s
                     """,  # nosec B608  # literal clauses with %s and the scope fragment
                     params,
