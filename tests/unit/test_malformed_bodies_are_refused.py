@@ -76,6 +76,7 @@ def test_the_routes_that_read_no_body_exist(app: FastAPI) -> None:
         ("POST", f"/api/workspaces/{_ID}/members", {"user_id": "nobody"}, "user_id: badly formed hexadecimal UUID string"),
         ("POST", f"/api/workspaces/{_ID}/keys", {"name": "bot", "role": "owner"}, "role: Input should be 'viewer' or 'editor'"),
         ("POST", "/api/connectors", {"sync_interval": 0}, "sync_interval: Input should be greater than or equal to 1"),
+        ("POST", "/api/connectors", {"connector_type": "webhook", "config": {"secret": 5}}, "Invalid connector configuration"),
         ("POST", "/api/settings/rag", {"TOP_K_RESULTS": "many"}, "TOP_K_RESULTS: Input should be a valid number, unable to parse string as a number"),
         ("POST", "/api/models/active", {"model": "a/b"}, "model: Model name contains invalid characters"),
         ("POST", "/api/models/active", {}, "model is required"),
@@ -121,3 +122,31 @@ def test_a_webhook_event_of_the_wrong_type_is_refused(app: FastAPI, client: Test
         deliver({"event_type": "deleted"}),
         deliver({"event_type": "deleted", "source_id": "a.txt", "fetch_url": None}),
     ] == [400, 400, 200]
+
+
+@pytest.mark.parametrize(
+    ("secret", "sent", "status"),
+    [
+        ("a-webhook-secret-of-length", "gehéim".encode(), 403),
+        ("een-gehéim-van-genoeg-lengte", b"wrong", 403),
+        ("een-gehéim-van-genoeg-lengte", "een-gehéim-van-genoeg-lengte".encode(), 200),
+    ],
+)
+def test_a_webhook_secret_outside_ascii_is_compared(
+    app: FastAPI, client: TestClient, monkeypatch: pytest.MonkeyPatch, secret: str, sent: bytes, status: int
+) -> None:
+    """``compare_digest`` raises on such text, which answered a stranger with a 500."""
+    from src.connectors.webhook import WebhookConnector
+
+    app.state.db.connectors.get.return_value = {
+        "id": _ID, "connector_type": "webhook", "config": {"secret": secret}, "enabled": True,
+    }
+    registry = MagicMock()
+    registry.get.return_value = WebhookConnector({"secret": secret})
+    monkeypatch.setattr(app.state, "connector_registry", registry)
+    response = client.post(
+        f"/api/connectors/{_ID}/webhook",
+        json={"event_type": "deleted", "source_id": "a.txt"},
+        headers={"X-LocalChat-Secret": sent},
+    )
+    assert response.status_code == status

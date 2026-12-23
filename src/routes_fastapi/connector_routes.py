@@ -265,8 +265,10 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
             "Set one on the connector."
         )
         return forbidden
-    provided = request.headers.get("X-LocalChat-Secret", "")
-    if not hmac.compare_digest(provided, secret):
+    # Bytes, because compare_digest raises on text outside ASCII. Starlette decodes headers
+    # as latin-1, so encoding back gives the bytes that were sent.
+    provided = request.headers.get("X-LocalChat-Secret", "").encode("latin-1")
+    if not hmac.compare_digest(provided, secret.encode()):
         logger.warning("[Webhook] Bad secret for connector")
         return forbidden
 

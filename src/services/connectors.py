@@ -184,10 +184,10 @@ class ConnectorsService:
             raise ServiceError(400, f"Unknown connector_type. Available: {self._registry.available_types()}")
         try:
             instance = cls(config)
-        except Exception as exc:  # noqa: BLE001 — instantiates a connector config class to validate it; construction can fail any number of ways
-            logger.warning("Connector config instantiation failed: %s", exc)
+            errors = instance.validate_config()
+        except Exception as exc:  # noqa: BLE001 — the config is the caller's; a value of the wrong type fails in any number of ways and each is a 400
+            logger.warning("Connector config validation failed: %s", exc)
             raise ServiceError(400, "Invalid connector configuration") from exc
-        errors = instance.validate_config()
         if errors:
             raise ServiceError(400, "; ".join(errors))
         return instance
