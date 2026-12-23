@@ -72,7 +72,7 @@ class UsersService:
 
     def identity(self, user_id: str | None, workspace_id: str | None) -> tuple[str | None, str | None]:
         """The caller's global role and their role in the workspace (or the default one)."""
-        if not user_id or user_id == "anonymous" or not self.available:
+        if not user_id or not self.available:
             return None, None
         ws_id = workspace_id or self._db.workspaces.default_id()
         workspace_role = self._db.members.role(ws_id, user_id) if ws_id else None

@@ -195,11 +195,11 @@ class TestAnnotations:
         assert AnnotationsService(db).add(9, "note", USER, None, SCOPE) == "a1"
         db.documents.chunk_by_id.assert_called_once_with(9, scope=SCOPE)
 
-    @pytest.mark.parametrize(("caller", "recorded"), [(USER, USER), ("anonymous", None), (None, None)])
-    def test_retire_records_the_caller_as_deleted_by(self, caller, recorded):
+    @pytest.mark.parametrize("caller", [USER, None])
+    def test_retire_records_the_caller_as_deleted_by(self, caller):
         db = MagicMock()
         AnnotationsService(db).retire("a1", caller, SCOPE)
-        db.annotations.retire.assert_called_once_with("a1", user_id=caller, deleted_by=recorded, scope=SCOPE)
+        db.annotations.retire.assert_called_once_with("a1", user_id=caller, deleted_by=caller, scope=SCOPE)
 
 
 class TestContributions:

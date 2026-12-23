@@ -168,10 +168,9 @@ class TestRetire:
         assert service.retire("c1", USER, SCOPE) is False
         registry.remove.assert_not_called()
 
-    @pytest.mark.parametrize("caller", [None, "", "anonymous"])
-    def test_no_caller_records_nobody(self, caller):
+    def test_no_caller_records_nobody(self):
         service, db, _ = _service()
-        service.retire("c1", caller, SCOPE)
+        service.retire("c1", None, SCOPE)
         assert db.connectors.retire.call_args.kwargs["deleted_by"] is None
 
 

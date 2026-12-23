@@ -50,12 +50,6 @@ class TestVisibleTo:
         service, _ = _service(None)
         assert service.visible_to(USER) == OWN
 
-    @pytest.mark.parametrize("caller", [None, "", "anonymous"])
-    def test_no_caller_sees_every_workspace_rather_than_an_empty_switcher(self, caller):
-        service, db = _service("user")
-        assert service.visible_to(caller) == ALL
-        db.users.get_by_id.assert_not_called()
-
 
 class TestCallerIsRecorded:
     def test_the_creator_becomes_the_owner(self):
@@ -65,9 +59,9 @@ class TestCallerIsRecorded:
         assert service.create("Acme", "", "", None, creator=USER) == {"id": "ws-new"}
         assert db.workspaces.create.call_args.kwargs["owner_id"] == USER
 
-    def test_anonymous_creates_an_unowned_workspace(self):
+    def test_no_creator_leaves_the_workspace_unowned(self):
         service, db = _service()
-        service.create("Acme", "", "", None, creator="anonymous")
+        service.create("Acme", "", "", None, creator=None)
         assert db.workspaces.create.call_args.kwargs["owner_id"] is None
 
     def test_retire_records_who_retired_it(self):

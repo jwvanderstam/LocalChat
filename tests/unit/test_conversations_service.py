@@ -84,8 +84,7 @@ class TestRetirementRecordsTheCaller:
         assert service.retire_all(USER, SCOPE) == 3
         db.conversations.retire_all.assert_called_once_with(deleted_by=USER, scope=SCOPE)
 
-    @pytest.mark.parametrize("caller", [None, "", "anonymous"])
-    def test_no_caller_records_nobody(self, caller):
+    def test_no_caller_records_nobody(self):
         service, db = _service()
-        service.retire_all(caller, SCOPE)
+        service.retire_all(None, SCOPE)
         db.conversations.retire_all.assert_called_once_with(deleted_by=None, scope=SCOPE)

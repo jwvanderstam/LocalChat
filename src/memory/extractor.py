@@ -123,7 +123,6 @@ class MemoryExtractor:
         """Embed and store one memory item. Returns True if a new memory was inserted."""
         content = str(item.get("content") or "").strip()
         memory_type = str(item.get("memory_type") or "fact")
-        confidence = float(item.get("confidence") or 1.0)
         if not content or len(content) < 5:
             return False
         try:
@@ -143,7 +142,7 @@ class MemoryExtractor:
                 embedding=embedding,
                 source_conv_id=conversation_id,
                 memory_type=memory_type,
-                confidence=confidence,
+                confidence=float(item.get("confidence") or 1.0),
                 workspace_id=workspace_id,
             )
             return True

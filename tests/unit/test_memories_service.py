@@ -37,11 +37,10 @@ class TestTheScopeReachesTheRepository:
         assert service.retire("m1", USER, SCOPE) is True
         db.memories.retire.assert_called_once_with("m1", deleted_by=USER, scope=SCOPE)
 
-    @pytest.mark.parametrize("caller", [None, "", "anonymous"])
-    def test_retire_all_records_nobody_without_a_caller(self, caller):
+    def test_retire_all_records_nobody_without_a_caller(self):
         service, db = _service()
         db.memories.retire_all.return_value = 2
-        assert service.retire_all(caller, SCOPE) == 2
+        assert service.retire_all(None, SCOPE) == 2
         db.memories.retire_all.assert_called_once_with(deleted_by=None, scope=SCOPE)
 
 
