@@ -125,6 +125,18 @@ class TestRocmSmi:
 
 
 class TestTtlCache:
+    def test_first_call_queries_on_a_host_that_just_booted(self):
+        """The clock starts near zero there, so an empty cache "from 0" looked fresh."""
+        from src.gpu_monitor import GpuMonitor
+
+        proc = MagicMock(returncode=0, stdout="0, Test GPU, 8192, 1024, 7168, 30, 45")
+        with (
+            patch("src.gpu_monitor.shutil.which", return_value="/usr/bin/nvidia-smi"),
+            patch("src.gpu_monitor.subprocess.run", return_value=proc),
+            patch("src.gpu_monitor.time.monotonic", return_value=1.0),
+        ):
+            assert [gpu["name"] for gpu in GpuMonitor().get_gpu_info()] == ["Test GPU"]
+
     def test_second_call_within_ttl_skips_subprocess(self):
         from src.gpu_monitor import GpuMonitor
 
