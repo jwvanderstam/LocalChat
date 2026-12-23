@@ -103,6 +103,6 @@ class TestItFailsClosed:
         def explode(req):
             raise RuntimeError("principal resolution is broken")
 
-        monkeypatch.setattr("src.security_fastapi.resolve_principal", explode)
+        monkeypatch.setattr("src.routes_fastapi._authz.resolve_principal", explode)
 
         assert may_read_metrics(_request()) is False
