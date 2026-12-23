@@ -430,7 +430,7 @@ class Retriever:
 
         Raises:
             EmbeddingGenerationError: the query could not be embedded, so nothing was
-                searched. An empty list means only that nothing matched.
+                searched. That is never reported as an empty list.
         """
         start_time = time.time()
         top_k = top_k or config.app_state.get_rag_param("TOP_K_RESULTS")
@@ -440,6 +440,10 @@ class Retriever:
         logger.debug(f"[RAG] Parameters: top_k={top_k}, min_sim={min_similarity}, hybrid={use_hybrid_search}")
 
         query_clean = self._preprocess_query(query)
+        if not query_clean:
+            # An emoji on its own: there is nothing to look for, and an embedder may return
+            # no vector for empty text, which would read as a model that is down.
+            return []
 
         embedding_model = self._ollama_client.get_embedding_model()
         if not embedding_model:

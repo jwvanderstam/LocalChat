@@ -258,9 +258,9 @@ def retrieve_contexts(
                 "Try again, or turn RAG off to ask without them.",
             ) from exc
         except Exception as exc:
-            raise exceptions.SearchError(
-                f"Failed to retrieve context: {exc}", details={"error": str(exc)}
-            ) from exc
+            # The exception's own text can quote the database, so it stays in the log.
+            logger.exception("[RAG] Retrieval failed")
+            raise exceptions.SearchError("Your documents could not be searched.") from exc
 
     if fields["enhance"]:
         try:

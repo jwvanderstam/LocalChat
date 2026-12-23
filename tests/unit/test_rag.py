@@ -461,16 +461,15 @@ class TestRAGEdgeCases:
 
         assert embeddings == []
 
-    def test_retrieve_context_empty_query(self):
-        """An empty query that embeds and matches nothing is an empty list, not an error."""
+    @pytest.mark.parametrize("query", ["", "👍", "$$$"])
+    def test_a_query_with_nothing_to_search_for_matches_nothing(self, query):
+        """An embedder that returns no vector for empty text must not read as one that is down."""
         from src.rag import DocumentProcessor
-        db, ollama = Mock(), Mock()
-        db.documents.search_similar.return_value = []
-        db.documents.search_lexical.return_value = []
+        ollama = Mock()
         ollama.get_embedding_model.return_value = "nomic-embed-text"
-        ollama.generate_embedding.return_value = (True, generate_mock_embedding())
+        ollama.generate_embedding.return_value = (False, [])
 
-        assert DocumentProcessor(db=db, ollama_client=ollama).retrieve_context("", scope=ALL_WORKSPACES) == []
+        assert DocumentProcessor(db=Mock(), ollama_client=ollama).retrieve_context(query, scope=ALL_WORKSPACES) == []
 
     def test_rerank_empty_results(self):
         """Should handle empty results."""
