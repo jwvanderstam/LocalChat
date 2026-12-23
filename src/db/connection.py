@@ -37,18 +37,18 @@ EF_SEARCH_EXPECTED = "100"
 #: by switching into it inside a transaction, never by connecting.
 SCOPED_ROLE = "localchat_scoped"
 
-#: The application's login when PG_APP_PASSWORD is set (audit S2, ADR-5). Created and
+#: The application's login when PG_APP_PASSWORD is set (ADR-5). Created and
 #: granted at every boot by the owner identity, for the same reason as SCOPED_ROLE: a
 #: role is a cluster object that pg_dump does not carry. Not configurable, because
-#: migration 0021's transition policy names it.
+#: migration 0021 names it.
 APP_ROLE = "localchat_app"
 
 #: Row-level security turns vector search from an exact per-workspace scan into the HNSW
 #: index filtered afterwards, and a plain filtered HNSW scan returns what survives of
-#: ef_search global candidates: 19 of 40 requested on average, as few as 0 (P2-1b-iii
-#: benchmark, 10k clustered chunks over five workspaces). Iterative scan keeps walking the
-#: index until the LIMIT is met, in exact distance order; ef_search 400 brought overlap
-#: with the exact answer to 92% at a 3.8 ms median, against 9.1 ms for the exact scan.
+#: ef_search global candidates: 19 of 40 requested on average, as few as 0 (measured on
+#: 10k clustered chunks over five workspaces). Iterative scan keeps walking the index until
+#: the LIMIT is met, in exact distance order; ef_search 400 overlaps the exact answer for
+#: 92% at a 3.8 ms median, against 9.1 ms for the exact scan.
 #: Needs pgvector 0.8+; an older one refuses the setting and the transaction fails loudly.
 SCOPED_HNSW_ITERATIVE_SCAN = "strict_order"
 SCOPED_HNSW_EF_SEARCH = 400
@@ -61,7 +61,7 @@ def _apply_scoped_role(cursor: Any) -> None:
     never carries it: restore into a new cluster and the database says 0017 ran while the
     role it created does not exist, and every scoped query fails. Re-granting the tables here
     also covers a table a later release adds — which ``ALTER DEFAULT PRIVILEGES`` would too,
-    but a dump carrying that cannot be restored by a non-superuser (restore-proof, P2-1b-iii).
+    but a dump carrying that cannot be restored by a non-superuser.
     """
     cursor.execute(
         f"""
@@ -75,10 +75,10 @@ def _apply_scoped_role(cursor: Any) -> None:
     )
     # WITH SET TRUE, to the user by name. On PostgreSQL 16 a role's creator holds it with
     # ADMIN but not SET, and a GRANT of a membership that already exists leaves its options
-    # as they were — so a plain GRANT changed nothing and SET LOCAL ROLE was refused for any
+    # as they were, so a plain GRANT changes nothing and SET LOCAL ROLE is refused for any
     # identity that is not a superuser. Scaleway's managed PostgreSQL also refuses the
-    # CURRENT_USER specifier in GRANT outright. Compose and CI connect as a superuser, which
-    # is why neither ever saw it.
+    # CURRENT_USER specifier in GRANT outright. Compose and CI connect as a superuser, so
+    # neither would show it.
     cursor.execute(
         f"DO $$ BEGIN EXECUTE format('GRANT %I TO %I WITH SET TRUE', '{SCOPED_ROLE}', current_user); END $$;"
     )
@@ -165,7 +165,7 @@ def _enter_all_workspaces(conn: Any) -> None:
     """Mark the transaction *conn* is about to open as deliberately installation-wide.
 
     Migration 0022's policy admits such a transaction on every protected table; nothing
-    else does once QP-5 drops 0021. Transaction-local like a workspace scope, so it ends
+    else does. Transaction-local like a workspace scope, so it ends
     at commit or rollback and a pooled connection cannot carry it into the next request.
     """
     if conn.autocommit is True:
@@ -230,7 +230,7 @@ def owner_connection_kwargs() -> dict[str, Any]:
     }
 
 
-def _open_pool(conn_kwargs: dict) -> ConnectionPool:
+def _open_pool(conn_kwargs: dict[str, Any]) -> ConnectionPool:
     return ConnectionPool(
         kwargs=conn_kwargs,
         min_size=config.DB_POOL_MIN_CONN,
@@ -238,11 +238,8 @@ def _open_pool(conn_kwargs: dict) -> ConnectionPool:
         timeout=5,
         configure=_configure_connection,
         # Without this the pool hands out connections the server has
-        # already dropped, and every request that gets one fails until
-        # the pool happens to recycle it. A managed database that scales
-        # to zero makes that a daily event rather than a rare one, but
-        # `docker compose restart db` reproduces it just as well.
-        # check_connection sends an empty statement — one round-trip with
+        # already dropped, after a restart or a scale to zero, and every
+        # request that gets one fails. check_connection sends an empty statement — one round-trip with
         # no query to parse — and a connection that fails it is discarded
         # and replaced before the caller ever sees it.
         check=ConnectionPool.check_connection,
@@ -264,7 +261,7 @@ class DatabaseUnavailableError(Exception):
 
 
 class NotRetiredError(Exception):
-    """A purge named a row that is missing, or still live: Destroy follows Retire (R-9)."""
+    """A purge named a row that is missing, or still live: Destroy follows Retire."""
 
     def __init__(self, table: str, *, missing: bool) -> None:
         super().__init__(f"{table} row is {'missing' if missing else 'not retired'}")
@@ -298,14 +295,14 @@ class VectorLoader(Loader):
         if isinstance(data, bytes):
             data = data.decode('utf-8')
         data_str = data.strip()
-        if data_str.startswith('[') and data_str.endswith(']'):  # type: ignore[union-attr]
+        if data_str.startswith('[') and data_str.endswith(']'):
             data_str = data_str[1:-1]
             if data_str:
-                return [float(x) for x in data_str.split(',')]  # type: ignore[union-attr]
+                return [float(x) for x in data_str.split(',')]
         return []
 
 
-def register_vector_types(conn) -> None:
+def register_vector_types(conn: psycopg.Connection) -> None:
     """Register pgvector type adapters for a connection."""
     try:
         with conn.cursor() as cur:
@@ -313,11 +310,9 @@ def register_vector_types(conn) -> None:
             result = cur.fetchone()
             if result:
                 vector_oid = result[0]
-                # Only the loader is registered. A dumper registered for `list`
-                # applied to *every* list parameter, and its float() conversion
-                # then raised ValueError on any list[str] — breaking `= ANY(%s)`
-                # everywhere: the document filename filter and source_ids. Nothing needs the
-                # dumper: every embedding is serialised by _embedding_to_pg_array() and passed
+                # Only the loader is registered. A dumper registered for `list` would
+                # apply to *every* list parameter and break `= ANY(%s)` on a list[str].
+                # Nothing needs one: every embedding is serialised by _embedding_to_pg_array() and passed
                 # to an explicit %s::vector cast, so no raw list reaches psycopg as a vector.
                 conn.adapters.register_loader(vector_oid, VectorLoader)
                 logger.debug(f"Registered pgvector type adapters (OID: {vector_oid})")
@@ -400,7 +395,7 @@ class DatabaseConnection:
                     pass
 
     @staticmethod
-    def _embedding_to_pg_array(embedding: list[float] | np.ndarray) -> str:
+    def _embedding_to_pg_array(embedding: list[float] | np.ndarray[Any, Any]) -> str:
         """Convert a Python list/numpy array to a PostgreSQL vector literal."""
         if isinstance(embedding, np.ndarray):
             embedding = embedding.tolist()
@@ -471,7 +466,7 @@ class DatabaseConnection:
 
         The owner identity is needed only to build the schema at boot. Every request after
         this runs as a role that cannot run DDL or reach the server's filesystem, so a SQL
-        injection is bounded by DML on these tables (audit S2).
+        injection is bounded by DML on these tables.
         """
         app_kwargs = {**self._conn_kwargs, "user": APP_ROLE, "password": config.PG_APP_PASSWORD}
         if self.connection_pool is not None:
@@ -508,7 +503,7 @@ class DatabaseConnection:
         they end at commit or rollback, so a pooled connection cannot carry one request's
         scope into the next. ``ALL_WORKSPACES`` stays on the pool's own identity and sets
         ``app.all_workspaces``, which migration 0022's policy admits. ``None`` sets nothing,
-        and since migration 0023 forces row-level security, it reads no rows from the ten
+        and because migration 0023 forces row-level security, it reads no rows from the ten
         protected tables.
 
         Raises:

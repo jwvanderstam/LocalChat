@@ -1,4 +1,4 @@
-"""The capabilities a plugin is handed at load time (PC-1).
+"""The capabilities a plugin is handed at load time.
 
 A plugin defines ``setup(services)`` and reaches the core only through the handles on
 :class:`PluginServices`. It never imports ``src``. Each handle is named for what it does,
@@ -8,7 +8,7 @@ What a handle cannot do matters as much as what it can:
 
 * ``retrieval`` reads the workspace the request was authorised for. It takes no
   workspace argument, so a plugin cannot point a search at a workspace the caller was
-  never admitted to (P0-1, P0-2).
+  never admitted to.
 * ``identity`` only reads. Whether the caller may use a plugin's tools at all is the
   core's decision, made from ``PLUGIN_MIN_ROLE`` before the tool runs.
 * There is no ``storage`` handle and no ``llm.complete`` yet. Both wait for a consumer
@@ -84,7 +84,7 @@ class RetrievalHandle:
         """Ranked chunks for *query*, from the request's workspace and the tiers allowed.
 
         PermissionError for a tier beyond the manifest's PLUGIN_SCOPE, or any tier but
-        ``local`` for a workspace API key, refused rather than narrowed as GKB-3 does:
+        ``local`` for a workspace API key, refused rather than narrowed:
         a narrowed answer could be taken for the one asked for.
         """
         if knowledge_scope not in self._allowed:

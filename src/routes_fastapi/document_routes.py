@@ -10,7 +10,7 @@ import tempfile
 import threading
 from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -29,6 +29,9 @@ from ..utils.scope import Scope
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import deny as _deny
 from ._services import documents_service
+
+if TYPE_CHECKING:
+    from ..rag.retrieval import RetrievalResult
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -52,19 +55,14 @@ _UPLOAD_CHUNK = 1024 * 1024
 def _save_upload_file(file: _StarletteUploadFile) -> str | None:
     """Validate and save a single UploadFile; return path on success or None.
 
-    Each upload gets its **own directory** under the staging folder. Every upload
-    used to be written to ``UPLOAD_FOLDER/<sanitized name>``, so two workspaces
-    uploading ``report.pdf`` shared one path: one overwrote the other, one's ingest
-    could read the other's bytes, and whichever finished first deleted the file the
-    other was still using (audit H4). A directory rather than ``mkstemp`` because
-    the ingest takes the document's name from the file's basename, and a randomised
-    filename would land in the library.
+    Each upload gets its **own directory** under the staging folder, so two
+    workspaces uploading ``report.pdf`` at once never share a path. A directory
+    rather than ``mkstemp`` because the ingest takes the document's name from the
+    file's basename, and a randomised filename would land in the library.
 
     Raises :class:`UploadTooLargeError` past ``MAX_CONTENT_LENGTH``. The content is
     streamed to disk in chunks and the count checked as it goes, so an oversized
-    upload is refused while it arrives rather than after it is all in memory: the
-    read used to be one unbounded ``file.file.read()`` and the limit was never
-    applied to anything (audit M2).
+    upload is refused while it arrives rather than after it is all in memory.
     """
     if not file.filename:
         return None
@@ -115,8 +113,8 @@ def _stream_file_ingest(app_state: Any, file_path: str, workspace_id: str | None
     events: list[str] = [
         f"data: {json.dumps({'message': f'Processing {os.path.basename(file_path)}...'})}\n\n"
     ]
-    progress_queue: queue.Queue = queue.Queue()
-    result_container: dict = {}
+    progress_queue: queue.Queue[tuple[str, str | None]] = queue.Queue()
+    result_container: dict[str, Any] = {}
 
     def _run_ingest() -> None:
         try:
@@ -148,7 +146,7 @@ def _stream_file_ingest(app_state: Any, file_path: str, workspace_id: str | None
 
     success = result_container.get("success", False)
     message = result_container.get("message", "Unknown error")
-    result_payload: dict = {"filename": os.path.basename(file_path), "success": success, "message": message}
+    result_payload: dict[str, Any] = {"filename": os.path.basename(file_path), "success": success, "message": message}
 
     if not success:
         from ..rag.loaders import VISION_MODEL_MISSING_ERROR as _VMME
@@ -196,7 +194,7 @@ async def _generate_upload_sse(
         for fp in file_paths:
             try:
                 # The whole staging directory, not just the file: each upload gets
-                # its own (H4), and removing only the file would leave it behind.
+                # its own, and removing only the file would leave it behind.
                 shutil.rmtree(os.path.dirname(fp), ignore_errors=True)
             except OSError:
                 pass
@@ -217,9 +215,9 @@ async def api_upload_documents(request: Request, documents: Documents) -> Any:
     try:
         for file in uploaded_files:
             if isinstance(file, _StarletteUploadFile):
-                # Reading the body and writing it to disk are both blocking, and were
-                # being done inline in an async route — one large upload held the
-                # event loop for its whole duration, SSE streams included.
+                # Reading the body and writing it to disk are both blocking: done
+                # inline, one large upload would hold the event loop for its whole
+                # duration, SSE streams included.
                 path = await run_in_threadpool(_save_upload_file, file)
                 if path:
                     file_paths.append(path)
@@ -380,9 +378,6 @@ def api_clear_documents(request: Request, documents: Documents) -> Any:
     Requires ``owner``: clearing a whole workspace is not the same decision as
     retiring one document, which an editor may do. It sets ``deleted_at`` and never
     destroys a row — the irreversible operation is ``/purge-all`` below.
-
-    This route used to hard-delete every document in *every* workspace for any
-    editor of any workspace (C1).
     """
     denied = _deny(request, None, "owner")
     if denied:
@@ -475,7 +470,7 @@ def api_delete_document(doc_id: int, request: Request, documents: Documents) -> 
         return JSONResponse({"success": False, "message": "Failed to delete document"}, status_code=500)
 
 
-def _format_test_results(results: list, mode_name: str) -> dict[str, Any]:
+def _format_test_results(results: list[RetrievalResult], mode_name: str) -> dict[str, Any]:
     if not results:
         return {"mode": mode_name, "count": 0, "chunks": []}
     formatted = []
@@ -495,7 +490,7 @@ def _format_test_results(results: list, mode_name: str) -> dict[str, Any]:
     return {"mode": mode_name, "count": len(formatted), "chunks": formatted}
 
 
-def _get_search_recommendation(hybrid_results: list, semantic_results: list) -> str:
+def _get_search_recommendation(hybrid_results: list[RetrievalResult], semantic_results: list[RetrievalResult]) -> str:
     if not hybrid_results and not semantic_results:
         return "No results found. Try: 1) Lower MIN_SIMILARITY_THRESHOLD, 2) Upload more relevant documents, 3) Rephrase query"
     if len(hybrid_results) < len(semantic_results):

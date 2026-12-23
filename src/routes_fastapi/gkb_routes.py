@@ -1,4 +1,4 @@
-"""Global knowledge routes (GKB-2) — contribute a workspace's documents, withdraw them, list them."""
+"""Global knowledge routes — contribute a workspace's documents, withdraw them, list them."""
 
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ async def contribute(
     admin_id: Annotated[str, Depends(require_admin_dep)],
 ) -> Any:
     # Admin, not ws:owner: any user can create a workspace and own it, so an owner-only
-    # guard would let anyone publish into the tier every workspace reads (decided
-    # 2026-10-19, the reasoning of D3). An admin passes the owner check anyway.
+    # guard would let anyone publish into the tier every workspace reads.
+    # An admin passes the owner check anyway.
     data = await request.json() if await request.body() else {}
     try:
         payload = ContributionRequest(**data)

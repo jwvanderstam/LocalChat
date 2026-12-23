@@ -40,6 +40,7 @@ def _db() -> MagicMock:
     db.users.get_by_username.side_effect = lambda username: {
         "id": USER, "username": "jo", "is_active": True, "hashed_password": _CURRENT_HASH}
     db.users.update.return_value = True
+    db.api_keys.list_created_by.return_value = []
     return db
 
 

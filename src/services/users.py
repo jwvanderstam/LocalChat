@@ -1,4 +1,4 @@
-"""Users and sessions: the use cases behind ``auth_routes`` (QP-4, ADR-7).
+"""Users and sessions: the use cases behind ``auth_routes`` (ADR-7).
 
 The routes parse and respond; this decides. Who may call the admin methods is still
 the route's ``require_admin_dep`` — the users aggregate is not workspace-scoped, so
@@ -79,11 +79,14 @@ class UsersService:
         user = self._db.users.get_by_id(user_id)
         return (user.get("role") if user else None), workspace_role
 
-    def change_own_password(self, user_id: str, current_password: str, new_password: str) -> None:
+    def change_own_password(
+        self, user_id: str, current_password: str, new_password: str
+    ) -> list[dict[str, Any]] | None:
         """Replace *user_id*'s password after proving they know the current one.
 
         Ends every session issued before the change, the caller's own included; the
-        route gives the caller a new one.
+        route gives the caller a new one. Workspace API keys keep working, because
+        integrations depend on them, so the live ones the user created are returned to review; None when they cannot be read.
         """
         user = self._db.users.get_by_id(user_id) if _is_uuid(user_id) else None
         if user is None:
@@ -99,6 +102,12 @@ class UsersService:
         if not self._db.users.update(user_id, **_new_password(new_password)):
             raise ServiceError(409, "The account changed while updating; try again")
         logger.info("[Auth] User %s changed their own password", user_id)
+        # Read after the write, so a key an old session creates meanwhile is listed too.
+        try:
+            return self._db.api_keys.list_created_by(user_id)
+        except Exception:
+            logger.exception("[Auth] Password changed, but the user's API keys could not be read")
+            return None
 
     # ── administration ────────────────────────────────────────────────────────
 
@@ -113,9 +122,8 @@ class UsersService:
     ) -> dict[str, Any]:
         """Create the user and, when given, their workspace membership in the same call.
 
-        After RBAC-1 a user with no workspace is refused everything, so a create that
-        succeeds and a grant that never happens produces an account that can log in and
-        do nothing — exactly what the first version of the Users screen shipped.
+        A user with no workspace is refused everything, so a create without its grant
+        would produce an account that can log in and do nothing.
         """
         try:
             user_id = self._db.users.create(
@@ -181,7 +189,7 @@ class UsersService:
         """
         user = self._db.users.get_by_id(user_id)
         # A deactivated admin manages nothing, so neither counts toward the rule nor is
-        # held by it; counting them let the last active admin be deactivated (R-10).
+        # held by it; counting them would let the last active admin be deactivated.
         if not user or user.get("role") != "admin" or user.get("is_active") is False:
             return False
         return self._db.users.count_active_admins() <= 1

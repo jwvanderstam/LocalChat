@@ -34,6 +34,6 @@ def verify_user_password(users: UsersRepository, username: str, password: str) -
     stored_hash = user.pop('hashed_password', None) if user else None
     usable = bool(user and user.get('is_active') and stored_hash)
     # Always pay for one hash: answering an unknown or inactive user without one
-    # made the response time say which usernames exist (audit S3).
+    # would make the response time say which usernames exist.
     matches = check_password_hash(stored_hash if usable and stored_hash else _dummy_hash(), password)
     return user if usable and matches else None

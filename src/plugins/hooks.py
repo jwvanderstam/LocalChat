@@ -1,4 +1,4 @@
-"""The core-to-plugin event surface (PC-2): a hook bus and the scheduler that ticks it.
+"""The core-to-plugin event surface: a hook bus and the scheduler that ticks it.
 
 Core code announces an event with ``hook_bus.emit(hook, payload)``; whoever subscribed
 reacts. The core never depends on there being a subscriber, and a subscriber that raises

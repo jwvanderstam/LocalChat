@@ -1,7 +1,7 @@
-"""A ceiling on how many bytes a request body may carry (audit S5).
+"""A ceiling on how many bytes a request body may carry.
 
 Every JSON route reads its body whole with ``await request.json()``, so a large enough
-body was a way to exhaust memory. The upload route is exempt: it may carry several
+body would exhaust memory. The upload route is exempt: it may carry several
 files, each held to ``MAX_CONTENT_LENGTH`` while it streams to disk, so a total cap
 equal to one file's limit would refuse a legitimate multi-file upload.
 """

@@ -11,6 +11,7 @@ from .. import config, exceptions
 from ..rag.retrieval import KnowledgeScope, RetrievalResult
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
+from .errors import ServiceError
 
 logger = get_logger(__name__)
 
@@ -102,11 +103,10 @@ def _citation(r: RetrievalResult) -> dict[str, Any]:
         "section_title": r.metadata.get("section_title"),
         "chunk_id": r.chunk_id,
         # Carried so the interface can say the sources are weak rather than
-        # presenting them as if they were not. This is what a citation to an
-        # unrelated document looked like from the outside: indistinguishable.
+        # presenting them as if they were not.
         "low_relevance": bool(r.metadata.get("low_relevance")),
         # "global" when the chunk came from a contribution, so a citation says which
-        # tier it is (GKB-3); a workspace document is "local".
+        # tier it is; a workspace document is "local".
         "knowledge_tier": r.metadata.get("knowledge_tier", "local"),
     }
 
@@ -142,13 +142,9 @@ def get_doc_count_cached(db: Any, scope: Scope) -> tuple[int, bool]:
 def _ollama_refresh_worker(app_state: Any) -> None:
     """Refresh Ollama liveness on a background thread; never blocks the request path.
 
-    Stoppable on purpose. Unstoppable it polled every 10 s for the life of the
-    process, and `check_connection()` calls `logger.exception()` when Ollama is
-    unreachable — so with no Ollama it wrote a traceback to stderr every 10 s
-    forever. In a test run that outlived the suite: the interpreter finalised
-    while this thread held the stderr buffer lock, giving
-    `Fatal Python error: _enter_buffered_busy` and exit 134 after every test had
-    passed. Roughly 1 run in 13, because the write has to coincide with shutdown.
+    Stoppable on purpose: `check_connection()` logs a traceback when Ollama is
+    unreachable, and an interpreter that exits while this thread holds the stderr
+    buffer lock dies with `Fatal Python error: _enter_buffered_busy`.
     """
     while not _ollama_refresh_stop.wait(_OLLAMA_STATUS_TTL):
         try:
@@ -205,7 +201,7 @@ def get_filename_filter(fields: dict[str, Any], db: Any, scope: Scope) -> list[s
         return []
     try:
         # None means the conversation is not in this scope; retrieval is then simply
-        # unfiltered, which is what it was before a filter was ever set.
+        # unfiltered, as for a conversation without a filter.
         return db.conversations.document_filter(conversation_id, scope=scope) or []
     except Exception as filter_err:  # noqa: BLE001 — the document filter is a refinement; unfiltered retrieval is correct but broader
         logger.warning("[RAG] Could not read document filter: %s", filter_err)
@@ -250,10 +246,16 @@ def retrieve_contexts(
                     scope=scope,
                     knowledge_scope=knowledge_scope,
                 )
-        except Exception as exc:
-            raise exceptions.SearchError(
-                f"Failed to retrieve context: {exc}", details={"error": str(exc)}
+        except exceptions.EmbeddingGenerationError as exc:
+            raise ServiceError(
+                503,
+                "Your documents could not be searched: the embedding model did not answer. "
+                "Try again, or turn RAG off to ask without them.",
             ) from exc
+        except Exception as exc:
+            # The exception's own text can quote the database, so it stays in the log.
+            logger.exception("[RAG] Retrieval failed")
+            raise exceptions.SearchError("Your documents could not be searched.") from exc
 
     if fields["enhance"]:
         try:
@@ -279,6 +281,7 @@ def get_rag_context_multi_hop(
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     all_results: list[RetrievalResult] = []
+    failure: Exception | None = None
     with ThreadPoolExecutor(max_workers=min(len(sub_questions), 4)) as executor:
         futures = {
             executor.submit(
@@ -296,6 +299,10 @@ def get_rag_context_multi_hop(
                 all_results.extend(future.result())
             except Exception as exc:  # noqa: BLE001 — one sub-question of a plan; the others still contribute
                 logger.warning("[Planner] Sub-question retrieval failed: %s", exc)
+                failure = exc
+
+    if failure is not None and not all_results:
+        raise failure
 
     seen: dict[int, RetrievalResult] = {}
     for r in all_results:
@@ -428,8 +435,8 @@ def apply_model_override(fields: dict[str, Any], active_model: str) -> tuple[str
 class ChatService:
     """The chat route's database-backed steps, bound to one database, model client and processor.
 
-    The route asks for this with ``Depends`` and never holds the database itself (QP-5,
-    ADR-7). Each method delegates to the module function of the same job, which keeps the
+    The route asks for this with ``Depends`` and never holds the database itself
+    (ADR-7). Each method delegates to the module function of the same job, which keeps the
     functions testable on their own; what this adds is that the route cannot reach the
     database except through these.
     """
@@ -443,7 +450,7 @@ class ChatService:
         return get_doc_count_cached(self._db, scope)
 
     def conversation_visible(self, conversation_id: str, scope: Scope) -> bool:
-        """Whether *conversation_id* is a live conversation in *scope* (R-3)."""
+        """Whether *conversation_id* is a live conversation in *scope*."""
         return self._db.conversations.document_filter(conversation_id, scope=scope) is not None
 
     async def plan_and_memory(self, fields: dict[str, Any], active_model: str, scope: Scope) -> tuple[Any, str]:
