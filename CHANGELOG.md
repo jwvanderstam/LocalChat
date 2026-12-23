@@ -32,8 +32,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
 
+- **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
+  so an installation set to `require` ran its schema upgrade over whatever the server offered.
+
 ### Changed
 
+- **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
+  `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
+  are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
+  installations do nothing: the resulting schema is identical. Two starts behave differently.
+  An installation whose every workspace was purged no longer gets a new `Default` one; an
+  admin creates one. And a database user that may not grant `localchat_scoped` now stops the
+  start, as a failed migration does, where the app used to start without its database.
 - **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
   rendered at every start, about three seconds.
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
@@ -44,6 +54,13 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+
+### Fixed
+
+- **Sign out works before the page has finished loading.** The link needed a script, so on a
+  slow connection an early click did nothing and the session stayed open. It is a plain form
+  now. A browser also loses its session cookie when the server cannot revoke the session;
+  before, it landed on the login page still signed in.
 
 ## [3.9.0] — 2026-12-03
 

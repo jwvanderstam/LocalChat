@@ -526,8 +526,6 @@ jobs:
           from src.db import db
           ok, message = db.initialize()
           assert ok, message
-          from src.app_bootstrap import _run_alembic_migrations
-          _run_alembic_migrations()
           print("schema created and migrated")
           PY
 

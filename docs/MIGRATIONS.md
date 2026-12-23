@@ -6,15 +6,13 @@ LocalChat uses [Alembic](https://alembic.sqlalchemy.org/) for versioned schema m
 
 ## How it works
 
-On every startup, after the initial schema is verified by `_ensure_extensions_and_tables()`, the app
-automatically runs `alembic upgrade head`. This is idempotent — already-applied
-migrations are skipped.
+Alembic owns the whole schema: `0001` creates the base tables, and every later table, column,
+index, backfill and row-level-security policy is a migration of its own. On every startup
+`Database.initialize()` runs `alembic upgrade head`; migrations already applied are skipped.
 
-| Layer | Responsibility |
-|-------|---------------|
-| `_ensure_extensions_and_tables()` | Creates all tables (`CREATE TABLE IF NOT EXISTS`) on first boot |
-| Alembic migrations | Everything after the base schema: added columns (`ADD COLUMN IF NOT EXISTS`) and indexes, new tables, data backfills, and the row-level-security role and policies (`0017`, `0018`) |
-| `ensure_scoped_role()` | Runs after the chain and re-applies the `localchat_scoped` grants, since a migration can add a table the role has not been granted yet |
+Roles are the one exception. A PostgreSQL role belongs to the server, not the database, so
+`pg_dump` never carries it. Every startup therefore re-creates `localchat_scoped` and its
+grants, before the migrations and again after them (`ensure_scoped_role()`).
 
 ## Migration files
 
@@ -23,7 +21,7 @@ migrations/
   env.py                    Alembic environment — connects via src.config
   script.py.mako            Template for new migration scripts
   versions/
-    0001_baseline.py                          Baseline marker (initial schema)
+    0001_baseline.py                          The base tables
     0002_early_additive_columns.py            conversations/documents early columns
     0003_workspace_columns.py                 workspace_id FK on all tables + backfill
     0004_documents_language_ingest_source.py  v1.1/v1.5 document columns

@@ -30,7 +30,7 @@ class TestThePoolCarriesSslmode:
         with patch.object(test_db, "check_server_availability", return_value=(True, "OK")):
             with patch("psycopg.connect", return_value=mock_conn):
                 with patch("src.db.connection.ConnectionPool") as mock_pool:
-                    with patch.object(test_db, "_ensure_extensions_and_tables"):
+                    with patch("src.db.schema.migrate"):
                         test_db.initialize()
 
         assert mock_pool.call_args.kwargs["kwargs"]["sslmode"] == "require"
@@ -45,7 +45,7 @@ class TestThePoolCarriesSslmode:
         with patch.object(test_db, "check_server_availability", return_value=(True, "OK")):
             with patch("psycopg.connect", return_value=mock_conn):
                 with patch("src.db.connection.ConnectionPool") as mock_pool:
-                    with patch.object(test_db, "_ensure_extensions_and_tables"):
+                    with patch("src.db.schema.migrate"):
                         test_db.initialize()
 
         assert mock_pool.call_args.kwargs["kwargs"]["sslmode"] == "verify-full"
@@ -62,7 +62,7 @@ class TestTheBootstrapConnectionsCarryItToo:
         with patch.object(test_db, "check_server_availability", return_value=(True, "OK")):
             with patch("psycopg.connect", return_value=mock_conn) as mock_connect:
                 with patch("src.db.connection.ConnectionPool"):
-                    with patch.object(test_db, "_ensure_extensions_and_tables"):
+                    with patch("src.db.schema.migrate"):
                         test_db.initialize()
 
         assert mock_connect.call_args.kwargs["sslmode"] == "require"

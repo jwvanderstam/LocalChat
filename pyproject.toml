@@ -123,6 +123,7 @@ module = [
     "src.db.feedback",
     "src.db.memories",
     "src.db.oauth_tokens",
+    "src.db.schema",
     "src.db.workspaces",
     "src.db.workspace_keys",
     "src.services.admin_stats",
