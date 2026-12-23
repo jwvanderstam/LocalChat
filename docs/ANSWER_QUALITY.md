@@ -5,9 +5,9 @@ which change makes it better. `scripts/eval_answers.py` does the measuring. It n
 database and the Ollama the application uses (`PG_*`, `OLLAMA_BASE_URL`), and everything runs on
 your own machine unless you decide otherwise in [step 4](#4-use-a-judge-outside-your-machine).
 
-Use a throwaway database, because `--ingest` adds the documents to whatever `PG_*` names, and run
-`alembic upgrade head` on it first. Keep the files the script writes next to your documents. They
-quote them, so the script refuses to write inside the repository.
+Use a throwaway database, because `--ingest` adds the documents to whatever `PG_*` names. Keep the
+files the script writes next to your documents. They quote them, so the script refuses to write
+inside the repository.
 
 ## 1. Make a test set
 

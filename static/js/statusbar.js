@@ -56,11 +56,3 @@ setInterval(updateStatus, 5000);
 // Model Management calls this after activating a model: a five-second wait
 // to learn which model is active reads as the badge being broken.
 window.refreshStatusBadges = updateStatus;
-
-// ── Event wiring ──────────────────────────────────────────────────────────────
-// These replace inline `on*=` attributes, which a Content-Security-Policy without
-// 'unsafe-inline' blocks wherever the markup came from (audit M6).
-document.getElementById('logout-link')?.addEventListener('click', (event) => {
-    event.preventDefault();
-    window.localchatLogout();
-});

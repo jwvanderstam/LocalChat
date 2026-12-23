@@ -71,14 +71,6 @@ def database():
     ok, message = db.initialize()  # opens the pool and creates the base schema
     if not ok or not db.is_connected:
         pytest.skip(f"PostgreSQL is not available: {message}")
-
-    # `_ensure_extensions_and_tables()` builds the original schema; every additive
-    # column since then lives in a migration. Production applies them at startup, so
-    # a test that skips them runs against a schema no deployment has — this one first
-    # failed on `document_chunks.deleted_at`, added by 0005.
-    from src.app_bootstrap import _run_alembic_migrations
-
-    _run_alembic_migrations()
     return db
 
 
