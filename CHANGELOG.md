@@ -8,6 +8,27 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Added
+
+- **Other AI assistants can search a workspace, over MCP.** `POST /mcp` offers one read-only
+  tool, `search_documents`, to any Model Context Protocol client that holds a workspace API
+  key. It runs inside the application, on the existing retrieval and permissions: no extra
+  container, setting or credential. It is unrelated to the servers removed below, which
+  LocalChat used to call itself. How to connect, and when passages leave the machine:
+  [docs/MCP.md](docs/MCP.md).
+
+### Removed
+
+- **The MCP servers.** Compose handed two of the three the database owner's password, a
+  superuser, and all three the application's signing keys. None of them worked there:
+  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
+  could not load the configuration without a password it was not given. Chat fell back to
+  searching in-process every time, so nothing it does changes. Gone with them are
+  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
+  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
+  profile, remove its containers before you pull, or they keep running with those credentials:
+  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
+
 ### Security
 
 - **A failed migration stops the start.** The error was logged and the app served whatever
@@ -19,9 +40,24 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+- **Changing your password shows the API keys you created that still work,** each with a
+  button to revoke it. Keys are not revoked automatically, because integrations such as n8n
+  depend on them. A key someone made from a stolen session no longer goes unnoticed.
+- **The workspace presence stream is removed** (`GET /api/workspaces/{id}/presence`), and
+  `PRESENCE_TTL_SECONDS` with it. No page used it, and an open stream kept sending member ids
+  after a sign-out or a password change.
+- **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
+  so an installation set to `require` ran its schema upgrade over whatever the server offered.
 
 ### Changed
 
+- **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
+  `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
+  are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
+  installations do nothing: the resulting schema is identical. Two starts behave differently.
+  An installation whose every workspace was purged no longer gets a new `Default` one; an
+  admin creates one. And a database user that may not grant `localchat_scoped` now stops the
+  start, as a failed migration does, where the app used to start without its database.
 - **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
   rendered at every start, about three seconds.
 - **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
@@ -32,6 +68,26 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+- **Current documents describe only today.** The roadmap lists open, parked and accepted items
+  in about 130 lines instead of 2,340; the v3 plan is kept whole in
+  `docs/history/ROADMAP_V3.md`. `SECURITY.md` lists only risks that still apply, and resolved
+  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Three residual risks that
+  were only noted beside resolved findings are now items 13, 15 and 16.
+
+### Fixed
+
+- **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
+  list was empty, and for the first 5 the health check called a working database down.
+- **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
+  the documentation promised 60 requests a minute. A client that calls one path more often
+  than that now gets a 429, and that includes a webhook connector: a sender that pushes more
+  than 60 events a minute and does not retry loses some. Raise the setting if you need more. `/api/health` and
+  `/api/status` stay unlimited. When Redis is down, limits are counted in memory instead of
+  failing the request.
+- **Sign out works before the page has finished loading.** The link needed a script, so on a
+  slow connection an early click did nothing and the session stayed open. It is a plain form
+  now. A browser also loses its session cookie when the server cannot revoke the session;
+  before, it landed on the login page still signed in.
 
 ## [3.9.0] — 2026-12-03
 

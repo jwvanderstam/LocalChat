@@ -270,7 +270,7 @@ class TestRevocationCacheEviction:
         assert len(_revocation_cache) <= _REVOCATION_CACHE_MAX
 
 
-class TestCurrentGlobalRoleGuards:
+class TestReadGlobalRoleGuards:
     """Mutants 110, 111, 112 — reachable only by calling this directly.
 
     require_admin_dep refuses with 503 before this function runs, so a test that
@@ -288,9 +288,9 @@ class TestCurrentGlobalRoleGuards:
         return {"sub": _USER, "role": "admin"}
 
     def test_no_database_yields_no_role(self):
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
-        assert _current_global_role(self._request_with(None), self._claims()) is None
+        assert _read_global_role(self._request_with(None), self._claims()) == (False, None)
 
     def test_a_disconnected_database_yields_no_role_even_though_it_would_answer(self):
         """`db is None or not connected` mutated to `and` falls through to the query.
@@ -299,42 +299,42 @@ class TestCurrentGlobalRoleGuards:
         it does not vouch for must not be trusted to answer, so the role must come
         back None rather than from a database reporting itself down.
         """
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
         db = MagicMock()
         db.is_connected = False
         db.users.get_role.return_value = "admin"
 
-        assert _current_global_role(self._request_with(db), self._claims()) is None
+        assert _read_global_role(self._request_with(db), self._claims()) == (False, None)
         assert not db.users.get_role.called, "a disconnected database was queried"
 
     def test_an_object_without_is_connected_yields_no_role(self):
         """The getattr default: flipped to True, anything with a users repository
         becomes an authority on who is an administrator."""
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
         db = MagicMock(spec=["users"])
         db.users.get_role.return_value = "admin"
 
-        assert _current_global_role(self._request_with(db), self._claims()) is None
+        assert _read_global_role(self._request_with(db), self._claims()) == (False, None)
 
     def test_a_connected_database_answers(self):
         """Guard against over-correction: the refusals above must not be the only
         outcome this function can produce."""
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
         db = MagicMock()
         db.is_connected = True
         db.users.get_role.return_value = "admin"
 
-        assert _current_global_role(self._request_with(db), self._claims()) == "admin"
+        assert _read_global_role(self._request_with(db), self._claims()) == (True, "admin")
 
     def test_the_env_var_admin_needs_no_database(self):
         """That account has no row; it is the way back in when the database is empty."""
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
-        role = _current_global_role(self._request_with(None), {"sub": "admin"})
-        assert role == "admin"
+        role = _read_global_role(self._request_with(None), {"sub": "admin"})
+        assert role == (False, "admin")
 
 
 class TestGetCurrentUserIdReadsCredentials:

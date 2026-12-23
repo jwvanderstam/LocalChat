@@ -30,7 +30,8 @@ from functools import wraps
 from time import monotonic, time
 from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import State
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -46,17 +47,17 @@ class MetricsCollector:
     Thread-safe metrics collection with aggregation support.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize metrics collector."""
         self._lock = threading.Lock()
         self._counters: dict[str, float] = defaultdict(int)
-        self._histograms: dict[str, list] = defaultdict(list)
+        self._histograms: dict[str, list[float]] = defaultdict(list)
         self._gauges: dict[str, float] = {}
         self._start_time = datetime.now()
 
         logger.info("MetricsCollector initialized")
 
-    def increment(self, name: str, value: float = 1, labels: dict | None = None) -> None:
+    def increment(self, name: str, value: float = 1, labels: dict[str, Any] | None = None) -> None:
         """
         Increment a counter.
 
@@ -69,7 +70,7 @@ class MetricsCollector:
             key = self._make_key(name, labels)
             self._counters[key] += value
 
-    def record(self, name: str, value: float, labels: dict | None = None) -> None:
+    def record(self, name: str, value: float, labels: dict[str, Any] | None = None) -> None:
         """
         Record a histogram value.
 
@@ -86,7 +87,7 @@ class MetricsCollector:
             if len(self._histograms[key]) > 1000:
                 self._histograms[key] = self._histograms[key][-1000:]
 
-    def set_gauge(self, name: str, value: float, labels: dict | None = None) -> None:
+    def set_gauge(self, name: str, value: float, labels: dict[str, Any] | None = None) -> None:
         """
         Set a gauge value.
 
@@ -107,17 +108,10 @@ class MetricsCollector:
             Dictionary of metrics
         """
         with self._lock:
-            metrics = {
+            return {
                 'counters': dict(self._counters),
-                'histograms': {},
-                'gauges': dict(self._gauges),
-                'uptime_seconds': (datetime.now() - self._start_time).total_seconds()
-            }
-
-            # Calculate histogram statistics
-            for key, values in self._histograms.items():
-                if values:
-                    metrics['histograms'][key] = {
+                'histograms': {
+                    key: {
                         'count': len(values),
                         'sum': sum(values),
                         'min': min(values),
@@ -127,10 +121,13 @@ class MetricsCollector:
                         'p95': self._percentile(values, 95),
                         'p99': self._percentile(values, 99),
                     }
+                    for key, values in self._histograms.items() if values
+                },
+                'gauges': dict(self._gauges),
+                'uptime_seconds': (datetime.now() - self._start_time).total_seconds(),
+            }
 
-            return metrics
-
-    def _make_key(self, name: str, labels: dict | None) -> str:
+    def _make_key(self, name: str, labels: dict[str, Any] | None) -> str:
         """Create metric key with labels."""
         if not labels:
             return name
@@ -138,7 +135,7 @@ class MetricsCollector:
         label_str = ','.join(f'{k}="{v}"' for k, v in sorted(labels.items()))
         return f'{name}{{{label_str}}}'
 
-    def _percentile(self, values: list, percentile: int) -> float:
+    def _percentile(self, values: list[float], percentile: int) -> float:
         """Calculate percentile."""
         sorted_values = sorted(values)
         index = int(len(sorted_values) * (percentile / 100.0))
@@ -152,7 +149,7 @@ class MetricsCollector:
             self._gauges.clear()
             self._start_time = datetime.now()
 
-    def get_histogram_values(self) -> dict[str, list]:
+    def get_histogram_values(self) -> dict[str, list[float]]:
         """Return a snapshot of raw histogram value lists (for Prometheus bucket export)."""
         with self._lock:
             return {k: list(v) for k, v in self._histograms.items() if v}
@@ -170,7 +167,7 @@ def get_metrics() -> MetricsCollector:
     return _metrics
 
 
-def timed(metric_name: str) -> Callable:
+def timed[**P, R](metric_name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
     Decorator to time function execution.
 
@@ -182,13 +179,12 @@ def timed(metric_name: str) -> Callable:
         >>> def retrieve_context(query):
         >>>     ...
     """
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             start = time()
             try:
-                result = func(*args, **kwargs)
-                return result
+                return func(*args, **kwargs)
             finally:
                 duration = time() - start
                 get_metrics().record(metric_name, duration)
@@ -200,7 +196,9 @@ def timed(metric_name: str) -> Callable:
     return decorator
 
 
-def counted(metric_name: str, labels: dict | None = None) -> Callable:
+def counted[**P, R](
+    metric_name: str, labels: dict[str, Any] | None = None
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
     Decorator to count function calls.
 
@@ -213,9 +211,9 @@ def counted(metric_name: str, labels: dict | None = None) -> Callable:
         >>> def chat():
         >>>     ...
     """
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             get_metrics().increment(metric_name, labels=labels)
             return func(*args, **kwargs)
 
@@ -242,7 +240,7 @@ def record_llm_usage(
 class MetricsMiddleware(BaseHTTPMiddleware):
     """ASGI middleware that records HTTP request duration and count for every request."""
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         start = time()
         response = await call_next(request)
         duration = time() - start
@@ -262,17 +260,13 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         return response
 
 
-def _check_metrics_auth(req: Any) -> bool:
+def _check_metrics_auth(req: Request) -> bool:
     """Return True if the request is authorised to read metrics.
 
     Two legitimate callers, and they authenticate differently. A scraper presents
     METRICS_TOKEN as a bearer token. The admin dashboard is a browser holding an
     httpOnly session cookie, and cannot present that token — shipping it to the
-    page would publish the very secret it is.
-
-    Requiring the token from both is what made setting METRICS_TOKEN break the
-    observability panel with a silent 403: following the deployment guide's own
-    security advice disabled a feature.
+    page would publish the very secret it is. So the token cannot be required of both.
     """
     from . import config
     if not config.METRICS_TOKEN:
@@ -284,7 +278,7 @@ def _check_metrics_auth(req: Any) -> bool:
 
     # An authenticated administrator already sees everything on this page. Asked of
     # resolve_principal, not the token: the JWT's role claim outlives a demotion and
-    # does not see revocation (audit H1/H2).
+    # does not see revocation.
     try:
         from .security_fastapi import resolve_principal
 
@@ -301,16 +295,16 @@ def _status(healthy: bool) -> str:
 # A health probe that is polled every few seconds must not become load of its own,
 # and must not be so cached that it reports a database that went away minutes ago.
 _DB_PROBE_TTL_SECONDS = 5.0
-_db_probe: dict[str, float | bool] = {'at': 0.0, 'up': False}
+# -inf means never probed: 0.0 would read as "just now" on a host that just booted.
+_db_probe: dict[str, float | bool] = {'at': float('-inf'), 'up': False}
 
 
-def _live_check_database(app) -> bool:
+def _live_check_database(app: State) -> bool:
     """Ask the pool for a connection and run a query.
 
     `startup_status['database']` records whether the *boot* succeeded and never
     changes afterwards, so on its own it reports `up` for the life of the process
-    even while every request fails — which is exactly what happened against a
-    Serverless SQL database that had scaled to zero. A TCP check is not enough
+    even while every request fails. A TCP check is not enough
     either: a connection pooler accepts the socket whether or not the database
     behind it can serve a query. So this borrows a real connection and uses it.
     """
@@ -341,9 +335,9 @@ def _live_check_database(app) -> bool:
     return up
 
 
-def _live_check_ollama(app, db_up: bool) -> bool:
+def _live_check_ollama(app: State, db_up: bool) -> bool:
     """Live-check Ollama and update startup_status; returns whether Ollama is up."""
-    ollama_up = app.startup_status.get('ollama', False)
+    ollama_up: bool = app.startup_status.get('ollama', False)
     if not ollama_up and hasattr(app, 'ollama_client'):
         try:
             ollama_up, _ = app.ollama_client.check_connection()
@@ -354,9 +348,9 @@ def _live_check_ollama(app, db_up: bool) -> bool:
     return ollama_up
 
 
-def compute_health_status(app) -> tuple:
+def compute_health_status(app: State) -> tuple[str, int, dict[str, Any]]:
     """Compute health status dict from app startup_status. Returns (status, code, checks)."""
-    checks = {}
+    checks: dict[str, Any] = {}
     overall_healthy = True
     if hasattr(app, 'startup_status'):
         db_up = _live_check_database(app)

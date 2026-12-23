@@ -126,6 +126,7 @@ scratch.py
 !/scripts/bench_concurrency.py
 !/scripts/mutation_gate.py
 !/scripts/eval_retrieval.py
+!/scripts/smoke_mcp.py
 !/scripts/eval_answers.py
 !/scripts/eval_models.py
 !/scripts/eval_review.html

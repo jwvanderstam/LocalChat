@@ -15,14 +15,14 @@ what an operator notices:
 - **Patch**: fixes only.
 
 **A security fix is released within 7 days.** The clock starts when the fix merges to
-`main`: a fix for a reported vulnerability, a Medium-or-higher finding in
-[SECURITY.md](SECURITY.md), or a Dependabot security update for a dependency the image
+`main`: a fix for a reported vulnerability, a Medium-or-higher review
+finding, or a Dependabot security update for a dependency the image
 installs. Within 7 days it ships as a patch release on the latest minor. Other fixes wait
 for the next release.
 
 When `main` already carries unreleased features, the security release is the next minor
 instead. A backport would put the fix on code that `main` no longer runs, and that code is
-tested by nothing. v3.4.0 was the first release cut this way (2026-10-30).
+tested by nothing.
 
 `CHANGELOG.md` is written by hand, in the PR that makes the change, under `[Unreleased]`.
 It says why, not only what, and that is the part commit titles cannot carry. A release
@@ -51,7 +51,7 @@ that did not write it.
 **The reviewer is a separate agent session**, not the session that wrote the change. It gets
 the diff and the checklist below and nothing else. It does not get the author's conversation,
 because a reviewer that has read the author's reasoning tends to agree with it. Nobody else
-is required: the maintainer decided against a human reviewer (2026-10-25).
+is required.
 
 That has two consequences, and this file states them so nobody reads more into a review than
 it gives:
@@ -95,5 +95,5 @@ touched".
 ### Findings
 
 Each finding gets a severity (Critical, High, Medium, Low). Medium and above are fixed
-before the merge or recorded in [SECURITY.md](SECURITY.md) with their status, as the
-October 2026 audit's findings are. Lower findings are answered in the PR.
+before the merge or recorded in [SECURITY.md](SECURITY.md) with their status. A resolved one
+moves to the [security register](docs/history/SECURITY_REGISTER.md). Lower findings are answered in the PR.

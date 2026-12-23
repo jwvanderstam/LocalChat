@@ -1,4 +1,4 @@
-"""RF-1/RF-3 — the model comparison's verdicts, and what each model under test is sent."""
+"""The model comparison's verdicts, and what each model under test is sent."""
 
 from __future__ import annotations
 

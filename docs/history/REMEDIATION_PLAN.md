@@ -35,7 +35,7 @@
 > | P2-8 | driver 5 | ✅ | Closed by decision: S3 removed, MCP kept behind a token |
 > | §4.1 sweep | docs | ✅ | The bundle was never merged; the sweep was redone from the table on 2026-09-17, re-verified row by row against the code (29 dead variables rather than 26; `onnxruntime` at 1.30.0 rather than 1.28.0). `tests/unit/test_env_example_is_read.py` holds it |
 >
-> P2 is scheduled as [ROADMAP Initiative 10](../ROADMAP.md#initiative-10--security-audit-follow-through-p2), Sprints 15–18. P2 rows last checked against `main` on 2026-10-02.
+> P2 is scheduled as [ROADMAP Initiative 10](ROADMAP_V3.md#initiative-10--security-audit-follow-through-p2), Sprints 15–18. P2 rows last checked against `main` on 2026-10-02.
 >
 > What this episode taught is [LESSONS_LEARNED Ch. 20](LESSONS_LEARNED.md#20-every-route-had-a-guard-and-a-green-check-said-so).
 

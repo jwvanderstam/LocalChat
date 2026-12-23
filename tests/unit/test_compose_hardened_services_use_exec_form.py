@@ -6,11 +6,6 @@ manager, no `curl`. A compose service built from it must therefore use exec-form
 and the container dies at start with an OCI "executable file not found" error rather than
 anything resembling an application failure.
 
-The `app` service was converted when the image was hardened. The three `mcp-*` services
-were not, and `docker compose --profile mcp up` could not start any of them from that day
-until 2026-08-27. Nothing caught it because `docker-smoke` builds and boots `app` only —
-the `mcp` profile is opt-in and no CI job has ever started it.
-
 This is the cheap standing check that `docker-smoke` does not cover: it reads the compose
 file rather than running anything, so it costs nothing and applies to every service built
 from the hardened Dockerfile.

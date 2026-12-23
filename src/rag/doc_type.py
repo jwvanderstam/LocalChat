@@ -18,17 +18,17 @@ from typing import Any, Protocol, runtime_checkable
 class _Processor(Protocol):
     """Structural interface that chunker functions require from DocumentProcessor."""
 
-    def _load_pdf_with_pages(self, file_path: str) -> tuple: ...
+    def _load_pdf_with_pages(self, file_path: str) -> tuple[bool, list[dict[str, Any]] | str]: ...
     def chunk_pages_with_metadata(self, pages: Any) -> list[dict[str, Any]]: ...
     def load_document(self, file_path: str) -> tuple[bool, str]: ...
     def chunk_text(self, content: str) -> list[str]: ...
-    def load_pptx_file(self, file_path: str) -> tuple: ...
+    def load_pptx_file(self, file_path: str) -> tuple[bool, list[dict[str, Any]] | str]: ...
     def chunk_slides(self, slides: Any) -> list[dict[str, Any]]: ...
     def load_excel_file(self, file_path: str) -> tuple[bool, str]: ...
     def load_text_file(self, file_path: str) -> tuple[bool, str]: ...
     def chunk_code_python(self, content: str) -> list[dict[str, Any]]: ...
     def chunk_code_js_ts(self, content: str) -> list[dict[str, Any]]: ...
-    def load_eml_file(self, file_path: str) -> tuple: ...
+    def load_eml_file(self, file_path: str) -> tuple[bool, str]: ...
     def chunk_email(self, content: Any) -> list[dict[str, Any]]: ...
 
 
@@ -72,11 +72,13 @@ class DocTypeClassifier:
         return cls._EXT_MAP.get(ext.lower(), DocType.UNKNOWN)
 
 
-# Callable type: (processor, file_path, filename, progress_callback)
-#   -> (success, error_msg, chunks_with_metadata | None, raw_content | None)
+# (success, error_msg, chunks_with_metadata | None, raw_content | None)
+_ChunkerResult = tuple[bool, str, list[dict[str, Any]] | None, str | None]
+
+# (processor, file_path, filename, progress_callback) -> result
 _ChunkerFn = Callable[
     [_Processor, str, str, Callable[[str], None] | None],
-    tuple[bool, str, list[dict[str, Any]] | None, str | None],
+    _ChunkerResult,
 ]
 
 
@@ -85,7 +87,7 @@ def _chunker_pdf(
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, pages_or_error = proc._load_pdf_with_pages(file_path)
@@ -99,21 +101,12 @@ def _chunker_pdf(
     return True, "", chunks, None
 
 
-def _chunker_docx(
-    proc: _Processor,
-    file_path: str,
-    filename: str,
-    progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
-    return _chunker_plain_text(proc, file_path, filename, progress_cb)
-
-
 def _chunker_plain_text(
     proc: _Processor,
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, content = proc.load_document(file_path)
@@ -138,7 +131,7 @@ def _chunker_pptx(
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, slides_or_error = proc.load_pptx_file(file_path)
@@ -157,7 +150,7 @@ def _chunker_code_python(
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, content = proc.load_text_file(file_path)
@@ -176,7 +169,7 @@ def _chunker_code_js_ts(
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, content = proc.load_text_file(file_path)
@@ -195,7 +188,7 @@ def _chunker_email(
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, content = proc.load_eml_file(file_path)
@@ -209,21 +202,12 @@ def _chunker_email(
     return True, "", chunks, content
 
 
-def _chunker_image(
-    proc: _Processor,
-    file_path: str,
-    filename: str,
-    progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
-    return _chunker_plain_text(proc, file_path, filename, progress_cb)
-
-
 def _chunker_excel(
     proc: _Processor,
     file_path: str,
     filename: str,
     progress_cb: Callable[[str], None] | None,
-) -> tuple[bool, str, list[dict[str, Any]] | None, str | None]:
+) -> _ChunkerResult:
     if progress_cb:
         progress_cb(f"Loading {filename}...")
     success, content = proc.load_excel_file(file_path)
@@ -248,7 +232,7 @@ class ChunkerRegistry:
 
     _REGISTRY: dict[DocType, tuple[_ChunkerFn, str]] = {
         DocType.PDF:         (_chunker_pdf,          "pdf-v1"),
-        DocType.DOCX:        (_chunker_docx,         "docx-v1"),
+        DocType.DOCX:        (_chunker_plain_text,   "docx-v1"),
         DocType.TXT:         (_chunker_plain_text,   "text-v1"),
         DocType.MD:          (_chunker_plain_text,   "text-v1"),
         DocType.PPTX:        (_chunker_pptx,         "pptx-v1"),
@@ -256,7 +240,7 @@ class ChunkerRegistry:
         DocType.CODE_JS:     (_chunker_code_js_ts,   "code-js-v1"),
         DocType.CODE_TS:     (_chunker_code_js_ts,   "code-ts-v1"),
         DocType.EMAIL:       (_chunker_email,        "email-v1"),
-        DocType.IMAGE:       (_chunker_image,        "image-v1"),
+        DocType.IMAGE:       (_chunker_plain_text,   "image-v1"),
         DocType.EXCEL:       (_chunker_excel,        "excel-v1"),
         DocType.UNKNOWN:     (_chunker_plain_text,   "text-v1"),
     }

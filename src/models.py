@@ -1,12 +1,14 @@
 # Python 3.14 compatibility: Use string annotations to avoid __annotate__ issues
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
     AfterValidator,
     BaseModel,
+    ConfigDict,
     Field,
     StrictBool,
     StrictInt,
@@ -46,6 +48,26 @@ from . import config
 from .utils.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+class DocumentSearch(BaseModel):
+    """The arguments of the MCP endpoint's ``search_documents`` tool; its schema is published."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(
+        min_length=1,
+        max_length=5000,
+        description="What to look for: a question or key terms, in the language of the documents",
+    )
+
+    @field_validator("query")
+    @classmethod
+    def names_something(cls, v: str) -> str:
+        # Retrieval drops symbols, so a query of nothing else would search for nothing.
+        if not re.search(r"\w", v):
+            raise ValueError("must contain a letter or a digit")
+        return v
 
 
 class ChatRequest(BaseModel):

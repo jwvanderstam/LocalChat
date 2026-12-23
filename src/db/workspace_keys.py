@@ -164,6 +164,24 @@ class WorkspaceKeysRepository:
                 cols = [d[0] for d in cur.description or []]
                 return [_jsonable(dict(zip(cols, r, strict=True))) for r in cur.fetchall()]
 
+    def list_created_by(self, user_id: str) -> list[dict[str, Any]]:
+        """The live keys *user_id* created, in every workspace, each naming its workspace."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT k.id, k.workspace_id, w.name AS workspace_name, k.name,
+                           k.key_prefix, k.created_at, k.last_used_at
+                      FROM workspace_api_keys k
+                      JOIN workspaces w ON w.id = k.workspace_id AND w.deleted_at IS NULL
+                     WHERE k.created_by = %s AND k.revoked_at IS NULL
+                     ORDER BY k.created_at DESC
+                    """,
+                    (user_id,),
+                )
+                cols = [d[0] for d in cur.description or []]
+                return [_jsonable(dict(zip(cols, r, strict=True))) for r in cur.fetchall()]
+
     def revoke(
         self,
         key_id: str,

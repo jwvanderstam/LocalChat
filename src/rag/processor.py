@@ -9,7 +9,7 @@ embedding generation, composed of a Loader, a Chunker and a Retriever.
 import hashlib
 import os
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +17,9 @@ from .. import config
 
 # Both read via globals() in __init__ so tests can patch src.rag.processor.db and
 # .ollama_client; ruff cannot see that access, hence the noqa.
-from ..db import db  # noqa: F401
+from ..db import Database, db  # noqa: F401
 from ..monitoring import counted, timed
-from ..ollama_client import ollama_client  # noqa: F401
+from ..ollama_client import OllamaClient, ollama_client  # noqa: F401
 from ..plugins.hooks import hook_bus
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES, Scope
@@ -40,16 +40,16 @@ from .retrieval import KnowledgeScope, RetrievalResult, Retriever
 def _document_metadata(
     filename: str, file_path: str, chunks: list[dict[str, Any]], stored: int
 ) -> dict[str, Any]:
-    """The document row's metadata, with the GR-1c injection flags its chunks raise."""
+    """The document row's metadata, with the injection flags its chunks raise."""
     metadata: dict[str, Any] = {'total_chunks': stored, 'file_path': file_path}
-    # GR-1c: the chunks are exactly what retrieval can put in front of the model.
+    # The chunks are exactly what retrieval can put in front of the model.
     # Flagged, never refused — the scan is a heuristic, and a document about
     # prompt injection matches it as surely as one carrying an attack.
     injection_flags = scan_for_injection([c['text'] for c in chunks])
     if injection_flags:
         metadata['injection_flags'] = injection_flags
         logger.warning(
-            f"[GR-1c] {filename} carries instruction-shaped text: {', '.join(injection_flags)}"
+            f"[RAG] {filename} carries instruction-shaped text: {', '.join(injection_flags)}"
         )
     return metadata
 
@@ -63,6 +63,10 @@ def _compute_file_hash(file_path: str) -> str:
     return h.hexdigest()
 
 logger = get_logger(__name__)
+
+
+#: One chunk's embedding task: (doc_id, chunk_text, chunk_index, embedding), or None.
+_ChunkFuture = Future[tuple[int, str, int, list[float]] | None]
 
 
 class DocumentProcessor:
@@ -79,14 +83,14 @@ class DocumentProcessor:
 
     def __init__(
         self,
-        db: Any = None,
-        ollama_client: Any = None,
+        db: Database | None = None,
+        ollama_client: OllamaClient | None = None,
     ) -> None:
         # globals() reads the module-level names so patches on src.rag.processor.db
         # and .ollama_client are respected when creating instances inside tests.
         _g = globals()
-        self._db = db if db is not None else _g['db']
-        self._ollama_client = ollama_client if ollama_client is not None else _g['ollama_client']
+        self._db: Database = db if db is not None else _g['db']
+        self._ollama_client: OllamaClient = ollama_client if ollama_client is not None else _g['ollama_client']
         self.embedding_model: str | None = None
         self.loader = Loader()
         self.chunker = Chunker()
@@ -94,7 +98,7 @@ class DocumentProcessor:
         logger.info("DocumentProcessor initialized")
 
     # The public surface of the three parts, kept here so callers, ChunkerRegistry
-    # and the tests keep addressing one object (QP-5, ADR-7).
+    # and the tests keep addressing one object.
 
     def load_document(self, file_path: str) -> tuple[bool, str]:
         return self.loader.load_document(file_path)
@@ -157,11 +161,12 @@ class DocumentProcessor:
         *,
         scope: Scope,
         knowledge_scope: KnowledgeScope = "local",
+        strict: bool = False,
     ) -> list[RetrievalResult]:
         return self.retriever.retrieve_context(
             query, top_k, min_similarity, file_type_filter, use_hybrid_search, expand_context,
             filename_filter, additional_workspace_ids, source_ids,
-            scope=scope, knowledge_scope=knowledge_scope,
+            scope=scope, knowledge_scope=knowledge_scope, strict=strict,
         )
 
     def format_context_for_llm(self, results: list[RetrievalResult], max_length: int = 30000) -> str:
@@ -265,9 +270,7 @@ class DocumentProcessor:
 
         batch_size = getattr(config, 'BATCH_SIZE', 64)
         max_workers = getattr(config, 'BATCH_MAX_WORKERS', 8)
-        # self._ollama_client, not the module global: this path ignored an injected
-        # client entirely, so a caller that supplied one got it for some calls and the
-        # global for the batch. Invisible while every test mocked the layer above.
+        # self._ollama_client, not the module global, so an injected client is honoured.
         processor = BatchEmbeddingProcessor(
             self._ollama_client, batch_size=batch_size, max_workers=max_workers
         )
@@ -292,8 +295,8 @@ class DocumentProcessor:
 
     def _process_parallel_future(
         self,
-        future,
-        future_map: dict,
+        future: _ChunkFuture,
+        future_map: dict[_ChunkFuture, dict[str, Any]],
     ) -> dict[str, Any] | None:
         """Extract chunk data from a completed parallel embedding future. Returns None on failure."""
         try:
@@ -413,7 +416,7 @@ class DocumentProcessor:
         source_id: str | None = None,
     ) -> tuple[bool, str, int | None]:
         """
-        Ingest a single document with OPTIMIZED batch embedding processing.
+        Ingest a single document, embedding its chunks in batches.
 
         Args:
             file_path: Path to document file
@@ -482,7 +485,7 @@ class DocumentProcessor:
             # I/O (chunking, embedding) has already completed.
             metadata = _document_metadata(filename, file_path, chunks_with_metadata, len(chunks_data))
             # The workspace the document belongs to, so row-level security checks every
-            # write in this transaction against it (QP-5). No workspace means none to check.
+            # write in this transaction against it. No workspace means none to check.
             scope = workspace_id or ALL_WORKSPACES
             with self._db.get_connection(scope=scope) as conn:
                 if replace_doc_id is not None:

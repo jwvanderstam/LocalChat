@@ -27,15 +27,17 @@ import os
 import tempfile
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .. import config as app_config
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES
-from .base import EventType
+from .base import BaseConnector, DocumentEvent, DocumentSource, EventType
 
 if TYPE_CHECKING:
+    from ..db import Database
     from ..rag.processor import DocumentProcessor
+    from .registry import ConnectorRegistry
 
 logger = get_logger(__name__)
 
@@ -56,7 +58,7 @@ class SyncWorker:
         worker.stop()
     """
 
-    def __init__(self, registry, db, doc_processor: DocumentProcessor) -> None:
+    def __init__(self, registry: ConnectorRegistry, db: Database, doc_processor: DocumentProcessor) -> None:
         self._registry = registry
         self._db = db
         self._doc_processor = doc_processor
@@ -100,11 +102,11 @@ class SyncWorker:
                     self._sync_one(connector)
             self._stop_event.wait(timeout=_TICK)
 
-    def _is_due(self, connector) -> bool:
+    def _is_due(self, connector: BaseConnector) -> bool:
         now = time.monotonic()
         return now >= self._next_run.get(connector.connector_id, 0)
 
-    def _sync_one(self, connector) -> None:
+    def _sync_one(self, connector: BaseConnector) -> None:
         connector_id = connector.connector_id
         interval = float(self._db.connectors.interval(connector_id) or 900)
         self._next_run[connector_id] = time.monotonic() + interval
@@ -132,7 +134,9 @@ class SyncWorker:
                 + (f" [error: {error_msg}]" if error_msg else "")
             )
 
-    def _handle_event(self, connector, event, counts: dict[str, int]) -> None:
+    def _handle_event(
+        self, connector: BaseConnector, event: DocumentEvent, counts: dict[str, int]
+    ) -> None:
         if event.event_type == EventType.DELETED:
             self._handle_delete(connector, event.source)
             counts["deleted"] += 1
@@ -195,7 +199,7 @@ class SyncWorker:
                 logger.exception("[SyncWorker] Re-ingest loop error")
             self._stop_event.wait(timeout=_REINGEST_TICK)
 
-    def _reingest_document(self, doc: dict) -> None:
+    def _reingest_document(self, doc: dict[str, Any]) -> None:
         filename = doc.get('filename', '')
         doc_id = doc.get('id')
         workspace_id = doc.get('workspace_id')
@@ -212,7 +216,7 @@ class SyncWorker:
         except Exception as exc:  # noqa: BLE001 — same — a re-ingest failure is per document and not per run
             logger.warning(f"[SyncWorker] Re-ingest error for {filename}: {exc}")
 
-    def _handle_delete(self, connector, source) -> None:
+    def _handle_delete(self, connector: BaseConnector, source: DocumentSource) -> None:
         if not connector.workspace_id:
             logger.warning(
                 f"[SyncWorker] Not deleting {source.filename}: connector "

@@ -241,6 +241,7 @@ async def _generate_sse(
 
 
 @router.get("/status")
+@limiter.exempt  # every open tab polls it, and a whole office can share one address
 def api_status(request: Request, chat_svc: Chat) -> Any:
     require_auth(request)
     app_state = request.app.state
@@ -268,7 +269,6 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
         "active_model": active_model,
         "document_count": doc_count,
         "features": {
-            "mcp": config.MCP_ENABLED,
             "long_term_memory": config.LONG_TERM_MEMORY_ENABLED,
         },
     }
@@ -276,14 +276,6 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
     cache_stats = _collect_cache_stats(app_state)
     if cache_stats:
         response["cache"] = cache_stats
-
-    if config.MCP_ENABLED:
-        try:
-            from ..mcp_client import mcp_registry
-            response["mcp_servers"] = mcp_registry.health_summary()
-        except Exception as mcp_err:  # noqa: BLE001 — MCP health is a sub-report; status answers with an 'unavailable' marker instead
-            logger.warning("[MCP] health_summary failed: %s", mcp_err)
-            response["mcp_servers"] = {"error": "unavailable"}
 
     return response
 

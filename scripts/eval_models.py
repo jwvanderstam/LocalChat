@@ -1,4 +1,4 @@
-"""Compare embedding models and rerankers on a private question set (RF-1, RF-3).
+"""Compare embedding models and rerankers on a private question set.
 
 `eval_answers.py run --retrieval-only` measures the installed pair. This measures every
 combination of the candidates below, through the same retrieval path, on the same cases:
@@ -245,8 +245,12 @@ class Reranker:
 
 # ── one embedding model, in a process and a database of its own ───────────────
 
-def prepare_database(dims: int) -> None:
-    """Connect, migrate, and give the vector column this model's width."""
+def prepare_database(dims: int) -> str:
+    """Connect, migrate, set the vector column to this model's width; returns the workspace to use.
+
+    Searching in a workspace, not across all of them: that is the path a chat takes, and its
+    vector search is more thorough than the installation-wide one (SCOPED_HNSW_EF_SEARCH).
+    """
     from eval_retrieval import connect_db
     from psycopg import sql
 
@@ -266,30 +270,32 @@ def prepare_database(dims: int) -> None:
                 "ALTER TABLE document_chunks ALTER COLUMN embedding TYPE vector({})"
             ).format(sql.Literal(dims)))
         conn.commit()
+    workspace_id = db.workspaces.default_id()
+    if workspace_id is None:
+        raise SystemExit("the evaluation database has no default workspace")
+    return workspace_id
 
 
-def stored_passages() -> tuple[int, list[str]]:
+def stored_passages(workspace_id: str) -> tuple[int, list[str]]:
     from src.db import db
-    from src.utils.scope import ALL_WORKSPACES
 
-    with db.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cur:
+    with db.get_connection(scope=workspace_id) as conn, conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM documents WHERE deleted_at IS NULL")
         documents = cur.fetchone()[0]
         cur.execute("SELECT chunk_text FROM document_chunks WHERE deleted_at IS NULL")
         return documents, [row[0] for row in cur.fetchall()]
 
 
-def score_cases(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def score_cases(cases: list[dict[str, Any]], workspace_id: str) -> list[dict[str, Any]]:
     """Each case's source rank and whether its proof reached the context, as eval_answers does."""
     from eval_answers import normalise, relevance_rank
 
     from src import config
     from src.rag.processor import _detect_language, doc_processor
-    from src.utils.scope import ALL_WORKSPACES
 
     results = []
     for case in cases:
-        retrieved = doc_processor.retrieve_context(case["question"], scope=ALL_WORKSPACES)
+        retrieved = doc_processor.retrieve_context(case["question"], scope=workspace_id)
         context = doc_processor.format_context_for_llm(retrieved, max_length=config.MAX_CONTEXT_LENGTH)
         scored = []
         for r in retrieved:
@@ -316,16 +322,16 @@ def run_embedder(args: argparse.Namespace) -> None:
     spec = EMBEDDERS[args.one]
     settings = pin_retrieval_settings(config)
     cases = _load_accepted(args.cases)
-    prepare_database(spec.dims)
+    workspace_id = prepare_database(spec.dims)
     client = make_client(spec)
     doc_processor._ollama_client = doc_processor.retriever._ollama_client = client
 
     start = time.perf_counter()
-    ingest_corpus(args.corpus, None)
+    ingest_corpus(args.corpus, workspace_id)
     ingest_seconds = round(time.perf_counter() - start)
     if client.failure:
         raise SystemExit(f"embedding failed during ingest: {client.failure}")
-    documents, passages = stored_passages()
+    documents, passages = stored_passages(workspace_id)
     if not passages:
         raise SystemExit("the corpus produced no passages")
     normalised = [normalise(p) for p in passages]
@@ -344,7 +350,8 @@ def run_embedder(args: argparse.Namespace) -> None:
         for label, (min_similarity, min_score) in floors.items():
             config.MIN_SIMILARITY_THRESHOLD, config.RERANK_MIN_SCORE = min_similarity, min_score
             arms.append({
-                "embedder": args.one, "reranker": name, "floors": label, "results": score_cases(cases),
+                "embedder": args.one, "reranker": name, "floors": label,
+                "results": score_cases(cases, workspace_id),
             })
             if reranker and reranker.failure:
                 raise SystemExit(f"{name} failed: {reranker.failure}")

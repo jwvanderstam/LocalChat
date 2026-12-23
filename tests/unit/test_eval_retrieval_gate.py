@@ -74,7 +74,20 @@ class TestRankIsRelevanceNotPosition:
 
         scored = _score_with(results, "docs/MISSING.md")
 
-        assert scored["misses"] == [("q", "ZZZ.md")]
+        assert scored["not_first"] == [("q", None, "ZZZ.md")]
+
+    def test_a_source_ranked_second_is_listed_with_its_rank(self, capsys):
+        """A red gate has to say which question moved, not only that a metric did."""
+        results = [_result("docs/AAA.md", 0.1), _result("docs/ZZZ.md", 0.9)]
+
+        scored = _score_with(results, "docs/AAA.md")
+        ev.report("gate", scored, show_ranks=True)
+
+        assert scored["not_first"] == [("q", 2, "ZZZ.md")]
+        assert " 2  q " in capsys.readouterr().out
+
+    def test_a_source_ranked_first_is_not_listed(self):
+        assert _score_with([_result("a.md", 0.9)], "a.md")["not_first"] == []
 
 
 def _record(r1: float, r5: float, mrr: float, settings: dict | None = None, n: int = 20) -> dict:
@@ -148,7 +161,7 @@ class TestEveryRunPinsTheDefaults:
 
         def _score(*_args, **_kwargs):
             seen.append(config.app_state.get_rag_param("TOP_K_RESULTS"))
-            return {"n": 1, "recall@1": 0.0, "recall@5": 0.0, "mrr": 0.0, "misses": []}
+            return {"n": 1, "recall@1": 0.0, "recall@5": 0.0, "mrr": 0.0, "not_first": []}
 
         args = SimpleNamespace(cases=None, corpus=Path("."), ingest=False, check=False,
                                write_baseline=False, compare="reranker", top_k=10,

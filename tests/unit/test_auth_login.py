@@ -149,3 +149,29 @@ class TestLogoutEndsTheSession:
     def test_logout_without_a_token_still_succeeds(self):
         """Asking to log out must end in logged-out, not in a 400."""
         assert _client().post("/api/logout").status_code == 200
+
+    def test_a_browser_is_sent_to_the_login_page_without_its_cookie(self):
+        client = _client()
+        client.cookies.set(SESSION_COOKIE, create_access_token(USER, {"role": "user"}))
+        resp = client.post("/api/logout", headers={"Accept": "text/html"}, follow_redirects=False)
+        assert (resp.status_code, resp.headers["location"]) == (303, "/login")
+        assert "Max-Age=0" in resp.headers["set-cookie"]
+
+    @pytest.mark.parametrize(("accept", "status", "cleared"),
+                             [("text/html", 303, True), ("application/json", 503, False)])
+    def test_without_a_database_a_browser_still_loses_its_cookie(self, accept, status, cleared):
+        """An API client is told the session was not revoked, and can try again."""
+        client = _client()
+        client.app.state.db.is_connected = False
+        client.cookies.set(SESSION_COOKIE, create_access_token(USER, {"role": "user"}))
+        resp = client.post("/api/logout", headers={"Accept": accept}, follow_redirects=False)
+        assert resp.status_code == status
+        assert ("Max-Age=0" in resp.headers.get("set-cookie", "")) is cleared
+
+    def test_a_token_left_unrevoked_is_logged(self, caplog):
+        client = _client()
+        client.app.state.db.is_connected = False
+        client.cookies.set(SESSION_COOKIE, create_access_token(USER, {"role": "user"}))
+        with caplog.at_level("WARNING", logger="src.routes_fastapi.auth_routes"):
+            client.post("/api/logout", headers={"Accept": "text/html"}, follow_redirects=False)
+        assert [r.levelname for r in caplog.records if "stays valid" in r.message] == ["WARNING"]

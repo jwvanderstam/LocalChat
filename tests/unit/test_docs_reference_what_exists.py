@@ -8,7 +8,7 @@ an empty path, and the document read as authoritative regardless.
 The journal — the records of what was planned and what happened — is excluded on purpose.
 A stale path in LESSONS_LEARNED is a fact about the past; correcting it would falsify the
 record. Most of it lives in `docs/history/`, which the `docs/*.md` glob does not descend
-into; the two records that stay where readers expect them are named in `_JOURNAL`.
+into; the changelog, which stays where readers expect it, is named in `_JOURNAL`.
 """
 
 from __future__ import annotations
@@ -21,23 +21,17 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: Records of the past kept outside `docs/history/`. ROADMAP still carries its history
-#: notes alongside the plan; extracting them is a separate editorial pass.
-_JOURNAL = {
-    "CHANGELOG.md",
-    "docs/ROADMAP.md",
-}
+#: Records of the past kept outside `docs/history/`.
+_JOURNAL = {"CHANGELOG.md"}
 
 #: (document, path) pairs that name a file which does not exist, deliberately.
 _ABSENT_PATHS_ON_PURPOSE: dict[tuple[str, str], str] = {
     ("CLAUDE.md", "src/app.py"): "warns that the module does not exist",
     (".claude/rules/testing.md", "src/app.py"): "warns that the module does not exist",
-    (".claude/rules/python.md", "src/types.py"): "records that the exemption pointed nowhere",
     ("docs/ADR.md", "src/connectors/s3_connector.py"): "ADR-4's evidence; the connector was removed",
     ("docs/ADR.md", "src/agent/aggregator.py"): "ADR-6's evidence; DEL-3 removed the agent layer",
     ("docs/ADR.md", "src/agent/"): "ADR-6's amendment, recording what DEL-3 removed",
     ("docs/ADR.md", "src/llm_client.py"): "ADR-4's evidence; DEL-3 withdrew it with the cloud fallback",
-    ("SECURITY.md", "src/llm_client.py"): "item 12's record of a resolved risk",
 }
 
 #: (document, endpoint) pairs that name an endpoint this application does not serve.
@@ -46,7 +40,7 @@ _FOREIGN_ENDPOINTS: dict[tuple[str, str], str] = {
     ("docs/DEPLOYMENT_SCALEWAY.md", "/api/tags"): "Ollama's native API, not ours",
 }
 
-_PATH = re.compile(r"`((?:src|tests|scripts|mcp_servers|migrations|static|templates)/[^`\s]*)`")
+_PATH = re.compile(r"`((?:src|tests|scripts|migrations|static|templates)/[^`\s]*)`")
 # Preceded by a host (`http://ollama:11434/api/tags`) it belongs to another server.
 _ENDPOINT = re.compile(r"(?<![\w.:/-])(/api/[A-Za-z0-9_./{}-]*\*?)")
 

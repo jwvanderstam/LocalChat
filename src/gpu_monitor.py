@@ -47,7 +47,7 @@ class GpuMonitor:
     def __init__(self, ttl: float = 30.0) -> None:
         self._ttl = ttl
         self._cache: list[dict[str, Any]] = []
-        self._cache_time: float = 0.0
+        self._cache_time = float("-inf")  # nothing cached: 0.0 is "just now" on a host that just booted
 
     def get_gpu_info(self) -> list[dict[str, Any]]:
         """

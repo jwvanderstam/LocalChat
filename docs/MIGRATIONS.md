@@ -6,15 +6,13 @@ LocalChat uses [Alembic](https://alembic.sqlalchemy.org/) for versioned schema m
 
 ## How it works
 
-On every startup, after the initial schema is verified by `_ensure_extensions_and_tables()`, the app
-automatically runs `alembic upgrade head`. This is idempotent — already-applied
-migrations are skipped.
+Alembic owns the whole schema: `0001` creates the base tables, and every later table, column,
+index, backfill and row-level-security policy is a migration of its own. On every startup
+`Database.initialize()` runs `alembic upgrade head`; migrations already applied are skipped.
 
-| Layer | Responsibility |
-|-------|---------------|
-| `_ensure_extensions_and_tables()` | Creates all tables (`CREATE TABLE IF NOT EXISTS`) on first boot |
-| Alembic migrations | Everything after the base schema: added columns (`ADD COLUMN IF NOT EXISTS`) and indexes, new tables, data backfills, and the row-level-security role and policies (`0017`, `0018`) |
-| `ensure_scoped_role()` | Runs after the chain and re-applies the `localchat_scoped` grants, since a migration can add a table the role has not been granted yet |
+Roles are the one exception. A PostgreSQL role belongs to the server, not the database, so
+`pg_dump` never carries it. Every startup therefore re-creates `localchat_scoped` and its
+grants, before the migrations and again after them (`ensure_scoped_role()`).
 
 ## Migration files
 
@@ -23,7 +21,7 @@ migrations/
   env.py                    Alembic environment — connects via src.config
   script.py.mako            Template for new migration scripts
   versions/
-    0001_baseline.py                          Baseline marker (initial schema)
+    0001_baseline.py                          The base tables
     0002_early_additive_columns.py            conversations/documents early columns
     0003_workspace_columns.py                 workspace_id FK on all tables + backfill
     0004_documents_language_ingest_source.py  v1.1/v1.5 document columns
@@ -47,11 +45,6 @@ migrations/
     0022_qp5_all_workspaces_policy.py         QP-5: the explicit all-workspaces flag a policy admits
     0023_qp5_force_row_level_security.py      QP-5: drops 0021's policy, FORCE row-level security  ← current head
 ```
-
-> **This listing stopped at `0004` until 2026-08-27**, while twelve more migrations had
-> landed. A reader counting migrations here would have found four and the chain had
-> sixteen. `.claude/rules/file-map.md` carried all sixteen throughout — two catalogues of
-> the same directory, one maintained and one not, which is the argument for having one.
 
 ## Running migrations manually
 
@@ -122,12 +115,11 @@ alembic upgrade head             # expect "Running upgrade X -> Y"
 alembic current                  # expect your new revision
 ```
 
-Run these before pushing. CI does execute the chain now —
-`tests/integration/test_migrations_apply.py` (TQ-5b) applies it against a real database in
+Run these before pushing. CI executes the chain:
+`tests/integration/test_migrations_apply.py` applies it against a real database in
 the required `integration-tests` job, judged by **exit status**, and asserts that a second
-run applies nothing. *(This paragraph said no CI job executed migrations until 2026-09-08;
-that was true when it was written and TQ-5b has since closed the gap.)* The local check is
-still the faster way to find a bad revision number, and the only one that finds it before
+run applies nothing. The local check is
+the faster way to find a bad revision number, and the only one that finds it before
 the push.
 
 ## Upgrade path for existing installations
