@@ -3,8 +3,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.nginx.yml \
 #                  -f docker-compose.ci.yml up -d
 #
-# This file exists because a GitHub-hosted runner cannot provide two things the
-# shipped stack asks for. It replaces those two and NOTHING else — the point of
+# This file exists because a GitHub-hosted runner cannot provide three things the
+# shipped stack asks for. It replaces those three and NOTHING else — the point of
 # the job is to attack the configuration as shipped, and an overlay that rewrote
 # the thing under test would prove something else.
 # `tests/unit/test_ci_overlay_is_narrow.py` is what holds that line; it fails if
@@ -24,8 +24,14 @@
 #      why `docker-smoke` already boots healthy with no Ollama behind its
 #      OLLAMA_BASE_URL.
 #
-# Neither replacement touches proxy trust, the nginx config or any network, which
-# the job actually probes.
+#   3. Port 443 on every address. Some hosted runners start with GitHub's own
+#      `outbound-proxy` on 127.0.0.2:443, and any listener on a port makes a bind
+#      of 0.0.0.0 on it fail: `address already in use`, on some runs and not others
+#      (actions/runner-images#15496). nginx publishes the same ports on 127.0.0.1,
+#      which is where the probes connect.
+#
+# No replacement touches proxy trust, the nginx config or any network, which the
+# job actually probes.
 
 services:
   app:
@@ -44,3 +50,8 @@ services:
       resources:
         reservations:
           devices: !reset []
+
+  nginx:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"

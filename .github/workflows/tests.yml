@@ -915,6 +915,8 @@ jobs:
 
       - name: Boot the shipped stack behind nginx
         run: |
+          # Names whatever the runner itself holds on nginx's ports (docker-compose.ci.yml).
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
           docker compose \
             -f docker-compose.yml -f docker-compose.nginx.yml -f docker-compose.ci.yml \
             up -d --build
