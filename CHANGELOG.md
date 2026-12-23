@@ -8,8 +8,19 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Added
+
+- **A stronger judge for the answer evaluation, only when you ask for it.**
+  `eval_answers.py rejudge --judge-url` lets a model on an OpenAI-compatible service grade
+  whether answers are correct. It shows what it would send and sends nothing until you type the
+  key. The documents and the retrieved passages stay on the machine.
+- **[Measure and improve answers](docs/ANSWER_QUALITY.md),** a guide to the evaluation.
+
 ### Security
 
+- **Ollama's cloud models are switched off in the Docker setup** (`OLLAMA_NO_CLOUD`). With an
+  Ollama account signed in, a model tagged `cloud` sent the question and its passages to
+  Ollama's servers. If you use one, remove that line from `docker-compose.yml`.
 - **A failed migration stops the start.** The error was logged and the app served whatever
   schema was there. Row-level security is created and forced by migrations, so a failed
   upgrade could leave workspaces without it while everything looked healthy. A database
@@ -19,6 +30,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+
+### Fixed
+
+- **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
 
 ### Changed
 

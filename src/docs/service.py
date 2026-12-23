@@ -52,6 +52,7 @@ _CATALOGUE: list[tuple[str, str]] = [
     ("docs-workspace-api-keys", "docs/WORKSPACE_API_KEYS.md"),
     ("security", "SECURITY.md"),
     ("docs-schema", "docs/SCHEMA.md"),
+    ("docs-answer-quality", "docs/ANSWER_QUALITY.md"),
     ("docs-migrations", "docs/MIGRATIONS.md"),
     ("docs-adr", "docs/ADR.md"),
     ("docs-n8n-discord-setup", "docs/n8n-discord-setup.md"),

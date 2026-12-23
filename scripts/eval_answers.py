@@ -8,7 +8,8 @@ repository's docs. This scores what a user experiences, on a corpus of their own
     run        for every accepted case: retrieve as chat does, answer as chat does, and have
                a judge model grade the answer; writes per-case results and a summary
     rejudge    re-grade an existing run's answers under the cases as they stand now and the
-               chosen judge prompt, without regenerating the answers
+               chosen judge prompt, without regenerating the answers. The one command that can
+               use a judge outside this machine (--judge-url), and it asks first
     calibrate  write a blind sheet of judged answers for a human to score, then report how
                often the judge agrees with the human (--score)
     check      compare a run's summary with the committed baseline; exit 1 on a regression,
@@ -24,7 +25,9 @@ Metrics, over accepted cases:
     faithfulness                    judge: every claim in the answer is supported by the context
 
 The corpus is private, so everything this writes except the baseline's aggregate numbers
-quotes it: `draft` and `run` refuse an output path inside the repository. Answers go through
+quotes it: `draft` and `run` refuse an output path inside the repository. Models run in the
+Ollama that OLLAMA_BASE_URL names; what an outside judge receives is described in
+docs/ANSWER_QUALITY.md. Answers go through
 the application's own path — `chat.get_rag_context`, `_build_context_prompt`, `OllamaClient` —
 so the numbers describe the chat, not a reimplementation of it.
 
@@ -37,13 +40,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime
+import getpass
 import json
 import random
 import re
 import statistics
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -71,6 +77,20 @@ def refuse_inside_repo(path: Path) -> None:
             f"refusing to write {path}: it is inside the repository, and this output quotes "
             "the corpus. Write it next to the corpus instead."
         )
+
+
+def local_model(name: str) -> str:
+    """An Ollama model that runs here; Ollama forwards a `:cloud` or `-cloud` tag to its own servers."""
+    if re.search(r"[:-]cloud$", name.strip(), re.IGNORECASE):
+        raise argparse.ArgumentTypeError(f"{name} runs on Ollama's servers, not on this machine")
+    return name
+
+
+def https_url(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise argparse.ArgumentTypeError(f"{url} is not an https:// address")
+    return url.rstrip("/")
 
 
 def parse_json_object(raw: str) -> dict[str, Any] | None:
@@ -239,6 +259,23 @@ def ask_json(model: str, prompt: str) -> dict[str, Any] | None:
     return parse_json_object(response.json()["message"]["content"])
 
 
+def ask_outside(url: str, key: str, model: str, prompt: str) -> dict[str, Any] | None:
+    """`ask_json` for a judge on another machine, over the OpenAI chat-completions protocol."""
+    import httpx
+
+    response = httpx.post(
+        f"{url}/chat/completions",
+        headers={"Authorization": f"Bearer {key}"},
+        json={
+            "model": model, "temperature": 0, "response_format": {"type": "json_object"},
+            "messages": [{"role": "user", "content": prompt}],
+        },
+        timeout=300,
+    )
+    response.raise_for_status()
+    return parse_json_object(response.json()["choices"][0]["message"]["content"] or "")
+
+
 _DRAFT_PROMPT = """You are writing a test question for a document search assistant.
 
 From the PASSAGE below, write ONE question that a colleague could ask and that this passage
@@ -385,6 +422,30 @@ def run_cases(
     return results, failed
 
 
+def correct_prompt(result: dict[str, Any]) -> str:
+    """The question, the reference and the answer; never the passages the answer was drawn from."""
+    return _CORRECT_V3.format(
+        question=result["question"], reference=result["reference_answer"], answer=result["answer"],
+    )
+
+
+def write_run(
+    out: Path, run_info: dict[str, Any], results: list[dict[str, Any]], failed: list[dict[str, str]]
+) -> None:
+    """Save a run and print its summary, which covers the cases that finished only."""
+    if failed:
+        run_info = {**run_info, "failed": failed}  # `check` refuses such a run
+    summary = summarise(results)
+    for metric, verdict in (("answer_correct", "correct"), ("faithfulness", "faithful")):
+        if all(r[verdict] is None for r in results):
+            del summary[metric]  # nothing was graded; 0.0 would be a claim, not a gap
+    out.write_text(
+        json.dumps({"run": run_info, "summary": summary, "results": results}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    print("\n" + json.dumps({"run": run_info, "summary": summary}, indent=2))
+
+
 def judge(result: dict[str, Any], model: str, prompt: str) -> dict[str, Any]:
     """Grade one result's answer against its reference and the context it was given."""
     verdict = ask_json(model, JUDGE_PROMPTS[prompt].format(
@@ -393,13 +454,39 @@ def judge(result: dict[str, Any], model: str, prompt: str) -> dict[str, Any]:
     )) or {}
     correct = verdict.get("correct")
     if prompt == "v3":
-        correct = (ask_json(model, _CORRECT_V3.format(
-            question=result["question"], reference=result["reference_answer"], answer=result["answer"],
-        )) or {}).get("correct")
+        correct = (ask_json(model, correct_prompt(result)) or {}).get("correct")
     return {
         "correct": grade(correct), "faithful": grade(verdict.get("faithful")),
         "judge_reason": verdict.get("reason"), "judge_unsupported": verdict.get("unsupported"),
     }
+
+
+def outside_judge(
+    results: list[dict[str, Any]], url: str, model: str
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A judge on another machine, once the person has seen what it receives and typed its key.
+
+    It grades `correct` only: `faithful` needs the retrieved passages, and those stay here.
+    """
+    prompts = [correct_prompt(r) for r in results]
+    print(
+        f"\n{len(prompts)} answers would go to {model} at {urlsplit(url).hostname}: the question, the "
+        "reference answer\nand the answer, which can quote your documents and name people and files. "
+        f"The retrieved\npassages stay here. {sum(map(len, prompts))} characters in all. The first one:\n\n"
+        f"{prompts[0]}\n"
+    )
+    key = getpass.getpass("API key to send them, or Enter to stop: ").strip()
+    if not key:
+        raise SystemExit("nothing was sent")
+
+    def measure(result: dict[str, Any]) -> dict[str, Any]:
+        verdict = ask_outside(url, key, model, correct_prompt(result)) or {}
+        return {
+            **result, "correct": grade(verdict.get("correct")), "faithful": None,
+            "judge_reason": verdict.get("reason"), "judge_unsupported": None,
+        }
+
+    return measure
 
 
 def select_for_rejudge(
@@ -427,8 +514,6 @@ def select_for_rejudge(
 # ── subcommands ───────────────────────────────────────────────────────────────
 
 def cmd_draft(args: argparse.Namespace) -> None:
-    import yaml
-
     from src import config
     from src.rag.processor import doc_processor
 
@@ -474,14 +559,8 @@ def cmd_draft(args: argparse.Namespace) -> None:
             "passage": passage,
         })
         print(f"  drafted {len(cases)}/{args.n}", end="\r")
-    header = (
-        "# Review every case: set status to accepted or rejected, and fix the question or\n"
-        "# reference answer where needed. `passage` is there to review against; it is not scored.\n"
-    )
-    args.out.write_text(
-        header + yaml.safe_dump({"cases": cases}, allow_unicode=True, sort_keys=False, width=100),
-        encoding="utf-8",
-    )
+    # JSON, because that is what eval_review.html opens.
+    args.out.write_text(json.dumps({"cases": cases}, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"\n{len(cases)} cases written to {args.out}")
 
 
@@ -551,10 +630,6 @@ def cmd_run(args: argparse.Namespace) -> None:
     checkpoint = args.out.with_suffix(".partial.jsonl")
     results, failed = run_cases(cases, measure, checkpoint, args.resume)
     loop.close()
-    summary = summarise(results)
-    if args.retrieval_only:
-        # No answers, no verdicts: the judged metrics would read 0.0, which is a claim, not a gap.
-        summary = {k: v for k, v in summary.items() if k not in ("answer_correct", "faithfulness")}
     run_info = {
         "date": datetime.date.today().isoformat(), "cases": len(results),
         # A retrieval-only run names no models, so `check` will not compare it with the baseline.
@@ -563,14 +638,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         "judge_prompt": None if args.retrieval_only else args.judge_prompt,
         "retrieval": settings,
     }
-    if failed:
-        # The summary covers the cases that finished only; `check` refuses such a run.
-        run_info["failed"] = failed
-    args.out.write_text(
-        json.dumps({"run": run_info, "summary": summary, "results": results}, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    print("\n" + json.dumps({"run": run_info, "summary": summary}, indent=2))
+    write_run(args.out, run_info, results, failed)
     if failed:
         raise SystemExit(f"{len(failed)} case(s) failed; rerun with --resume to retry only those")
 
@@ -586,20 +654,26 @@ def cmd_rejudge(args: argparse.Namespace) -> None:
         print(f"dropped (no longer accepted): {dropped}")
     if stale:
         print(f"stale (question changed; needs `run`): {stale}")
-    results = []
-    for n, r in enumerate(keep, 1):
-        results.append({**r, **judge(r, args.judge_model, args.judge_prompt)})
-        print(f"  {n}/{len(keep)}", end="\r")
-    summary = summarise(results)
+    if not keep:
+        raise SystemExit("no answers left to grade")
+    judge_model = args.judge_model
+    if args.judge_url:
+        if args.judge_prompt != "v3":
+            raise SystemExit("--judge-url grades with v3 only: the other prompts send the passages")
+        measure = outside_judge(keep, args.judge_url, judge_model)
+        judge_model = f"{judge_model} at {urlsplit(args.judge_url).hostname}"
+    else:
+        def measure(result: dict[str, Any]) -> dict[str, Any]:
+            return {**result, **judge(result, judge_model, args.judge_prompt)}
+
+    results, failed = run_cases(keep, measure, args.out.with_suffix(".partial.jsonl"), resume=False)
     run_info = {
-        **run["run"], "cases": len(results), "judge_model": args.judge_model,
+        **run["run"], "cases": len(results), "judge_model": judge_model,
         "judge_prompt": args.judge_prompt, "rejudged": datetime.date.today().isoformat(),
     }
-    args.out.write_text(
-        json.dumps({"run": run_info, "summary": summary, "results": results}, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    print("\n" + json.dumps({"run": run_info, "summary": summary}, indent=2))
+    write_run(args.out, run_info, results, failed)
+    if failed:
+        raise SystemExit(f"{len(failed)} answer(s) were not graded")
 
 
 def cmd_calibrate(args: argparse.Namespace) -> None:
@@ -698,7 +772,7 @@ def main() -> None:
     d.add_argument("--out", type=Path, required=True)
     d.add_argument("--n", type=int, default=120)
     d.add_argument("--per-file", type=int, default=3)
-    d.add_argument("--model", default="mistral")
+    d.add_argument("--model", type=local_model, default="mistral")
     d.add_argument("--seed", type=int, default=7)
 
     r = sub.add_parser("run")
@@ -706,8 +780,8 @@ def main() -> None:
     r.add_argument("--cases", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--ingest", action="store_true")
-    r.add_argument("--model", default="llama3.2")
-    r.add_argument("--judge-model", default="mistral")
+    r.add_argument("--model", type=local_model, default="llama3.2")
+    r.add_argument("--judge-model", type=local_model, default="mistral")
     r.add_argument("--judge-prompt", choices=sorted(JUDGE_PROMPTS), default="v3")
     r.add_argument("--retrieval-only", action="store_true",
                    help="retrieval metrics only: no answers, no judge; seconds, not an hour")
@@ -718,8 +792,11 @@ def main() -> None:
     j.add_argument("--results", type=Path, required=True)
     j.add_argument("--cases", type=Path, required=True)
     j.add_argument("--out", type=Path, required=True)
-    j.add_argument("--judge-model", default="mistral")
+    j.add_argument("--judge-model", type=local_model, default="mistral")
     j.add_argument("--judge-prompt", choices=sorted(JUDGE_PROMPTS), default="v3")
+    j.add_argument("--judge-url", type=https_url,
+                   help="grade `correct` with a judge outside this machine: the https:// base address of an "
+                        "OpenAI-compatible API. Shows what it would send and asks for the key first")
 
     c = sub.add_parser("calibrate")
     c.add_argument("--results", type=Path, required=True)
