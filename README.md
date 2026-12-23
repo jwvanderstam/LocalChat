@@ -160,6 +160,7 @@ The full index is **[docs/README.md](docs/README.md)**.
 | I want to… | Go to |
 |---|---|
 | Deploy and run it | [Deployment](docs/DEPLOYMENT.md), [Operations](docs/OPERATIONS.md) |
+| Search it from another AI assistant | [MCP](docs/MCP.md) |
 | Connect a bot or workflow | [Workspace API keys](docs/WORKSPACE_API_KEYS.md), [Discord via n8n](docs/n8n-discord-setup.md) |
 | Look up a setting | [Configuration](docs/CONFIGURATION.md), [RAG settings](docs/SETTINGS.md) |
 | Fix something | [Troubleshooting](docs/TROUBLESHOOTING.md) |

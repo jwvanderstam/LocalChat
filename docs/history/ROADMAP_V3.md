@@ -1525,7 +1525,7 @@ Nothing further to do unless §10's re-review trigger fires.
 None of the three servers could search as shipped, and two held the database owner's
 password. MCP returns as a new endpoint, tested against a real client. It must authorise
 each caller to one workspace, as the workspace API keys do, and hold no database
-credentials of its own.
+credentials of its own. Built the same day as `POST /mcp` ([ADR-8](../ADR.md)).
 
 ---
 

@@ -45,6 +45,8 @@ fastapi==0.167.0
 uvicorn[standard]==0.56.0
 httpx==0.29.0          # async inference + sync admin/embedding client
 
+mcp==2.4.0             # Model Context Protocol SDK, for POST /mcp
+
 Werkzeug==3.1.9  # used by src/db/users.py for password hashing (werkzeug.security)
 
 # Caching

@@ -39,7 +39,8 @@ one workspace (see [WORKSPACE_API_KEYS.md](WORKSPACE_API_KEYS.md)). A key never 
 global-admin short-circuit and can never reach a second workspace, so every `admin` row below
 is closed to keys by construction.
 
-Global `admin` short-circuits every workspace check, so an admin passes all `ws:*` rows.
+Global `admin` short-circuits every workspace check, so an admin passes all `ws:*` rows but one:
+`POST /mcp` admits workspace API keys only, and refuses every user session.
 
 ## Distribution
 
@@ -47,11 +48,11 @@ Global `admin` short-circuits every workspace check, so an admin passes all `ws:
 |---|---|
 | **admin** | 34 |
 | public | 21 |
-| ws:viewer | 20 |
+| ws:viewer | 21 |
 | ws:owner | 20 |
 | ws:editor | 11 |
 | authenticated | 9 |
-| **Total** | **115** |
+| **Total** | **116** |
 
 ## The public allowlist
 
@@ -127,6 +128,7 @@ These 21 are unauthenticated **by decision**, each for a stated reason:
 | `longterm_memory` | POST | `/extract` | ws:editor |
 | `longterm_memory` | DELETE | `/{memory_id}` | ws:editor |
 | `longterm_memory` | DELETE | `/` | ws:owner |
+| `mcp` | POST | `/mcp` | ws:viewer |
 | `memory` | GET | `/conversations` | ws:viewer |
 | `memory` | POST | `/conversations` | ws:editor |
 | `memory` | DELETE | `/conversations` | ws:editor |

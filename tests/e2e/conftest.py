@@ -64,11 +64,15 @@ def server_env() -> dict[str, str]:
 
     The perf suite raises the chat rate limit through this: a concurrency
     benchmark that trips the limiter measures the limiter. This suite raises
-    login and upload for the same reason: every request comes from 127.0.0.1,
+    login, upload and the general limit for the same reason: every request comes from 127.0.0.1,
     and eight paths signing in and uploading would meet `5 per hour` on upload
     by the second local run. No test here is about the limiter.
     """
-    return {"RATELIMIT_LOGIN": "1000 per minute", "RATELIMIT_UPLOAD": "1000 per hour"}
+    return {
+        "RATELIMIT_LOGIN": "1000 per minute",
+        "RATELIMIT_UPLOAD": "1000 per hour",
+        "RATELIMIT_GENERAL": "1000 per minute",
+    }
 
 
 @pytest.fixture(scope="session")

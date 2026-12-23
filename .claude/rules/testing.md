@@ -143,8 +143,9 @@ than a merge decision.
 The job summary lists the survivors.
 
 **What it covers.** `src/security_fastapi.py`, `src/utils/workspace.py`, and the service layer,
-where the rules that depend on the caller live. `chat.py`, `logs.py` and `admin_stats.py` are
-left out: they carry no authorisation rule. The kill rate per module is in each run's summary.
+where the rules that depend on the caller live. `chat.py`, `logs.py`,
+`search.py` and `admin_stats.py` are left out: they carry no authorisation rule. The kill rate
+per module is in each run's summary.
 
 Each module runs against its own list of test files (`MODULES` in the script), not the
 whole suite. A file belongs there only if it drives the real module: a test that patches

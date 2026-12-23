@@ -53,12 +53,6 @@ private. Open:
 - State in the code that tools are the fallback for when retrieval finds nothing.
 - Rename "multi-hop" to "multi-query", which is what it does.
 
-### An MCP endpoint
-
-Other assistants should be able to search a workspace over MCP. The endpoint authorises each
-caller to one workspace, as the workspace API keys do, holds no database credentials of its
-own, and is tested against a real client before it ships.
-
 ### Deployment patterns (DP)
 
 Someone who wants to run LocalChat should be able to pick the pattern for their environment
