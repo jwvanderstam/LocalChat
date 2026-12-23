@@ -126,6 +126,21 @@ def test_only_an_evaluation_database_is_ever_prepared(monkeypatch):
         em.prepare_database(1024)
 
 
+def test_cases_are_searched_inside_the_workspace_like_a_chat(monkeypatch):
+    from src.rag.processor import doc_processor
+
+    scopes = []
+
+    def retrieve(question, *, scope):
+        scopes.append(scope)
+        return []
+
+    monkeypatch.setattr(doc_processor, "retrieve_context", retrieve)
+    case = {"id": 1, "question": "q", "reference_answer": "a", "source": "s.md", "proof": "proof"}
+    em.score_cases([case], "workspace-a")
+    assert scopes == ["workspace-a"]
+
+
 def test_run_gives_each_model_its_own_database_and_drops_only_those(tmp_path, monkeypatch):
     children, dropped = [], []
 
