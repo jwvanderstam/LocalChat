@@ -64,7 +64,7 @@ _GRANT_FIELDS = {
 
 
 def _invalid(exc: ValidationError | TypeError, messages: dict[str, str]) -> JSONResponse:
-    """A 400 naming the first field refused, in the route's own words (R-10)."""
+    """A 400 naming the first field refused, in the route's own words."""
     message = "Invalid request"
     if isinstance(exc, ValidationError):
         error = exc.errors()[0]

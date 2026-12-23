@@ -419,21 +419,3 @@ C:/temp/localchat-venv/Scripts/python.exe -m pip check         # expect: no brok
 
 Then point the IDE interpreter at that venv, or activate it before running the quality
 gates — a gate run on the wrong interpreter proves nothing about CI.
-
----
-
-## MCP servers (`--profile mcp`)
-
-### The three `mcp-*` containers restart or exit immediately
-
-**Fixed.** Found by the 2026-08-27 documentation audit: the `mcp-*` services were built from
-the hardened image (no shell, no `curl`) but still used `sh -c` and a `CMD-SHELL` healthcheck,
-so none of them could start. They now use exec form like `app`, and two checks keep it so:
-`tests/unit/test_compose_hardened_services_use_exec_form.py`, and the required
-`security-smoke` job, which boots the stack with `--profile mcp` on every PR.
-
-If one does exit now, the usual cause is a missing variable: the image pins
-`APP_ENV=production`, so each service needs every value `config.py` refuses to start without,
-`JWT_SECRET_KEY` among them — `tests/unit/test_compose_passes_production_required_vars.py`
-checks the compose file hands them over. `MCP_AUTH_TOKEN` is different: without it a server
-starts, then refuses every call.

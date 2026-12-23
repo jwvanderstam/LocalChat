@@ -66,36 +66,6 @@ def parse_chat_request(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def try_mcp_rag(
-    message: str,
-    filename_filter: list[str] | None,
-    chunks_retrieved_ref: list[int],
-    workspace_id: str,
-) -> tuple[str, list[dict[str, Any]]] | None:
-    """Retrieve through the local-docs MCP server, or None to fall back.
-
-    *workspace_id* is passed on, so the server searches only the caller's workspace.
-    """
-    try:
-        from ..mcp_client import mcp_registry
-        result = mcp_registry.local_docs.call_tool("search", {
-            "query": message,
-            "filters": {"filenames": filename_filter or []},
-            "top_k": config.TOP_K_RESULTS,
-            "workspace_id": workspace_id,
-        })
-        if isinstance(result, dict) and "context" in result:
-            context = result["context"]
-            sources = result.get("sources") or []
-            chunks_retrieved_ref[0] += len(sources)
-            if not context:
-                logger.warning("[RAG/MCP] No chunks retrieved from local-docs server")
-            return context, sources
-    except Exception as mcp_err:  # noqa: BLE001 — MCP is optional; the direct retrieval path below is the fallback
-        logger.warning("[RAG/MCP] local-docs call failed, falling back to direct: %s", mcp_err)
-    return None
-
-
 def get_rag_context(
     message: str,
     doc_processor: Any,
@@ -107,16 +77,6 @@ def get_rag_context(
     scope: Scope,
     knowledge_scope: KnowledgeScope = "local",
 ) -> tuple[str, list[dict[str, Any]]]:
-    if config.MCP_ENABLED and isinstance(scope, str) and knowledge_scope == "local":
-        # No workspace, no MCP: the server now refuses an unscoped search, and
-        # falling through to the direct path keeps the caller's own scoping rules
-        # rather than inventing one here.
-        mcp_result = try_mcp_rag(
-            message, filename_filter, chunks_retrieved_ref, scope
-        )
-        if mcp_result is not None:
-            return mcp_result
-
     results = doc_processor.retrieve_context(
         message, filename_filter=filename_filter or [],
         additional_workspace_ids=additional_workspace_ids,
@@ -152,25 +112,6 @@ def _citation(r: RetrievalResult) -> dict[str, Any]:
 
 def get_web_context(message: str) -> tuple[str, list[dict[str, Any]]]:
     """Return (context_for_prompt, source_entries) for a web-enhanced query."""
-    if config.MCP_ENABLED:
-        try:
-            from ..mcp_client import mcp_registry
-            result = mcp_registry.web_search.call_tool("search", {"query": message})
-            if isinstance(result, dict):
-                context = result.get("context", "")
-                if context:
-                    from ..rag.web_search import to_source_dict
-                    sources = [
-                        to_source_dict(r.get("title", ""), r.get("url", ""))
-                        for r in (result.get("results") or [])
-                        if r.get("url")
-                    ]
-                    return context, sources
-                logger.warning("[ENHANCED/MCP] Web search server returned no results")
-                return "", []
-        except Exception as mcp_err:  # noqa: BLE001 — same for web search
-            logger.warning("[ENHANCED/MCP] web-search call failed, falling back: %s", mcp_err)
-
     from ..rag.web_search import WebSearchProvider, to_source_dict
     searcher = WebSearchProvider()
     web_results = searcher.search(message)
@@ -497,7 +438,7 @@ class ChatService:
         return get_doc_count_cached(self._db, scope)
 
     def conversation_visible(self, conversation_id: str, scope: Scope) -> bool:
-        """Whether *conversation_id* is a live conversation in *scope* (R-3)."""
+        """Whether *conversation_id* is a live conversation in *scope*."""
         return self._db.conversations.document_filter(conversation_id, scope=scope) is not None
 
     async def plan_and_memory(self, fields: dict[str, Any], active_model: str, scope: Scope) -> tuple[Any, str]:

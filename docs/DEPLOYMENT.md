@@ -49,8 +49,6 @@ serving a half-migrated database could serve it without isolation. The error is 
 | `redis` | Cache and rate-limit backend | internal |
 | `ollama` | Local LLM inference | `127.0.0.1:11434` (`OLLAMA_BIND_PORT`) |
 
-The three MCP servers are behind a profile: `docker compose --profile mcp up -d`.
-
 Ports bind to `127.0.0.1` deliberately. Put a TLS proxy in front rather than binding
 `0.0.0.0` — see [TLS](#tls) below.
 
@@ -117,6 +115,9 @@ Memory *reservations* are deliberately not set: a reservation is a soft floor th
 reclaims toward, which would make a service a likelier eviction victim, not a protected one.
 
 ## Upgrade
+
+Read the release's **Upgrading** notes in the [CHANGELOG](../CHANGELOG.md) first: some steps
+come before the pull.
 
 ```bash
 git pull

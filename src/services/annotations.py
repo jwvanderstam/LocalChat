@@ -25,8 +25,8 @@ class AnnotationsService:
     ) -> str | None:
         """The new annotation's id, or None when *scope* holds no such chunk or conversation.
 
-        Row-level security refuses the insert anyway, but as an error, which reached the
-        caller as a 500 (found by R-5's body-borne probes).
+        Row-level security refuses the insert anyway, but as an error the
+        caller would see as a 500.
         """
         if self._db.documents.chunk_by_id(chunk_id, scope=scope) is None:
             return None

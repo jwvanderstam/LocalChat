@@ -180,7 +180,7 @@ class UsersService:
         """
         user = self._db.users.get_by_id(user_id)
         # A deactivated admin manages nothing, so neither counts toward the rule nor is
-        # held by it; counting them let the last active admin be deactivated (R-10).
+        # held by it; counting them would let the last active admin be deactivated.
         if not user or user.get("role") != "admin" or user.get("is_active") is False:
             return False
         return self._db.users.count_active_admins() <= 1

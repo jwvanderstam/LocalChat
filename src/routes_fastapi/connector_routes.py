@@ -199,7 +199,7 @@ def trigger_sync(connector_id: UuidId, request: Request, connectors: Connectors)
     if denied:
         return denied
     # The registry holds every workspace's connectors, so it cannot answer whose this
-    # one is; a sync spends its owner's OAuth token (R-7).
+    # one is; a sync spends its owner's OAuth token.
     if connectors.get(connector_id, get_scope(request)) is None:
         return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
     connector_instance = request.app.state.connector_registry.get(connector_id)

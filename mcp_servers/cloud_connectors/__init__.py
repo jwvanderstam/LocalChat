@@ -1,1 +1,0 @@
-"""Cloud Connectors MCP Server."""

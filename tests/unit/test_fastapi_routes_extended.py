@@ -436,7 +436,6 @@ class TestApiRoutesExtended:
     def test_list_plugins(self):
         client = self._client()
         with patch("src.routes_fastapi.api_routes.config") as mc:
-            mc.MCP_ENABLED = False
             mc.LONG_TERM_MEMORY_ENABLED = False
             mc.WEB_SEARCH_ENABLED = False
             with patch("src.routes_fastapi.api_routes.tool_registry", create=True) as mreg:
@@ -469,7 +468,6 @@ class TestApiRoutesExtended:
             mc.app_state = MagicMock()
             mc.app_state.get_active_model.return_value = None
             mc.WEB_SEARCH_ENABLED = False
-            mc.MCP_ENABLED = False
             resp = client.post(
                 "/api/chat",
                 json={"message": "hello", "use_rag": False, "enhance": False},

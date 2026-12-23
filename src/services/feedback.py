@@ -39,8 +39,8 @@ class FeedbackService:
         """Store a rating and credit or debit the chunks it was about; returns its id.
 
         None, with nothing written, when *scope* lacks any id the rating names. A
-        ``chunk_stats`` row blocks a document's purge, so an unchecked chunk id let a
-        viewer make another workspace's document un-purgeable (R-8). Without *global_tier*,
+        ``chunk_stats`` row blocks a document's purge, so an unchecked chunk id would
+        let a viewer make another workspace's document un-purgeable. Without *global_tier*,
         a chunk of the global tier counts as outside the scope.
         """
         if not self._ids_in_scope(message_id, conversation_id, source_chunk_ids, scope, global_tier):

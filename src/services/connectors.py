@@ -171,7 +171,7 @@ class ConnectorsService:
         """The connector's sync log, or None when *scope* has no such connector.
 
         ``connector_sync_log`` has no workspace and no row-level security, so the
-        connector is looked up in the scope first; the log carries its error text (R-7).
+        connector is looked up in the scope first; the log carries its error text.
         """
         if self._db.connectors.get(connector_id, scope=scope) is None:
             return None
