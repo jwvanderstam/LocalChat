@@ -253,20 +253,14 @@ class TestStatePersistence:
 
         assert second_timestamp != first_timestamp
 
-    def test_handles_save_errors_gracefully(self, temp_dir):
-        """Should handle save errors gracefully."""
-        state_file = os.path.join(temp_dir, "readonly.json")
-        state = AppState(state_file=state_file)
+    def test_a_change_that_cannot_be_written_is_in_use_and_reported(self, temp_dir):
+        state = AppState(state_file=os.path.join(temp_dir, "missing", "state.json"))
+        assert (state.set_active_model("test"), state.get_active_model()) == (False, "test")
+        assert (state.set_rag_param("TOP_K_RESULTS", 7), state.get_rag_param("TOP_K_RESULTS")) == (False, 7)
 
-        # Make directory read-only (simulate permission error)
-        # This test may not work on all systems, so we skip if it fails
-        try:
-            os.chmod(temp_dir, 0o500)
-            state.set_active_model("test")  # Should not raise exception
-        except Exception:
-            pass  # Skip if chmod doesn't work
-        finally:
-            os.chmod(temp_dir, 0o700)  # Restore permissions
+    def test_a_change_that_is_written_is_reported_as_saved(self, temp_dir):
+        state = AppState(state_file=os.path.join(temp_dir, "state.json"))
+        assert (state.set_active_model("test"), state.set_rag_param("TOP_K_RESULTS", 7)) == (True, True)
 
 
 # ============================================================================

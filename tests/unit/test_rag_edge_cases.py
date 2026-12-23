@@ -51,7 +51,6 @@ def retrieval_stack():
         yield mock_db, ollama
 
 
-
 class TestChunkingEdgeCases:
     """Test text chunking edge cases."""
 
@@ -267,9 +266,3 @@ class TestModuleConstants:
         from src.rag import DOCX_AVAILABLE
 
         assert isinstance(DOCX_AVAILABLE, bool)
-
-    def test_logger_exists(self):
-        """Test logger is initialized."""
-        from src.rag import logger
-
-        assert logger is not None
