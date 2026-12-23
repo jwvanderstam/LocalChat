@@ -85,6 +85,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **Keyword search returns the same passages for the same question.** Many passages score
+  equally, and which of them were kept could change when an unrelated document was added.
 - **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
   list was empty, and for the first 5 the health check called a working database down.
 - **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
