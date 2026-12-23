@@ -112,6 +112,7 @@ async def rag_params_set(request: Request, _admin: Annotated[str, Depends(requir
             status_code=400,
         )
 
+    # A list, not a generator: all() would stop at the first failure and skip the rest.
     saved = [config.app_state.set_rag_param(key, value) for key, value in updates.items()]
     if not all(saved):
         return JSONResponse(
