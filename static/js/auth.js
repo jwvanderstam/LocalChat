@@ -86,20 +86,6 @@ function initLoginForm() {
     });
 }
 
-// ---- logout ----------------------------------------------------------------
-
-async function logout() {
-    try {
-        await _originalFetch('/api/logout', { method: 'POST' });
-    } catch (err) {
-        // Ignore: the cookie is cleared server-side on every path, and if the
-        // request never arrived there is nothing to revoke.
-    }
-    window.location.href = LOGIN_PATH;
-}
-
-window.localchatLogout = logout;
-
 // ---- role-aware chrome ------------------------------------------------------
 
 // Elements marked `admin-only` start hidden and are revealed once the server says

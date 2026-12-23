@@ -323,8 +323,8 @@ the benchmark is in ROADMAP P2-1b-iii. This ties the enforcement to pgvector 0.8
 
 **The role is re-applied at every boot, not owned by a migration.** A role is a cluster
 object, so `pg_dump` never carries it, and a restore into a new cluster left the database
-recording 0017 as applied while its role did not exist. `_ensure_extensions_and_tables()`
-now creates the role if missing and re-grants it the tables, which also covers tables a
+recording 0017 as applied while its role did not exist. `Database.initialize()`
+creates the role if missing and re-grants it the tables, which also covers tables a
 later release adds. The application identity therefore needs `CREATEROLE`, or the provider
 must create `localchat_scoped` once — the same requirement 0017 already had.
 

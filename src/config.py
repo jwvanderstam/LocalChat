@@ -524,7 +524,7 @@ VISION_DESCRIBE_PROMPT: str = (
     "used to answer questions about the image."
 )
 
-# Flask settings
+# Uploads
 UPLOAD_FOLDER: str = 'uploads'
 # Prefix for the per-upload staging directory. Each upload gets its own so two of
 # the same filename cannot collide; the prefix is what lets the startup

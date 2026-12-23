@@ -106,15 +106,6 @@ output = "coverage.xml"
 [tool.mypy]
 strict = true
 
-# Until their open change merges.
-[[tool.mypy.overrides]]
-module = ["src.db.connection", "src.security_fastapi"]
-disallow_any_generics = false
-disallow_incomplete_defs = false
-disallow_untyped_defs = false
-warn_return_any = false
-warn_unused_ignores = false
-
 # QP-3 (ROADMAP Initiative 12, ADR-7): the layering, as contracts `lint-imports` checks.
 # Higher layers may import lower ones, never the reverse. QP-5 emptied the exceptions;
 # none may be added.

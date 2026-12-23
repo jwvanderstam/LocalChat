@@ -380,7 +380,7 @@ upstream).
 - **Register `/clear` before `/{id: int}` routes** — FastAPI matches path patterns in order; a literal `/clear` after `/{id}` is shadowed and returns 422.
 - **Don't mock `OllamaClient` at the wrong layer** — mock at the service boundary, not inside RAG internals.
 - **Don't call `os.getenv` in business logic** — every value that skips `config.py` is invisible to config review.
-- **Don't write destructive migrations** — a schema change is an additive Alembic migration (`ADD COLUMN IF NOT EXISTS`); `_ensure_extensions_and_tables()` owns only the base schema. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
+- **Don't write destructive migrations** — a schema change is an additive Alembic migration (`ADD COLUMN IF NOT EXISTS`); Alembic owns the whole schema, base tables included (`0001`). See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 
 ---
 
