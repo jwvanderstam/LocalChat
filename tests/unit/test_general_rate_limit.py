@@ -4,6 +4,7 @@ It reached none for a while: slowapi's middleware could not find the routes of a
 router, and a test on a hand-built application could not see that.
 """
 
+import asyncio
 from collections.abc import Iterator
 from unittest.mock import MagicMock
 
@@ -11,6 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 from limits import parse
 from limits.errors import StorageError
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 
 from src import config
 from src.app_fastapi import create_app
@@ -51,6 +54,32 @@ def test_a_decorated_route_keeps_its_own_limit(client):
     body = {"username": "nobody", "password": "wrong-password"}
     statuses = [client.post("/api/auth/login", json=body).status_code for _ in range(LOGIN + 1)]
     assert statuses.index(429) == LOGIN
+
+
+def test_a_decorated_route_may_allow_more_than_the_general_limit(client, monkeypatch):
+    stricter = Limiter(key_func=get_remote_address, default_limits=["3 per minute"])
+    monkeypatch.setattr(limiter, "_default_limits", stricter._default_limits)
+    body = {"username": "nobody", "password": "wrong-password"}
+    statuses = {client.post("/api/auth/login", json=body).status_code for _ in range(LOGIN)}
+    assert 429 not in statuses
+
+
+def test_counting_does_not_run_on_the_event_loop(client, monkeypatch):
+    """A Redis that hangs would otherwise stop every other request too."""
+    on_the_loop = []
+
+    def hit(*_args, **_kwargs) -> bool:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            on_the_loop.append(False)
+        else:
+            on_the_loop.append(True)
+        return True
+
+    monkeypatch.setattr(limiter._limiter, "hit", hit)
+    client.get("/login")
+    assert on_the_loop == [False]
 
 
 @pytest.mark.parametrize("path", ["/api/health", "/api/status"])
