@@ -8,13 +8,19 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
-from ..models import UuidId
+from ..models import (
+    CreateConversationRequest,
+    DocumentFilterRequest,
+    RenameConversationRequest,
+    UuidId,
+)
 from ..security_fastapi import get_current_user_id, require_admin_dep
 from ..services.conversations import ConversationsService
 from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import conversations_service
 
 logger = get_logger(__name__)
@@ -47,8 +53,10 @@ async def create_conversation(request: Request, conversations: Conversations) ->
     denied = _deny(request, None, "editor")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    title = str(data.get("title", "New Conversation"))[:255].strip() or "New Conversation"
+    body = await read_body(request, CreateConversationRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    title = body.title[:255].strip() or "New Conversation"
     conversation_id = conversations.create(title, get_workspace_id(request))
     return JSONResponse({"id": conversation_id, "title": title}, status_code=201)
 
@@ -159,15 +167,14 @@ async def set_conversation_documents(
     denied = _deny(request, None, "editor")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    filenames = data.get("filenames")
-    if not isinstance(filenames, list) or not all(isinstance(f, str) for f in filenames):
-        return JSONResponse({"error": '"filenames" must be an array of strings'}, status_code=400)
+    body = await read_body(request, DocumentFilterRequest)
+    if isinstance(body, JSONResponse):
+        return body
 
-    updated = conversations.set_document_filter(conversation_id, filenames, get_scope(request))
+    updated = conversations.set_document_filter(conversation_id, body.filenames, get_scope(request))
     if not updated:
         return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
-    return {"conversation_id": conversation_id, "document_filter": filenames}
+    return {"conversation_id": conversation_id, "document_filter": body.filenames}
 
 
 @router.patch("/conversations/{conversation_id}")
@@ -177,15 +184,14 @@ async def update_conversation(
     denied = _deny(request, None, "editor")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    title = str(data.get("title", "")).strip()
-    if not title:
-        return JSONResponse({"error": "Title is required"}, status_code=400)
+    body = await read_body(request, RenameConversationRequest)
+    if isinstance(body, JSONResponse):
+        return body
 
-    updated = conversations.set_title(conversation_id, title, get_scope(request))
+    updated = conversations.set_title(conversation_id, body.title, get_scope(request))
     if not updated:
         return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
-    return {"id": conversation_id, "title": title}
+    return {"id": conversation_id, "title": body.title}
 
 
 @router.delete("/conversations/{conversation_id}/purge")
