@@ -188,23 +188,21 @@ exactly like one that is still true.
   or a deployment where the people who write the documents are not trusted by the people
   who ask about them.
 
-### 13. **Open:** what a password change does not end
+### 13. What a password change does not end
 
 - **What**: setting a password, by the user or by an admin reset, refuses every token issued
   before it: `users.get_role` compares the token's issue time with `users.tokens_valid_after`
-  on every request. Three things outlive the change.
+  on every request. Two things outlive the change.
   - A token issued in the same second as the change, because issue times are whole seconds, or
     by a sign-in with the old password that was already being checked when the change landed.
-  - A workspace API key: it resolves without looking at its creator, so one minted from a
-    stolen session keeps working.
-  - A presence stream (`/api/workspaces/{id}/presence`), which is authorised once, when it
-    opens. It keeps streaming member ids, as it also does after a sign-out or a deactivation.
-- **Status**: the first is accepted, being a window of about a second. The other two are open.
-  The presence stream is to be removed, since no page uses it. A password change is to show the
-  user the active API keys they created, with a way to revoke them. It will not revoke keys by
-  itself, because that would silently break the integrations that use them.
+  - A workspace API key, one minted from a stolen session included.
+- **Why accepted**: the first is a window of about a second. Revoking keys automatically would
+  silently break the integrations that use them.
+- **Compensating control**: after changing their own password, a user sees the live keys they
+  created in Settings → Account, each with a button to revoke it. Revoking needs ownership of
+  the key's workspace; a creator who has lost it asks an owner or an admin.
 - **After a suspected compromise**: reset the password, then revoke the API keys of every
-  workspace the account owns.
+  workspace the account owns. An admin reset shows no list of keys.
 - **Re-review trigger**: a workspace API key that carries more than its workspace.
 
 ### 14. Pillow CVE-2026-137940: no fixed release

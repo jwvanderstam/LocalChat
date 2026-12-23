@@ -133,6 +133,9 @@ session in the same response. Known limits, from the separate review of #524:
 - An admin who resets their own password through `PUT /api/users/{id}` signs themselves
   out with it; the self-service change gives a new session, the admin reset does not (L-4).
 
+Since #600 the presence stream is gone (L-3), and a user who changes their password is shown
+the live API keys they created (L-2). What remains accepted is item 13 in SECURITY.md.
+
 Tests:
 `tests/unit/test_password_change_ends_sessions.py`,
 `tests/integration/test_password_change_ends_sessions.py`. Kept at its number, like items 2

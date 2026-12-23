@@ -76,6 +76,8 @@ REASONS: dict[str, str] = {
     # Authentication and authorisation: they establish the scope, so none exists yet.
     "src/db/workspace_keys.py:WorkspaceKeysRepository.resolve":
         "finding a key's workspace is the point; the hash comparison is constant-time",
+    "src/db/workspace_keys.py:WorkspaceKeysRepository.list_created_by":
+        "a caller's own keys, by the user id of the session that just proved the password",
     "src/db/workspaces.py:WorkspaceMembersRepository.role": "the authorisation check itself",
     "src/db/workspaces.py:WorkspaceMembersRepository.for_user":
         "a caller's own memberships, read by the guard and the workspace switcher; any "
