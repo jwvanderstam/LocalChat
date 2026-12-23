@@ -607,7 +607,7 @@ class TestComputeHealthStatus:
     def _reset_probe():
         from src import monitoring
 
-        monitoring._db_probe["at"] = 0.0
+        monitoring._db_probe["at"] = float("-inf")
         monitoring._db_probe["up"] = False
 
     def test_healthy_when_db_and_ollama_up(self):

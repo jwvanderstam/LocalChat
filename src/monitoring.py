@@ -295,7 +295,8 @@ def _status(healthy: bool) -> str:
 # A health probe that is polled every few seconds must not become load of its own,
 # and must not be so cached that it reports a database that went away minutes ago.
 _DB_PROBE_TTL_SECONDS = 5.0
-_db_probe: dict[str, float | bool] = {'at': 0.0, 'up': False}
+# -inf means never probed: 0.0 would read as "just now" on a host that just booted.
+_db_probe: dict[str, float | bool] = {'at': float('-inf'), 'up': False}
 
 
 def _live_check_database(app: State) -> bool:
