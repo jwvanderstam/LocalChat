@@ -49,15 +49,7 @@ Row-level security is forced on the ten workspace tables (ADR-5, migration `0023
 
 ## Singletons
 
-`ollama_client`, `connector_registry` and `mcp_registry` are module-level instances, created at import in their own modules. Import the instance and don't construct another. `create_app()` also puts `ollama_client` on `app.state`; `bootstrap_app()` does their startup I/O.
-
-## MCP servers
-
-- Domain servers live in `mcp_servers/` and run as separate **uvicorn** processes.
-  (HK-4 ported them from Flask/WSGI to FastAPI/ASGI and switched `docker-compose.yml`
-  from gunicorn to uvicorn; this line kept saying gunicorn until 2026-08-27.)
-- All three implement the `MCPServer` base class from `mcp_servers/base.py` (JSON-RPC 2.0).
-- The main app communicates through `src/mcp_client.py` only — never by direct import of `mcp_servers/`.
+`ollama_client` and `connector_registry` are module-level instances, created at import in their own modules. Import the instance and don't construct another. `create_app()` also puts `ollama_client` on `app.state`; `bootstrap_app()` does their startup I/O.
 
 ## Adding a new feature
 

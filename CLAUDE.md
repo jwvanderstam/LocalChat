@@ -74,8 +74,6 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/memory/` | Long-term memory extraction + vector retrieval |
 | `src/connectors/` | Document sources: local folder, SharePoint, OneDrive, Google Drive, webhook |
 | `src/cache/` | Multi-backend caching with TTLs |
-| `src/mcp_client.py` | MCP HTTP client + circuit breaker |
-| `mcp_servers/` | Domain MCP servers (docs :5001, web :5002, connectors :5003) |
 
 Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 
@@ -103,7 +101,6 @@ Full rules across 5 files in `.claude/rules/` (the plugin rules are under "Plugi
 **Testing** → [`.claude/rules/testing.md`](.claude/rules/testing.md)
 - New modules and non-trivial functions need unit tests. Coverage must not drop.
 - FastAPI routes: use `TestClient` from `fastapi.testclient` with a minimal mounted app.
-- MCP server routes (FastAPI/Starlette, `mcp_servers/base.py`): use `fastapi.testclient.TestClient` against `server.get_asgi_app()`.
 
 **File map** → [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 - Full module index. Update it in the same commit when adding or removing a file.
@@ -244,12 +241,10 @@ unlike the two above, **without** waiting for a track record. That was a deliber
 call: the ticket's own advice was to wait for P2-2b, on the grounds that one green run
 is not a track record and that requiring two-thirds of P2-2 locks in a partial gate.
 The maintainer overrode it. What the job buys is the one thing no other check sees —
-the shipped `docker-compose.yml` and `docker-compose.nginx.yml` booted *together*, with
-`--profile mcp`, and then attacked over the wire. It earned the place before it was ever
-required: writing it found that `--profile mcp` could not start two of its three servers
-at all (`JWT_SECRET_KEY` never reached them, and the image pins `APP_ENV=production`).
+the shipped `docker-compose.yml` and `docker-compose.nginx.yml` booted *together* and
+then attacked over the wire.
 
-It is also the one required check that boots eight containers and drives them through
+It is also the one required check that boots the whole stack and drives it through
 TLS, so it has the most flake surface of the set. If it goes red, read the probe output
 before assuming a regression — and do not relax a probe to clear a run, the same rule
 `perf-canary` carries.

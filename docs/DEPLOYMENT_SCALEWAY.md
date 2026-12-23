@@ -554,7 +554,6 @@ Required — the app raises at startup under `APP_ENV=production` if these are u
 | `OLLAMA_BASE_URL` | The GPU Instance's private address, or leave unreachable for the no-chat pass |
 | `UVICORN_WORKERS` | `1` (already the default) |
 | `SERVER_PORT` | `5000` — matches the Dockerfile's `EXPOSE`; set Scaleway's container port to match |
-| `MCP_ENABLED` | `false` |
 
 Do **not** set `APP_VERSION` — see §6.
 

@@ -71,12 +71,12 @@ def test_overlay_changes_only_ollamas_image_command_healthcheck_and_devices() ->
 
 
 def test_overlay_names_nothing_the_security_smoke_job_probes() -> None:
-    """Proxy trust, the MCP token and the nginx config are the assertions; they stay shipped."""
+    """Proxy trust and the nginx config are the assertions; they stay shipped."""
     text = _OVERLAY.read_text(encoding="utf-8")
     body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     named = [
         k
-        for k in ("TRUSTED_PROXY_IPS", "MCP_AUTH_TOKEN", "networks", "nginx", "environment")
+        for k in ("TRUSTED_PROXY_IPS", "networks", "nginx", "environment")
         if k in body
     ]
     assert named == []
