@@ -275,10 +275,8 @@ KEEP_TABLES_INTACT = True     # Don't split tables across chunks
 
 ## Complete environment variable reference
 
-**Added 2026-08-27.** The sections above were written by hand and covered 45 of the 107
-values `src/config.py` reads. The 65 below were reachable, documented nowhere, and include
-the master switches for web search, tool calling and plugins — every one of them a
-feature you could not discover from this page.
+The variables the sections above do not cover, among them the master switches for web
+search, tool calling and plugins.
 
 Defaults are read from `src/config.py`; where a default is empty the feature is off or the
 credential is absent. `src/config.py` remains the single source of truth — nothing else in
@@ -410,7 +408,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `PLUGINS_DIR` | `plugins` | Directory scanned for plugins |
 | `SCHEDULER_TICK_SECONDS` | `3600` | Interval of the core scheduler's `on_scheduler_tick`; the weekly reranker fine-tune is one of its subscribers, so it runs at most this late |
 | `PLUGIN_<PLUGIN>_<KEY>` | the plugin's declared default | A setting a plugin declares in `PLUGIN_CONFIG`. `<PLUGIN>` is its file name upper-cased, with anything but letters and digits made `_`. Read by `plugin_setting()` in `config.py`; see [plugins/README.md](../plugins/README.md) |
-| `PRESENCE_TTL_SECONDS` | `30` | How long a workspace presence entry stays live |
 | `CONNECTOR_LOCAL_ROOTS` | *(empty)* | Comma-separated absolute directories the `local_folder` connector may watch. **Empty disables that connector type** — see below |
 
 > **`CONNECTOR_LOCAL_ROOTS` empty means off, not unrestricted.** A `local_folder`
@@ -435,11 +432,4 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 
 > **`APP_VERSION` has three defaults, and they must be bumped together.** `src/config.py`,
 > `docker-compose.yml`'s `${APP_VERSION:-...}`, and the row above all carry the number
-> independently. Nothing derives it from the tag, so a release that bumps one and forgets
-> the others produces a deployment that misreports its own version at `GET /api/settings/stats`.
->
-> **That is not hypothetical — it is what happened.** Until 2026-08-31 the three read
-> `1.0.0`, `0.5.0` and `1.0.0` against a `v3.0.0-beta.1` tag: a containerised deployment
-> reported **0.5.0**, a host-run one **1.0.0**, and neither was the version being run.
-> All three now read `3.9.0`, and `tests/unit/test_app_version_is_consistent.py` fails if
-> they diverge again — the drift was silent precisely because no check compared them.
+> independently. `tests/unit/test_app_version_is_consistent.py` fails when they disagree.

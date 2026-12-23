@@ -64,7 +64,7 @@ cases:
     answered_by: the AUTH-3 step of the authentication build plan
 
   - question: What is the Global Knowledge Base and how does a project contribute to it?
-    source: docs/ROADMAP.md
+    source: docs/history/ROADMAP_V3.md
     proof: "Global Knowledge Base"
     answered_by: Initiative 4's two-tier knowledge architecture
 

@@ -40,9 +40,23 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
-
+- **Changing your password shows the API keys you created that still work,** each with a
+  button to revoke it. Keys are not revoked automatically, because integrations such as n8n
+  depend on them. A key someone made from a stolen session no longer goes unnoticed.
+- **The workspace presence stream is removed** (`GET /api/workspaces/{id}/presence`), and
+  `PRESENCE_TTL_SECONDS` with it. No page used it, and an open stream kept sending member ids
+  after a sign-out or a password change.
 - **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
   so an installation set to `require` ran its schema upgrade over whatever the server offered.
+- **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
+  a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
+  was retired. Each sync now checks first. A connector whose creator is retired or no
+  longer a member is deleted, with its sync log and the OAuth token it used, unless another
+  connector of theirs needs that token; a retired account keeps none. Deactivating an account
+  only pauses its connectors until it is active again. The application log records a removal,
+  and the documents stay. A global admin needs no membership. To resume, an owner creates the connector again: it takes over each of those documents when it
+  next syncs the file, instead of importing it twice. Google Drive reports only changes made
+  after connecting, so there a document is taken over when its file next changes.
 
 ### Changed
 
@@ -63,9 +77,20 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+- **Current documents describe only today.** The roadmap lists open, parked and accepted items
+  in about 130 lines instead of 2,340; the v3 plan is kept whole in
+  `docs/history/ROADMAP_V3.md`. `SECURITY.md` lists only risks that still apply, and resolved
+  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Three residual risks that
+  were only noted beside resolved findings are now items 13, 15 and 16.
 
 ### Fixed
 
+- **Chat says so when your documents could not be searched.** With the embedding model down,
+  retrieval returned an empty list, so the chat answered from the model alone and told it no
+  documents matched. The question is now refused, with the reason and the choice to turn RAG
+  off. An API client gets a 503 with that message where it got an ungrounded answer.
+- **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
+  list was empty, and for the first 5 the health check called a working database down.
 - **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
   the documentation promised 60 requests a minute. A client that calls one path more often
   than that now gets a 429, and that includes a webhook connector: a sender that pushes more
@@ -76,6 +101,19 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   slow connection an early click did nothing and the session stayed open. It is a plain form
   now. A browser also loses its session cookie when the server cannot revoke the session;
   before, it landed on the login page still signed in.
+- **A synced document keeps its own name.** Connectors stored every file under a random
+  temporary name (`tmpab12cd.docx`), so each change added another document and a deletion at
+  the source removed none. Documents already stored under such a name are not renamed; retire
+  them by hand after the next sync. A file whose name another document in the workspace
+  already has, such as an upload or a file in another folder, is stored beside it as
+  `name (1a2b3c4d).docx` and never replaces it. A file renamed at the source renames its
+  document. Uploading over a synced document makes it an upload, which no sync touches.
+- **A local folder that cannot be read no longer empties the workspace.** An unreadable folder
+  looked like an empty one, so every document from it was retired. The sync now fails and is
+  tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
+  subfolder keeps its documents while the rest syncs.
+- **One failing connector no longer stops the others.** An unexpected error in a sync ended
+  the worker until the next restart.
 
 ## [3.9.0] — 2026-12-03
 

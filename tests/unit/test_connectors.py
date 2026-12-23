@@ -8,7 +8,9 @@ Covers:
 - SyncWorker: _is_due, _handle_delete, _handle_event (added/modified), oversized file skipped
 """
 
+import hashlib
 import os
+import tempfile
 import time
 from unittest.mock import MagicMock, patch
 
@@ -61,6 +63,108 @@ class TestLocalFolderConnector:
     def test_list_sources_empty_dir(self, tmp_path):
         c = self._make(str(tmp_path))
         assert c.list_sources() == []
+
+    def test_a_folder_unreadable_for_one_poll_deletes_nothing(self, tmp_path):
+        folder, away = tmp_path / "docs", tmp_path / "away"
+        folder.mkdir()
+        (folder / "a.txt").write_text("a")
+        c = self._make(str(folder))
+        assert [e.event_type for e in c.poll()] == [EventType.ADDED]
+        folder.rename(away)
+        with pytest.raises(OSError):
+            c.poll()
+        away.rename(folder)
+        assert c.poll() == []
+
+    def test_an_unreadable_subfolder_keeps_its_files_and_stops_nothing_else(
+        self, tmp_path, monkeypatch
+    ):
+        locked = tmp_path / "locked"
+        locked.mkdir()
+        (locked / "kept.txt").write_text("k")
+        gone = tmp_path / "gone.txt"
+        gone.write_text("g")
+        c = self._make(str(tmp_path))
+        c.poll()
+        scandir = os.scandir
+
+        def refuse(path):
+            if str(path) == str(locked):
+                raise PermissionError(13, "Permission denied", str(path))
+            return scandir(path)
+
+        monkeypatch.setattr(os, "scandir", refuse)
+        gone.unlink()
+        (tmp_path / "new.txt").write_text("n")
+        during = [(e.event_type, e.source.filename) for e in c.poll()]
+        monkeypatch.undo()
+        (locked / "kept.txt").unlink()
+        after = [(e.event_type, e.source.filename) for e in c.poll()]
+        assert (during, after) == (
+            [(EventType.ADDED, "new.txt"), (EventType.DELETED, "gone.txt")],
+            [(EventType.DELETED, "kept.txt")],
+        )
+
+    @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
+    def test_an_empty_mount_point_left_by_a_lost_volume_deletes_nothing(self, tmp_path):
+        volume, mount = tmp_path / "volume", tmp_path / "mount"
+        volume.mkdir()
+        (volume / "a.txt").write_text("a")
+        mount.symlink_to(volume)
+        c = self._make(str(mount))
+        c.poll()
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+            mount.unlink()
+            mount.symlink_to(other)
+            with pytest.raises(OSError, match="not mounted"):
+                c.poll()
+            mount.unlink()
+        mount.symlink_to(volume)
+        assert c.poll() == []
+        (volume / "a.txt").unlink()
+        assert [e.event_type for e in c.poll()] == [EventType.DELETED]
+
+    @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
+    def test_a_volume_lost_during_the_scan_deletes_nothing(self, tmp_path, monkeypatch):
+        volume, mount = tmp_path / "volume", tmp_path / "mount"
+        volume.mkdir()
+        (volume / "a.txt").write_text("a")
+        mount.symlink_to(volume)
+        c = self._make(str(mount))
+        c.poll()
+        scandir = os.scandir
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+
+            def lose_the_volume(path):
+                mount.unlink()
+                mount.symlink_to(other)
+                return scandir(path)
+
+            monkeypatch.setattr(os, "scandir", lose_the_volume)
+            with pytest.raises(OSError, match="during the scan"):
+                c.poll()
+            monkeypatch.undo()
+            mount.unlink()
+        mount.symlink_to(volume)
+        assert c.poll() == []
+
+    def test_a_file_that_vanishes_during_the_scan_does_not_hide_the_others(self, tmp_path):
+        (tmp_path / "a.txt").write_text("a")
+        (tmp_path / "gone.txt").symlink_to(tmp_path / "nowhere")
+        assert [s.filename for s in self._make(str(tmp_path)).list_sources()] == ["a.txt"]
+
+    def test_a_flat_scan_leaves_subfolders_out(self, tmp_path):
+        (tmp_path / "a.txt").write_text("a")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "b.txt").write_text("b")
+        found = {
+            recursive: sorted(
+                s.filename for s in LocalFolderConnector(
+                    {"path": str(tmp_path), "recursive": recursive}).list_sources()
+            )
+            for recursive in (True, False)
+        }
+        assert found == {True: ["a.txt", "b.txt"], False: ["a.txt"]}
 
     def test_list_sources_finds_supported_file(self, tmp_path):
         f = tmp_path / "doc.txt"
@@ -369,15 +473,59 @@ class TestSyncWorker:
         w._next_run["c1"] = time.monotonic() + 900
         assert w._is_due(connector) is False
 
+    def test_a_failed_creator_check_syncs_nothing_and_keeps_the_connector(self):
+        w = self._make_worker()
+        w._db.connectors.interval.return_value = 900
+        w._db.connectors.remove_abandoned.side_effect = RuntimeError("database gone")
+        connector = MagicMock(connector_id="c-1")
+        with pytest.raises(RuntimeError, match="database gone"):
+            w._sync_one(connector)
+        connector.poll.assert_not_called()
+        w._registry.remove.assert_not_called()
+
+    def test_an_interval_of_zero_does_not_sync_on_every_tick(self):
+        w = self._make_worker()
+        w._db.connectors.remove_abandoned.return_value = []
+        w._db.connectors.interval.return_value = 0
+        connector = MagicMock(connector_id="c-1")
+        connector.poll.return_value = []
+        w._sync_one(connector)
+        assert (connector.poll.call_count, w._is_due(connector)) == (1, False)
+
+    def test_one_failing_sync_does_not_end_the_worker(self):
+        broken, healthy = MagicMock(connector_id="broken"), MagicMock(connector_id="healthy")
+        w = self._make_worker()
+        w._registry.all_instances.return_value = [broken, healthy]
+        synced = []
+
+        def sync(connector):
+            synced.append(connector.connector_id)
+            if connector is broken:
+                raise RuntimeError("foreign key violation")
+            w._stop_event.set()
+
+        w._sync_one = sync
+        w._loop()
+        assert synced == ["broken", "healthy"]
+
+    def test_a_connector_the_database_no_longer_has_is_not_synced(self):
+        w = self._make_worker()
+        w._db.connectors.interval.return_value = None
+        w._db.connectors.remove_abandoned.return_value = []
+        connector = MagicMock(connector_id="c-1")
+        w._sync_one(connector)
+        connector.poll.assert_not_called()
+
     def test_handle_delete_is_bound_to_the_connector_its_workspace_and_its_owner(self):
         mock_db = MagicMock()
-        mock_db.connectors.retire_document_by_filename.return_value = True
+        mock_db.connectors.retire_document.return_value = True
         w = self._make_worker(db=mock_db)
         connector = MagicMock(connector_id="c-1", workspace_id="ws-a", owner_user_id="u-1")
         source = DocumentSource(source_id="/path/file.txt", filename="file.txt")
         w._handle_delete(connector, source)
-        mock_db.connectors.retire_document_by_filename.assert_called_once_with(
-            "file.txt", source_id="c-1", deleted_by="u-1", scope="ws-a"
+        mock_db.connectors.retire_document.assert_called_once_with(
+            hashlib.sha256(b"/path/file.txt").hexdigest(), "file.txt",
+            source_id="c-1", deleted_by="u-1", scope="ws-a",
         )
 
     def test_handle_delete_retires_nothing_for_a_connector_without_a_workspace(self):
@@ -385,7 +533,7 @@ class TestSyncWorker:
         w = self._make_worker(db=mock_db)
         connector = MagicMock(connector_id="c-1", workspace_id=None, owner_user_id="u-1")
         w._handle_delete(connector, DocumentSource(source_id="f", filename="file.txt"))
-        mock_db.connectors.retire_document_by_filename.assert_not_called()
+        mock_db.connectors.retire_document.assert_not_called()
 
     def test_handle_event_added_calls_ingest(self, tmp_path):
         mock_processor = MagicMock()

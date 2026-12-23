@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from src.exceptions import EmbeddingGenerationError
 from src.utils.scope import ALL_WORKSPACES
 
 # Mark all tests
@@ -494,22 +495,20 @@ class TestContextRetrieval:
         assert isinstance(results, list)
 
     def test_retrieve_context_no_embedding_model(self, doc_processor, mock_db, mock_ollama):
-        """Should handle no embedding model available."""
+        """Nothing was searched, so the answer is an error rather than an empty list."""
         mock_ollama.get_embedding_model.return_value = None
 
-        results = doc_processor.retrieve_context("test query", scope=ALL_WORKSPACES)
-
-        assert results == []
+        with pytest.raises(EmbeddingGenerationError):
+            doc_processor.retrieve_context("test query", scope=ALL_WORKSPACES)
 
     def test_retrieve_context_embedding_failure(self, doc_processor, mock_db, mock_ollama):
-        """Should handle embedding generation failure."""
+        """The same when the model is there and does not answer."""
         mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
         mock_ollama.generate_embedding.return_value = (False, [])
         with patch('src.rag.retrieval.embedding_cache') as mock_cache:
             mock_cache.get.return_value = None  # prevent cross-test cache hit
-            results = doc_processor.retrieve_context("test query", scope=ALL_WORKSPACES)
-
-        assert results == []
+            with pytest.raises(EmbeddingGenerationError):
+                doc_processor.retrieve_context("test query", scope=ALL_WORKSPACES)
 
 
 # ============================================================================

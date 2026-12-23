@@ -20,6 +20,7 @@ from ..security_fastapi import (
     require_auth,
 )
 from ..services import chat
+from ..services.errors import ServiceError
 from ..utils.caller import RequestCaller, bind_request_caller, reset_request_caller
 from ..utils.logging_config import get_logger
 from ..utils.scope import (
@@ -381,6 +382,8 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         # answer 500 instead of 422. include_url drops a docs link of no use here.
         details = exc.errors(include_context=False, include_url=False)
         return JSONResponse({"error": "ValidationError", "success": False, "message": "Invalid request", "details": details}, status_code=422)
+    except ServiceError as exc:
+        return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
     except exceptions.LocalChatException as exc:
         return JSONResponse({"success": False, "message": exc.message}, status_code=500)
     except Exception:
