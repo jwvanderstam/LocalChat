@@ -216,4 +216,4 @@ class TestCatalogueOrder:
 
         slugs = [slug for slug, _ in _CATALOGUE]
         assert len(slugs) == len(set(slugs)), "duplicate slug in the catalogue"
-        assert len(slugs) == 34  # docs/ANSWER_QUALITY.md joined 2026-12-23
+        assert len(slugs) == 37

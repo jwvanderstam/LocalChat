@@ -116,32 +116,38 @@ class LocalFolderConnector(BaseConnector):
             metadata={"full_path": file_path},
         )
 
-    def _scan(self) -> _Snapshot:
-        """Scan the watched folder and return {path: mtime}."""
+    def _scan(self, previous: _Snapshot) -> _Snapshot:
+        """Scan the watched folder and return {path: mtime}.
+
+        A file missing from the snapshot is reported as deleted, and what cannot be read has
+        deleted nothing. So an unreadable watched folder raises OSError, and an unreadable
+        subfolder or file keeps its entries from *previous*.
+        """
         root = self.config.get("path", "")
+        snapshot: _Snapshot = {}
         recursive = self.config.get("recursive", True)
-        try:
-            if recursive:
-                return self._scan_recursive(root)
-            return self._scan_flat(root)
-        except OSError as e:
-            logger.warning(f"[LocalFolder] Scan error: {e}")
-            return {}
 
-    def _scan_recursive(self, root: str) -> _Snapshot:
-        snapshot: _Snapshot = {}
-        for dirpath, _dirs, filenames in os.walk(root):
-            for fname in filenames:
-                full = os.path.join(dirpath, fname)
-                if self._is_watched(full):
-                    snapshot[full] = os.stat(full).st_mtime
-        return snapshot
+        def keep(error: OSError) -> None:
+            unread = str(error.filename)
+            if unread == root:
+                raise error
+            if isinstance(error, FileNotFoundError):
+                return  # deleted since it was listed, or a dangling link
+            logger.warning(f"[LocalFolder] Cannot read {unread}: {error.strerror}")
+            snapshot.update({
+                path: mtime for path, mtime in previous.items()
+                if path == unread or path.startswith(os.path.join(unread, ""))
+            })
 
-    def _scan_flat(self, root: str) -> _Snapshot:
-        snapshot: _Snapshot = {}
-        for entry in os.scandir(root):
-            if entry.is_file() and self._is_watched(entry.path):
-                snapshot[entry.path] = entry.stat().st_mtime
+        for dirpath, dirs, filenames in os.walk(root, onerror=keep):
+            if not recursive:
+                dirs.clear()
+            for path in (os.path.join(dirpath, name) for name in filenames):
+                if self._is_watched(path):
+                    try:
+                        snapshot[path] = os.stat(path).st_mtime
+                    except OSError as error:
+                        keep(error)
         return snapshot
 
     # ------------------------------------------------------------------
@@ -149,13 +155,18 @@ class LocalFolderConnector(BaseConnector):
     # ------------------------------------------------------------------
 
     def list_sources(self) -> list[DocumentSource]:
-        return [self._build_source(p) for p in self._scan()]
+        return [self._build_source(p) for p in self._scan({})]
 
     def poll(self) -> list[DocumentEvent]:
         """Diff current snapshot against the stored one; return change events."""
         previous: _Snapshot = getattr(self, "_snapshot", {})
-        current = self._scan()
-        self._snapshot: _Snapshot = current
+        root = self.config.get("path", "")
+        device = os.stat(root).st_dev
+        current = self._scan(previous)
+        if os.stat(root).st_dev != device:
+            raise OSError(f"{root} moved to another device during the scan")
+        if previous and not current and device != self._device:
+            raise OSError(f"{root} is empty and on another device: its volume is not mounted")
 
         events: list[DocumentEvent] = []
 
@@ -172,6 +183,8 @@ class LocalFolderConnector(BaseConnector):
                     DocumentSource(source_id=path, filename=os.path.basename(path)),
                 ))
 
+        self._snapshot: _Snapshot = current
+        self._device: int = device
         if events:
             logger.info(f"[LocalFolder] {len(events)} event(s) from {self.config.get('path')}")
         return events

@@ -15,6 +15,24 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   whether answers are correct. It shows what it would send and sends nothing until you type the
   key. The documents and the retrieved passages stay on the machine.
 - **[Measure and improve answers](docs/ANSWER_QUALITY.md),** a guide to the evaluation.
+- **Other AI assistants can search a workspace, over MCP.** `POST /mcp` offers one read-only
+  tool, `search_documents`, to any Model Context Protocol client that holds a workspace API
+  key. It runs inside the application, on the existing retrieval and permissions: no extra
+  container, setting or credential. It is unrelated to the servers removed below, which
+  LocalChat used to call itself. How to connect, and when passages leave the machine:
+  [docs/MCP.md](docs/MCP.md).
+
+### Removed
+
+- **The MCP servers.** Compose handed two of the three the database owner's password, a
+  superuser, and all three the application's signing keys. None of them worked there:
+  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
+  could not load the configuration without a password it was not given. Chat fell back to
+  searching in-process every time, so nothing it does changes. Gone with them are
+  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
+  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
+  profile, remove its containers before you pull, or they keep running with those credentials:
+  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
 
 ### Security
 
@@ -30,12 +48,23 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   runs that server. The bump brings huggingface-hub 2.8 with it.
 - **Pillow CVE-2026-137940 is suppressed in the dependency scan.** No fixed release exists,
   and nothing here calls the affected `ImageMath`; see SECURITY.md item 14.
+- **Changing your password shows the API keys you created that still work,** each with a
+  button to revoke it. Keys are not revoked automatically, because integrations such as n8n
+  depend on them. A key someone made from a stolen session no longer goes unnoticed.
+- **The workspace presence stream is removed** (`GET /api/workspaces/{id}/presence`), and
+  `PRESENCE_TTL_SECONDS` with it. No page used it, and an open stream kept sending member ids
+  after a sign-out or a password change.
 - **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
   so an installation set to `require` ran its schema upgrade over whatever the server offered.
-
-### Fixed
-
-- **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
+- **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
+  a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
+  was retired. Each sync now checks first. A connector whose creator is retired or no
+  longer a member is deleted, with its sync log and the OAuth token it used, unless another
+  connector of theirs needs that token; a retired account keeps none. Deactivating an account
+  only pauses its connectors until it is active again. The application log records a removal,
+  and the documents stay. A global admin needs no membership. To resume, an owner creates the connector again: it takes over each of those documents when it
+  next syncs the file, instead of importing it twice. Google Drive reports only changes made
+  after connecting, so there a document is taken over when its file next changes.
 
 ### Changed
 
@@ -56,13 +85,42 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+- **Current documents describe only today.** The roadmap lists open, parked and accepted items
+  in about 130 lines instead of 2,340; the v3 plan is kept whole in
+  `docs/history/ROADMAP_V3.md`. `SECURITY.md` lists only risks that still apply, and resolved
+  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Three residual risks that
+  were only noted beside resolved findings are now items 13, 15 and 16.
 
 ### Fixed
 
+- **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
+- **`eval_answers.py run` records a failure when the embedding model does not answer.** It
+  counted the question as a passage that search had missed.
+- **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
+  list was empty, and for the first 5 the health check called a working database down.
+- **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
+  the documentation promised 60 requests a minute. A client that calls one path more often
+  than that now gets a 429, and that includes a webhook connector: a sender that pushes more
+  than 60 events a minute and does not retry loses some. Raise the setting if you need more. `/api/health` and
+  `/api/status` stay unlimited. When Redis is down, limits are counted in memory instead of
+  failing the request.
 - **Sign out works before the page has finished loading.** The link needed a script, so on a
   slow connection an early click did nothing and the session stayed open. It is a plain form
   now. A browser also loses its session cookie when the server cannot revoke the session;
   before, it landed on the login page still signed in.
+- **A synced document keeps its own name.** Connectors stored every file under a random
+  temporary name (`tmpab12cd.docx`), so each change added another document and a deletion at
+  the source removed none. Documents already stored under such a name are not renamed; retire
+  them by hand after the next sync. A file whose name another document in the workspace
+  already has, such as an upload or a file in another folder, is stored beside it as
+  `name (1a2b3c4d).docx` and never replaces it. A file renamed at the source renames its
+  document. Uploading over a synced document makes it an upload, which no sync touches.
+- **A local folder that cannot be read no longer empties the workspace.** An unreadable folder
+  looked like an empty one, so every document from it was retired. The sync now fails and is
+  tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
+  subfolder keeps its documents while the rest syncs.
+- **One failing connector no longer stops the others.** An unexpected error in a sync ended
+  the worker until the next restart.
 
 ## [3.9.0] — 2026-12-03
 

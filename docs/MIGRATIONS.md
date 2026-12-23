@@ -46,11 +46,6 @@ migrations/
     0023_qp5_force_row_level_security.py      QP-5: drops 0021's policy, FORCE row-level security  ← current head
 ```
 
-> **This listing stopped at `0004` until 2026-08-27**, while twelve more migrations had
-> landed. A reader counting migrations here would have found four and the chain had
-> sixteen. `.claude/rules/file-map.md` carried all sixteen throughout — two catalogues of
-> the same directory, one maintained and one not, which is the argument for having one.
-
 ## Running migrations manually
 
 From the project root:
@@ -120,12 +115,11 @@ alembic upgrade head             # expect "Running upgrade X -> Y"
 alembic current                  # expect your new revision
 ```
 
-Run these before pushing. CI does execute the chain now —
-`tests/integration/test_migrations_apply.py` (TQ-5b) applies it against a real database in
+Run these before pushing. CI executes the chain:
+`tests/integration/test_migrations_apply.py` applies it against a real database in
 the required `integration-tests` job, judged by **exit status**, and asserts that a second
-run applies nothing. *(This paragraph said no CI job executed migrations until 2026-09-08;
-that was true when it was written and TQ-5b has since closed the gap.)* The local check is
-still the faster way to find a bad revision number, and the only one that finds it before
+run applies nothing. The local check is
+the faster way to find a bad revision number, and the only one that finds it before
 the push.
 
 ## Upgrade path for existing installations

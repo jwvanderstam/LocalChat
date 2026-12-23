@@ -414,6 +414,8 @@ How LocalChat's limiter is wired (`src/config.py`, `src/app_fastapi.py`,
 - **`TRUSTED_PROXY_IPS=""`** (the safe default) makes every caller key on Scaleway's ingress
   address, collapsing all users into one shared bucket. On a 25-user appliance that is a
   real availability problem: one active user can exhaust the shared login budget for everyone.
+  The general limit is shared in the same way: all users together get 60 requests a minute
+  per path. Raise `RATELIMIT_GENERAL` when that is too few.
 - **There is no IP-range middle ground.** Serverless Containers ingress addresses are
   explicitly documented as unpredictable. Even fixed prefixes would not help — the problem is
   not *which* peer to trust, it is that the trusted peer does not verify what it forwards.
@@ -554,7 +556,6 @@ Required — the app raises at startup under `APP_ENV=production` if these are u
 | `OLLAMA_BASE_URL` | The GPU Instance's private address, or leave unreachable for the no-chat pass |
 | `UVICORN_WORKERS` | `1` (already the default) |
 | `SERVER_PORT` | `5000` — matches the Dockerfile's `EXPOSE`; set Scaleway's container port to match |
-| `MCP_ENABLED` | `false` |
 
 Do **not** set `APP_VERSION` — see §6.
 

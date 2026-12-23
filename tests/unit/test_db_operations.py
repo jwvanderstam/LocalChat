@@ -253,7 +253,7 @@ class TestDocumentOperations:
 
             db_module.db.documents.update(
                 3, content="new content", content_hash="newhash",
-                scope=ALL_WORKSPACES,
+                source_id=None, scope=ALL_WORKSPACES,
             )
 
             args, params = mock_cursor.execute.call_args[0]
@@ -270,7 +270,7 @@ class TestDocumentOperations:
         mock_conn.cursor.return_value.__exit__.return_value = None
 
         with patch.object(db_module.db, 'get_connection') as mock_get_conn:
-            db_module.db.documents.update(3, content="new content", conn=mock_conn, scope=ALL_WORKSPACES)
+            db_module.db.documents.update(3, content="new content", conn=mock_conn, source_id=None, scope=ALL_WORKSPACES)
 
             mock_conn.commit.assert_not_called()
             mock_get_conn.assert_not_called()

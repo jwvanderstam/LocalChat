@@ -1,6 +1,6 @@
 # Roadmap log
 
-Dated notes on how [the roadmap](../ROADMAP.md) changed: sprints completed, work re-ordered,
+Dated notes on how [the v3 roadmap](ROADMAP_V3.md) changed: sprints completed, work re-ordered,
 tickets added or re-scoped. They sat under the Sprint Plan table until 2026-10-04 (ROADMAP
 P2-7) and are kept here verbatim, in the order they had there, which is roughly newest first.
 Like everything in `history/`, they describe the plan as it was when written.

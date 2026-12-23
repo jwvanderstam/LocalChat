@@ -20,6 +20,9 @@ from src import monitoring
 
 pytestmark = pytest.mark.unit
 
+#: The probe as the module declares it, read before any test has run one.
+_NEVER_PROBED = dict(getattr(monitoring, "_db_probe", {}))
+
 
 @pytest.fixture(autouse=True)
 def _clear_probe_cache():
@@ -31,10 +34,10 @@ def _clear_probe_cache():
     """
     cache = getattr(monitoring, "_db_probe", None)
     if cache is not None:
-        cache["at"], cache["up"] = 0.0, False
+        cache.update(_NEVER_PROBED)
     yield
     if cache is not None:
-        cache["at"], cache["up"] = 0.0, False
+        cache.update(_NEVER_PROBED)
 
 
 def _app(*, boot_ok=True, query=None):
@@ -62,6 +65,15 @@ def _app(*, boot_ok=True, query=None):
 
 
 class TestAReachableDatabase:
+    def test_is_probed_on_a_host_that_just_booted(self, monkeypatch):
+        """The clock starts near zero there, so a first probe "at 0" looked recent."""
+        monkeypatch.setattr(monitoring, "monotonic", lambda: 1.0)
+        app, _calls = _app()
+
+        _status, _code, checks = monitoring.compute_health_status(app)
+
+        assert checks["database"] == {"status": "up", "healthy": True}
+
     def test_reports_up_and_actually_queries(self):
         app, calls = _app()
 

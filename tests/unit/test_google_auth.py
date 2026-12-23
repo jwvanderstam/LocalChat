@@ -43,7 +43,7 @@ class TestGetValidGoogleAccessToken:
         result = get_valid_google_access_token("user-1", db)
 
         assert result == 'valid-token'
-        db.oauth_tokens.upsert.assert_not_called()
+        db.oauth_tokens.refresh.assert_not_called()
 
     def test_treats_token_within_60s_buffer_as_expired(self):
         db = Mock()
@@ -161,8 +161,8 @@ class TestGetValidGoogleAccessToken:
             result = get_valid_google_access_token("user-1", db)
 
         assert result == 'new-access-token'
-        db.oauth_tokens.upsert.assert_called_once()
-        _, kwargs = db.oauth_tokens.upsert.call_args
+        db.oauth_tokens.refresh.assert_called_once()
+        _, kwargs = db.oauth_tokens.refresh.call_args
         assert kwargs['user_id'] == 'user-1'
         assert kwargs['provider'] == 'google'
         assert kwargs['access_token'] == 'new-access-token'
@@ -210,5 +210,5 @@ class TestGetValidGoogleAccessToken:
             result = get_valid_google_access_token("user-1", db)
 
         assert result == 'new-token'
-        _, kwargs = db.oauth_tokens.upsert.call_args
+        _, kwargs = db.oauth_tokens.refresh.call_args
         assert kwargs['expires_at'] > datetime.now(UTC) + timedelta(seconds=3000)

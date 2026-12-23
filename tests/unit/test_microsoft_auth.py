@@ -43,7 +43,7 @@ class TestGetValidAccessToken:
         result = get_valid_access_token("user-1", db)
 
         assert result == 'valid-token'
-        db.oauth_tokens.upsert.assert_not_called()
+        db.oauth_tokens.refresh.assert_not_called()
 
     def test_treats_token_within_60s_buffer_as_expired(self):
         db = Mock()
@@ -162,8 +162,8 @@ class TestGetValidAccessToken:
             result = get_valid_access_token("user-1", db)
 
         assert result == 'new-access-token'
-        db.oauth_tokens.upsert.assert_called_once()
-        _, kwargs = db.oauth_tokens.upsert.call_args
+        db.oauth_tokens.refresh.assert_called_once()
+        _, kwargs = db.oauth_tokens.refresh.call_args
         assert kwargs['user_id'] == 'user-1'
         assert kwargs['provider'] == 'microsoft'
         assert kwargs['access_token'] == 'new-access-token'
@@ -185,7 +185,7 @@ class TestGetValidAccessToken:
 
             get_valid_access_token("user-1", db)
 
-        _, kwargs = db.oauth_tokens.upsert.call_args
+        _, kwargs = db.oauth_tokens.refresh.call_args
         assert kwargs['refresh_token'] == 'original-refresh'
 
     def test_refresh_request_uses_configured_tenant_and_credentials(self):

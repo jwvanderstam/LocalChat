@@ -30,6 +30,7 @@ jobs. Which one you need depends on what you are doing right now, not on the top
 | [Operations](OPERATIONS.md) | Backup, restore, routine maintenance |
 | [Migrations](MIGRATIONS.md) | Applying, writing or rolling back a schema change |
 | [Workspace API keys](WORKSPACE_API_KEYS.md) | Giving a bot or workflow scoped access to one workspace |
+| [Use LocalChat from another AI assistant](MCP.md) | Letting Claude Code, LM Studio or another MCP client search a workspace |
 | [Connect a Discord bot with n8n](n8n-discord-setup.md) | Wiring an external chat client to the API |
 | [Measure and improve answers](ANSWER_QUALITY.md) | Finding out how good the answers on your own documents are, and what would improve them |
 | [Integration tests](INTEGRATION_TESTS.md) | Running the suites that need real services |
@@ -59,8 +60,10 @@ and are not updated when the code moves on.
 |---|---|
 | [Architecture decisions](ADR.md) | What was decided, and what would reopen it |
 | [Lessons learned](history/LESSONS_LEARNED.md) | How the design got here, chronologically |
-| [Roadmap](ROADMAP.md) | What is planned and in what order |
+| [Roadmap](ROADMAP.md) | What is open, what is parked, and which debt is accepted |
 | [Changelog](../CHANGELOG.md) | What each release changed, and why |
+| [Roadmap v3](history/ROADMAP_V3.md) | What each past ticket set out to do, and what came of it |
+| [Security register](history/SECURITY_REGISTER.md) | What past security reviews found, and where each fix landed |
 | [Roadmap log](history/ROADMAP_LOG.md) | How the plan changed: sprints completed, work re-ordered |
 | [Production plan](history/PRODUCTION_PLAN.md) | The August 2026 hardening plan and its eight exit criteria, all met on 2026-08-31 |
 | [Authentication plan](history/AUTH_PLAN.md) | How local login, OIDC and the bypasses fit together |

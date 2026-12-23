@@ -2,9 +2,9 @@
 
 CONFIGURATION.md is the configuration reference, and on 2026-08-27 it documented 45 of
 the 107 values config.py actually read. The 62 it missed were not obscure: they included
-`WEB_SEARCH_ENABLED`, `TOOL_CALLING_ENABLED`, `GRAPH_RAG_ENABLED`, `MCP_ENABLED`,
+`WEB_SEARCH_ENABLED`, `TOOL_CALLING_ENABLED`, `GRAPH_RAG_ENABLED`,
 `PLUGINS_ENABLED`, `MODEL_ROUTER_ENABLED` and `CLOUD_FALLBACK_ENABLED` — the master
-switches for seven subsystems. A reader could not discover those features existed.
+switches for whole subsystems. A reader could not discover those features existed.
 
 The architecture rule that all configuration lives in `src/config.py` is enforced by
 review; that the reference *describes* it was enforced by nothing. This is that check.

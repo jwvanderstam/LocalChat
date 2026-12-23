@@ -599,10 +599,11 @@ def cmd_run(args: argparse.Namespace) -> None:
     loop = asyncio.new_event_loop()
 
     def measure(case: dict[str, Any]) -> dict[str, Any]:
-        # What chat.get_rag_context does with MCP off, unrolled to keep each chunk's score.
+        # What chat.get_rag_context does, unrolled to keep each chunk's score.
         # The whole eval corpus, as before #406 made the scope a required argument —
         # this call was left without one, and `run` failed on its first case.
-        retrieved = doc_processor.retrieve_context(case["question"], scope=ALL_WORKSPACES)
+        # Strict: an embedding model that is down would otherwise score as a passage search missed.
+        retrieved = doc_processor.retrieve_context(case["question"], scope=ALL_WORKSPACES, strict=True)
         context = doc_processor.format_context_for_llm(retrieved, max_length=config.MAX_CONTEXT_LENGTH)
         scored = [
             (r.filename, r.metadata["rerank_score"] if r.metadata.get("rerank_score") is not None

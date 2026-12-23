@@ -572,3 +572,25 @@ def test_a_draft_is_json_because_the_review_page_opens_nothing_else(monkeypatch,
     [case] = json.loads(out.read_text(encoding="utf-8"))["cases"]
     assert (case["status"], case["source"], case["proof"]) == (
         "pending", "contract.txt", "notice period is ninety days")
+
+
+def test_a_question_that_cannot_be_embedded_is_a_failed_case_not_a_missed_passage(monkeypatch, tmp_path):
+    import json
+
+    from src.db import db
+
+    cases, out = tmp_path / "cases.json", tmp_path / "run.json"
+    cases.write_text(json.dumps({"cases": [{
+        "id": 1, "status": "accepted", "question": "q", "reference_answer": "r", "source": "s", "proof": "p"}]}))
+    monkeypatch.setattr(db, "initialize", lambda: (True, ""))
+    # The real retriever, with an Ollama that has no embedding model to offer.
+    monkeypatch.setattr(
+        "src.rag.retrieval.ollama_client.get_embedding_model", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", [
+        "eval_answers.py", "run", "--corpus", str(tmp_path), "--cases", str(cases),
+        "--out", str(out), "--retrieval-only"])
+    with pytest.raises(SystemExit, match="1 case"):
+        ev.main()
+    written = json.loads(out.read_text())
+    assert [f["id"] for f in written["run"]["failed"]] == [1]
+    assert written["results"] == []
