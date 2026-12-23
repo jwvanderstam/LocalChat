@@ -72,6 +72,8 @@ on the `Authorization` header.
 **You do not send `X-Workspace-ID`.** The key already names its workspace, and that
 value wins over anything the client sends — see below.
 
+The same key lets an AI assistant search the workspace over [MCP](MCP.md).
+
 ## What a key can and cannot do
 
 | | |
