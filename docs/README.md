@@ -30,6 +30,7 @@ jobs. Which one you need depends on what you are doing right now, not on the top
 | [Operations](OPERATIONS.md) | Backup, restore, routine maintenance |
 | [Migrations](MIGRATIONS.md) | Applying, writing or rolling back a schema change |
 | [Workspace API keys](WORKSPACE_API_KEYS.md) | Giving a bot or workflow scoped access to one workspace |
+| [Use LocalChat from another AI assistant](MCP.md) | Letting Claude Code, LM Studio or another MCP client search a workspace |
 | [Connect a Discord bot with n8n](n8n-discord-setup.md) | Wiring an external chat client to the API |
 | [Integration tests](INTEGRATION_TESTS.md) | Running the suites that need real services |
 | [Troubleshooting](TROUBLESHOOTING.md) | Something is broken and you need it working |

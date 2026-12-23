@@ -942,6 +942,28 @@ jobs:
           cat /tmp/health.json
           echo "OK: reachable through the shipped nginx"
 
+      # The MCP servers this endpoint replaced reported healthy while no search worked, so a
+      # real client has to search. First with the overlay's Ollama stub, which answers
+      # nothing: the tool must say it could not search. Then with the suite's fake Ollama in
+      # its place: the uploaded passage must come back. Before the login probe below, which
+      # spends the login budget these sign-ins need.
+      - name: An MCP client can search the shipped stack, and is told when it cannot
+        run: |
+          pip install --quiet "$(grep '^mcp==' requirements.txt)"
+          python scripts/smoke_mcp.py https://127.0.0.1 --host "$SMOKE_HOST"
+
+          compose="docker compose -f docker-compose.yml -f docker-compose.nginx.yml -f docker-compose.ci.yml"
+          app=$($compose ps -q app)
+          $compose stop ollama
+          docker run -d --name fake-ollama --network-alias ollama \
+            --network "$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$app" | grep backend)" \
+            -v "$PWD/tests:/app/tests:ro" --entrypoint python \
+            "$(docker inspect -f '{{.Image}}' "$app")" \
+            -c "import uvicorn; from tests.utils.fake_ollama import create_app; uvicorn.run(create_app(), host='0.0.0.0', port=11434)"
+          sleep 5
+          docker logs fake-ollama
+          python scripts/smoke_mcp.py https://127.0.0.1 --host "$SMOKE_HOST" --search
+
       # Audit H3. RATELIMIT_LOGIN is 10/minute, so a caller that cannot choose its own
       # key must be refused within 15 attempts. With the bug — TRUSTED_PROXY_IPS="*" and
       # nginx appending rather than replacing X-Forwarded-For — every request below

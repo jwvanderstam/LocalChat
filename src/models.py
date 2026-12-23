@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import (
     AfterValidator,
     BaseModel,
+    ConfigDict,
     Field,
     StrictBool,
     StrictInt,
@@ -46,6 +47,18 @@ from . import config
 from .utils.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+class DocumentSearch(BaseModel):
+    """The arguments of the MCP endpoint's ``search_documents`` tool; its schema is published."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(
+        min_length=1,
+        max_length=5000,
+        description="What to look for: a question or key terms, in the language of the documents",
+    )
 
 
 class ChatRequest(BaseModel):

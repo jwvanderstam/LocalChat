@@ -154,8 +154,8 @@ than a merge decision.
 The job summary lists the survivors.
 
 **What it covers.** The two modules where the confirmed authorisation bugs lived, and since
-QP-7 the service layer, where the rules that depend on the caller live. `chat.py`, `logs.py`
-and `admin_stats.py` are left out: they carry no authorisation rule.
+QP-7 the service layer, where the rules that depend on the caller live. `chat.py`, `logs.py`,
+`search.py` and `admin_stats.py` are left out: they carry no authorisation rule.
 
 | Module | Run of 2026-11-09 |
 |---|---|

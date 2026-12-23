@@ -187,6 +187,7 @@ def _register_routers(app: FastAPI) -> None:
         feedback_routes,
         gkb_routes,
         longterm_memory_routes,
+        mcp_routes,
         memory_routes,
         model_routes,
         oauth_routes,
@@ -196,6 +197,7 @@ def _register_routers(app: FastAPI) -> None:
     )
 
     app.include_router(web_routes.router)
+    app.include_router(mcp_routes.router)
     app.include_router(api_routes.router, prefix="/api")
     app.include_router(document_routes.router, prefix="/api/documents")
     app.include_router(model_routes.router, prefix="/api/models")
