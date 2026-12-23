@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from mcp.server import Server, ServerRequestContext
@@ -41,6 +42,12 @@ logger = get_logger(__name__)
 
 router = APIRouter(tags=["mcp"])
 
+# Every synchronous route shares one thread pool. A model server that accepts a call and does
+# not answer holds a search's thread until OLLAMA_EMBED_TIMEOUT, also after the client has gone,
+# so searches may take only a few of those threads.
+_slots = anyio.CapacityLimiter(8)
+_SLOT_WAIT_SECONDS = 10
+
 SEARCH = Tool(
     name="search_documents",
     title="Search documents",
@@ -71,12 +78,19 @@ async def _call_tool(
         raise AssertionError("served over HTTP only")
     try:
         search = DocumentSearch.model_validate(params.arguments or {})
-        text = await run_in_threadpool(
-            search_service(ctx.request).passages, search.query, get_scope(ctx.request)
-        )
+        with anyio.fail_after(_SLOT_WAIT_SECONDS):
+            await _slots.acquire()
+        try:
+            text = await run_in_threadpool(
+                search_service(ctx.request).passages, search.query, get_scope(ctx.request)
+            )
+        finally:
+            _slots.release()
     except ValidationError as exc:
         error = exc.errors(include_input=False, include_url=False)[0]
         return _result(f"Invalid arguments: {'.'.join(map(str, error['loc']))}: {error['msg']}", is_error=True)
+    except TimeoutError:
+        return _result("Search is busy: try again in a moment", is_error=True)
     except ServiceError as exc:
         return _result(exc.message, is_error=True)
     except Exception:

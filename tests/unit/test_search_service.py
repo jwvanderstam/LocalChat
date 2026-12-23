@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from src.rag.cache import embedding_cache
 from src.rag.retrieval import RetrievalResult, Retriever
 from src.services.errors import ServiceError
 from src.services.search import NO_MATCH, WEAK_MATCH, SearchService
@@ -17,14 +18,11 @@ def _hit(filename: str, text: str, *, low_relevance: bool = False) -> RetrievalR
     return RetrievalResult(text, filename, 0, 0.8, {"page_number": 4, "low_relevance": low_relevance}, 1)
 
 
-def _service(results: list[RetrievalResult], *, model: str | None = "embedder", embeds: bool = True):
-    ollama = MagicMock()
-    ollama.get_embedding_model.return_value = model
-    ollama.generate_embedding.return_value = (embeds, [0.1] if embeds else [])
+def _service(results: list[RetrievalResult]):
     processor = MagicMock()
     processor.retrieve_context.return_value = results
-    processor.format_context_for_llm.side_effect = Retriever(MagicMock(), ollama).format_context_for_llm
-    return SearchService(processor, ollama), processor
+    processor.format_context_for_llm.side_effect = Retriever(MagicMock(), MagicMock()).format_context_for_llm
+    return SearchService(processor), processor
 
 
 def test_passages_are_fenced_and_name_their_file_and_page():
@@ -42,7 +40,7 @@ def test_the_search_runs_in_the_authorised_scope_on_the_cleaned_query():
 
     service.passages("  two   words ", "ws-1")
 
-    processor.retrieve_context.assert_called_once_with("two words", scope="ws-1")
+    processor.retrieve_context.assert_called_once_with("two words", scope="ws-1", strict=True)
 
 
 def test_only_weak_passages_are_announced_as_weak():
@@ -63,11 +61,23 @@ def test_no_match_is_said_in_words():
     assert service.passages("q", "ws-1") == NO_MATCH
 
 
-@pytest.mark.parametrize(("model", "embeds"), [(None, True), ("embedder", False)])
-def test_a_search_that_could_not_run_is_not_reported_as_empty(model, embeds):
-    service, _ = _service([], model=model, embeds=embeds)
+def _failing_retriever(model: str | None) -> Retriever:
+    """The real retriever over a model server that fails once and would then recover."""
+    embedding_cache.clear()
+    ollama = MagicMock()
+    ollama.get_embedding_model.return_value = model
+    ollama.generate_embedding.side_effect = [(False, []), (True, [0.1])]
+    return Retriever(MagicMock(), ollama)
 
+
+@pytest.mark.parametrize("model", [None, "embedder"])
+def test_a_search_that_could_not_run_is_not_reported_as_empty(model):
     with pytest.raises(ServiceError) as refused:
-        service.passages("q", "ws-1")
+        SearchService(_failing_retriever(model)).passages("q", "ws-1")
 
     assert refused.value.status_code == 503
+
+
+@pytest.mark.parametrize("model", [None, "embedder"])
+def test_chat_still_gets_an_empty_list_when_the_query_cannot_be_embedded(model):
+    assert _failing_retriever(model).retrieve_context("q", scope="ws-1") == []

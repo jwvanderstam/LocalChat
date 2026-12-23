@@ -6,14 +6,21 @@ the status a client sees. `tests/integration/test_mcp_endpoint.py` drives it wit
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest.mock import MagicMock
 
+import anyio
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
+from src import config
 from src.routes_fastapi import mcp_routes
+from src.security_fastapi import limiter
 from src.services.errors import ServiceError
 from tests.utils.auth import WORKSPACE_ID, auth_headers, authenticated_state
 
@@ -97,6 +104,46 @@ class TestWhoIsAdmitted:
         assert client.request(method, "/mcp", headers=KEY).status_code == 405
 
 
+class TestOneKeyCannotStarveTheApplication:
+    def test_requests_are_rate_limited(self, client, monkeypatch):
+        monkeypatch.setattr(limiter, "enabled", True)
+        limiter.reset()
+        client.app.state.limiter = limiter
+        client.app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+        allowed = int(config.RATELIMIT_GENERAL.split()[0])
+
+        statuses = [_post(client, "tools/list", **KEY).status_code for _ in range(allowed + 1)]
+        limiter.reset()
+
+        assert statuses == [200] * allowed + [429]
+
+    def test_searches_beyond_their_slots_are_told_to_wait_and_take_no_thread(
+        self, client, search, monkeypatch
+    ):
+        monkeypatch.setattr(mcp_routes, "_slots", anyio.CapacityLimiter(1))
+        monkeypatch.setattr(mcp_routes, "_SLOT_WAIT_SECONDS", 0.05)
+        started, answer = threading.Event(), threading.Event()
+
+        def hang(_query: str, _scope: str) -> str:
+            started.set()
+            answer.wait(10)
+            return "late"
+
+        search.passages.side_effect = hang
+        with client, ThreadPoolExecutor(1) as other:
+            first = other.submit(_search, client, {"query": "first"})
+            assert started.wait(10)
+            second = _search(client, {"query": "second"}).json()["result"]
+            answer.set()
+            assert first.result(10).json()["result"]["content"][0]["text"] == "late"
+            third = _search(client, {"query": "third"}).json()["result"]
+
+        assert second["isError"] is True
+        assert second["content"][0]["text"] == "Search is busy: try again in a moment"
+        assert third["isError"] is False
+        assert [c.args[0] for c in search.passages.call_args_list] == ["first", "third"]
+
+
 class TestTheTool:
     def test_one_read_only_tool_is_offered(self, client):
         (tool,) = _post(client, "tools/list", **KEY).json()["result"]["tools"]
@@ -109,6 +156,7 @@ class TestTheTool:
     @pytest.mark.parametrize(
         ("arguments", "field"),
         [({}, "query"), ({"query": ""}, "query"), ({"query": "x" * 5001}, "query"),
+         ({"query": "  "}, "query"), ({"query": "€ % @"}, "query"),
          ({"query": "q", "workspace_id": OTHER_WORKSPACE}, "workspace_id")],
     )
     def test_bad_arguments_are_named_and_nothing_is_searched(self, client, search, arguments, field):

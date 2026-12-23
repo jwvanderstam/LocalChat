@@ -60,7 +60,7 @@ def oauth_accounts_service(request: Request) -> OAuthAccountsService:
 
 
 def search_service(request: Request) -> SearchService:
-    return SearchService(request.app.state.doc_processor, request.app.state.ollama_client)
+    return SearchService(request.app.state.doc_processor)
 
 
 def users_service(request: Request) -> UsersService:
