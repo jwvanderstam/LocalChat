@@ -7,7 +7,15 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..models import UuidId
+from ..models import (
+    AddMemberRequest,
+    CreateWorkspaceKeyRequest,
+    CreateWorkspaceRequest,
+    SwitchWorkspaceRequest,
+    UpdateMemberRequest,
+    UpdateWorkspaceRequest,
+    UuidId,
+)
 from ..security_fastapi import (
     get_current_user_id,
     require_admin_dep,
@@ -18,6 +26,7 @@ from ..services.workspaces import WorkspacesService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import workspaces_service
 
 logger = get_logger(__name__)
@@ -47,16 +56,15 @@ def list_workspaces(request: Request, workspaces_svc: Workspaces) -> Any:
 @router.post("/workspaces", status_code=201)
 async def create_workspace(request: Request, workspaces_svc: Workspaces) -> Any:
     require_auth(request)
-    data = await request.json() if await request.body() else {}
-    name = (data.get("name") or "").strip()
-    if not name:
-        return JSONResponse({"success": False, "message": "name is required"}, status_code=400)
+    body = await read_body(request, CreateWorkspaceRequest)
+    if isinstance(body, JSONResponse):
+        return body
     try:
         workspace = workspaces_svc.create(
-            name=name,
-            description=data.get("description", ""),
-            system_prompt=data.get("system_prompt", ""),
-            model_class=data.get("model_class"),
+            name=body.name,
+            description=body.description or "",
+            system_prompt=body.system_prompt or "",
+            model_class=body.model_class,
             creator=get_current_user_id(request),
         )
         return JSONResponse({"success": True, "workspace": workspace}, status_code=201)
@@ -87,10 +95,10 @@ def get_active_workspace(request: Request, workspaces_svc: Workspaces) -> Any:
 @router.post("/workspaces/switch")
 async def switch_workspace(request: Request, workspaces_svc: Workspaces) -> Any:
     require_auth(request)
-    data = await request.json() if await request.body() else {}
-    workspace_id = (data.get("workspace_id") or "").strip()
-    if not workspace_id:
-        return JSONResponse({"success": False, "message": "workspace_id is required"}, status_code=400)
+    body = await read_body(request, SwitchWorkspaceRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    workspace_id = body.workspace_id
     denied = _deny(request, workspace_id, "viewer")
     if denied:
         return denied
@@ -127,9 +135,10 @@ async def update_workspace(workspace_id: UuidId, request: Request, workspaces_sv
     denied = _deny(request, workspace_id, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    allowed = {"name", "description", "system_prompt", "model_class"}
-    fields = {k: v for k, v in data.items() if k in allowed}
+    body = await read_body(request, UpdateWorkspaceRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    fields = body.model_dump(exclude_none=True)
     if not fields:
         return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
     try:
@@ -201,15 +210,11 @@ async def add_workspace_member(workspace_id: UuidId, request: Request, workspace
     denied = _deny(request, workspace_id, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    user_id = (data.get("user_id") or "").strip()
-    role = data.get("role", "viewer")
-    if not user_id:
-        return JSONResponse({"success": False, "message": "user_id is required"}, status_code=400)
-    if role not in ("viewer", "editor", "owner"):
-        return JSONResponse({"success": False, "message": "role must be viewer, editor, or owner"}, status_code=400)
+    body = await read_body(request, AddMemberRequest)
+    if isinstance(body, JSONResponse):
+        return body
     try:
-        workspaces_svc.set_member(workspace_id, user_id, role)
+        workspaces_svc.set_member(workspace_id, body.user_id, body.role)
         return {"success": True}
     except Exception:
         logger.exception("[Workspaces] add member error")
@@ -223,12 +228,11 @@ async def update_workspace_member(
     denied = _deny(request, workspace_id, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    role = data.get("role", "")
-    if role not in ("viewer", "editor", "owner"):
-        return JSONResponse({"success": False, "message": "role must be viewer, editor, or owner"}, status_code=400)
+    body = await read_body(request, UpdateMemberRequest)
+    if isinstance(body, JSONResponse):
+        return body
     try:
-        workspaces_svc.set_member(workspace_id, user_id, role)
+        workspaces_svc.set_member(workspace_id, user_id, body.role)
         return {"success": True}
     except Exception:
         logger.exception("[Workspaces] update member error")
@@ -295,20 +299,12 @@ async def create_workspace_key(workspace_id: UuidId, request: Request, workspace
     denied = _deny(request, workspace_id, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    name = (data.get("name") or "").strip()
-    role = data.get("role", "viewer")
-    if not name:
-        return JSONResponse({"success": False, "message": "name is required"}, status_code=400)
-    # owner is deliberately not offered: a key that can hand out further keys turns
-    # one leaked credential into permanent control of the workspace.
-    if role not in ("viewer", "editor"):
-        return JSONResponse(
-            {"success": False, "message": "role must be viewer or editor"}, status_code=400
-        )
+    body = await read_body(request, CreateWorkspaceKeyRequest)
+    if isinstance(body, JSONResponse):
+        return body
     try:
         full_key, row = workspaces_svc.create_key(
-            workspace_id, name, role, creator=get_current_user_id(request)
+            workspace_id, body.name, body.role, creator=get_current_user_id(request)
         )
         # The only time the plaintext key exists outside the caller's hands.
         return JSONResponse({"success": True, "key": full_key, "info": row}, status_code=201)

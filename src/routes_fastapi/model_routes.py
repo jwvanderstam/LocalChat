@@ -8,17 +8,18 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import ValidationError
 
 from .. import config
+from ..models import ModelDeleteRequest, ModelPullRequest, ModelRequest
 from ..security_fastapi import limiter, require_admin_dep
 from ..utils.logging_config import get_logger
+from ..utils.sanitization import sanitize_model_name
+from ._body import read_body
 
 logger = get_logger(__name__)
 router = APIRouter()
 
 _ERR_INTERNAL = "Internal server error"
-_ERR_MODEL_REQUIRED = "model is required"
 #: Ollama's implicit tag for an untagged pull.
 _LATEST = ":latest"
 
@@ -41,23 +42,6 @@ def _resolve_model_name(requested: str, available: list[str]) -> str | None:
     if requested.endswith(_LATEST) and requested[: -len(_LATEST)] in available:
         return requested[: -len(_LATEST)]
     return None
-
-
-def _validation_error_message(exc: Exception, default: str) -> str:
-    """Surface a ModelXRequest field-validator's actual message (e.g. "Model
-    name contains invalid characters") instead of a generic fallback that
-    doesn't tell the caller what was wrong with the name they entered.
-
-    Only overrides the default for our own @field_validator-raised errors
-    (Pydantic's error "type" is "value_error"); a field that's missing
-    entirely gets Pydantic's own "Field required", which doesn't name the
-    field and is less clear here than the endpoint-specific default.
-    """
-    if isinstance(exc, ValidationError) and exc.errors():
-        error = exc.errors()[0]
-        if error["type"] == "value_error":
-            return error["msg"].removeprefix("Value error, ")
-    return default
 
 
 @router.get("")
@@ -128,16 +112,10 @@ def get_active_model(request: Request, _admin: Annotated[str, Depends(require_ad
 @router.post("/active")
 @limiter.limit(config.RATELIMIT_MODELS)
 async def set_active_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    from ..models import ModelRequest
-    from ..utils.sanitization import sanitize_model_name
-
-    data = await request.json() if await request.body() else {}
-    try:
-        request_data = ModelRequest(**data)
-        model_name = sanitize_model_name(request_data.model)
-    except Exception as exc:  # noqa: BLE001 — the body is caller-supplied JSON; every shape error here is a 400 — letting one through as a 500 would report the caller's mistake as ours
-        message = _validation_error_message(exc, _ERR_MODEL_REQUIRED)
-        return JSONResponse({"success": False, "message": message}, status_code=400)
+    body = await read_body(request, ModelRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    model_name = sanitize_model_name(body.model)
 
     success, models = request.app.state.ollama_client.list_models()
     if not success:
@@ -183,16 +161,10 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
 @router.post("/pull")
 @limiter.limit(config.RATELIMIT_MODELS)
 async def pull_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    from ..models import ModelPullRequest
-    from ..utils.sanitization import sanitize_model_name
-
-    data = await request.json() if await request.body() else {}
-    try:
-        request_data = ModelPullRequest(**data)
-        model_name = sanitize_model_name(request_data.model)
-    except Exception as exc:  # noqa: BLE001 — the body is caller-supplied JSON; every shape error here is a 400 — letting one through as a 500 would report the caller's mistake as ours
-        message = _validation_error_message(exc, _ERR_MODEL_REQUIRED)
-        return JSONResponse({"success": False, "message": message}, status_code=400)
+    body = await read_body(request, ModelPullRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    model_name = sanitize_model_name(body.model)
 
     ollama_client = request.app.state.ollama_client
 
@@ -216,16 +188,10 @@ async def pull_model(request: Request, _admin: Annotated[str, Depends(require_ad
 @router.delete("/delete")
 @limiter.limit(config.RATELIMIT_MODELS)
 async def delete_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    from ..models import ModelDeleteRequest
-    from ..utils.sanitization import sanitize_model_name
-
-    data = await request.json() if await request.body() else {}
-    try:
-        request_data = ModelDeleteRequest(**data)
-        model_name = sanitize_model_name(request_data.model)
-    except Exception as exc:  # noqa: BLE001 — the body is caller-supplied JSON; every shape error here is a 400 — letting one through as a 500 would report the caller's mistake as ours
-        message = _validation_error_message(exc, _ERR_MODEL_REQUIRED)
-        return JSONResponse({"success": False, "message": message}, status_code=400)
+    body = await read_body(request, ModelDeleteRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    model_name = sanitize_model_name(body.model)
 
     success, message = request.app.state.ollama_client.delete_model(model_name)
     if not success:
@@ -236,16 +202,10 @@ async def delete_model(request: Request, _admin: Annotated[str, Depends(require_
 @router.post("/unload")
 @limiter.limit(config.RATELIMIT_MODELS)
 async def unload_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    from ..models import ModelRequest
-    from ..utils.sanitization import sanitize_model_name
-
-    data = await request.json() if await request.body() else {}
-    try:
-        request_data = ModelRequest(**data)
-        model_name = sanitize_model_name(request_data.model)
-    except Exception as exc:  # noqa: BLE001 — the body is caller-supplied JSON; every shape error here is a 400 — letting one through as a 500 would report the caller's mistake as ours
-        message = _validation_error_message(exc, _ERR_MODEL_REQUIRED)
-        return JSONResponse({"success": False, "message": message}, status_code=400)
+    body = await read_body(request, ModelRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    model_name = sanitize_model_name(body.model)
 
     success, message = request.app.state.ollama_client.unload_model(model_name)
     if not success:
@@ -255,16 +215,10 @@ async def unload_model(request: Request, _admin: Annotated[str, Depends(require_
 
 @router.post("/test")
 async def test_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    from ..models import ModelRequest
-    from ..utils.sanitization import sanitize_model_name
-
-    data = await request.json() if await request.body() else {}
-    try:
-        request_data = ModelRequest(**data)
-        model_name = sanitize_model_name(request_data.model)
-    except Exception as exc:  # noqa: BLE001 — the body is caller-supplied JSON; every shape error here is a 400 — letting one through as a 500 would report the caller's mistake as ours
-        message = _validation_error_message(exc, _ERR_MODEL_REQUIRED)
-        return JSONResponse({"success": False, "message": message}, status_code=400)
+    body = await read_body(request, ModelRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    model_name = sanitize_model_name(body.model)
 
     try:
         success, result = await request.app.state.ollama_client.test_model(model_name)

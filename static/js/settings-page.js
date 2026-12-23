@@ -262,7 +262,7 @@ async function saveRagParams() {
             setTimeout(() => { status.textContent = ''; }, 3000);
         } else {
             status.className = 'badge bg-danger';
-            status.textContent = (d.errors || ['Error']).join('; ');
+            status.textContent = (d.errors || [d.message || 'Error']).join('; ');
         }
     } catch (e) {
         document.getElementById('rag-save-status').className = 'badge bg-danger';

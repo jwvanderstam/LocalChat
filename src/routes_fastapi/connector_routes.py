@@ -10,7 +10,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from ..models import UuidId
+from ..models import (
+    CreateConnectorRequest,
+    UpdateConnectorRequest,
+    UuidId,
+    WebhookEventRequest,
+)
 from ..security_fastapi import get_current_user_id, require_admin_dep
 from ..services.connectors import ConnectorsService
 from ..services.errors import ServiceError
@@ -19,6 +24,7 @@ from ..utils.scope import ALL_WORKSPACES
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import deny as _deny
 from ._authz import require_caller
+from ._body import read_body
 from ._services import connectors_service
 
 logger = get_logger(__name__)
@@ -87,18 +93,16 @@ async def create_connector(request: Request, connectors: Connectors) -> Any:
     denied = _deny(request, None, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    connector_type = (data.get("connector_type") or "").strip()
-    display_name = (data.get("display_name") or "").strip()
-    connector_config = data.get("config") or {}
-    sync_interval = int(data.get("sync_interval") or 900)
+    body = await read_body(request, CreateConnectorRequest)
+    if isinstance(body, JSONResponse):
+        return body
 
     try:
         connector = connectors.create(
-            connector_type,
-            display_name,
-            connector_config,
-            sync_interval,
+            body.connector_type.strip(),
+            (body.display_name or "").strip(),
+            body.config or {},
+            body.sync_interval,
             get_workspace_id(request),
             require_admin=_admin_check(request),
             creator=lambda: require_caller(request),
@@ -133,9 +137,10 @@ async def update_connector(connector_id: UuidId, request: Request, connectors: C
     denied = _deny(request, None, "owner")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    allowed = {"display_name", "config", "enabled", "sync_interval"}
-    fields = {k: v for k, v in data.items() if k in allowed}
+    body = await read_body(request, UpdateConnectorRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    fields = body.model_dump(exclude_none=True)
     if not fields:
         return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
     try:
@@ -269,8 +274,10 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
     if instance is None:
         return JSONResponse({"success": False, "message": "Connector not active"}, status_code=503)
 
-    payload = await request.json() if await request.body() else {}
-    errors = instance.push_event(payload)
+    body = await read_body(request, WebhookEventRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    errors = instance.push_event(body.model_dump(exclude_none=True))
     if errors:
         return JSONResponse({"success": False, "message": "; ".join(errors)}, status_code=400)
 

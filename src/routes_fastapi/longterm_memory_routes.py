@@ -8,12 +8,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from .. import config
-from ..models import UuidId
+from ..models import ExtractMemoriesRequest, UuidId
 from ..security_fastapi import get_current_user_id
 from ..services.memories import MemoriesService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import memories_service
 
 logger = get_logger(__name__)
@@ -46,8 +47,10 @@ async def extract_memories(request: Request, memories_svc: Memories) -> Any:
     denied = _deny(request, None, "editor")
     if denied:
         return denied
-    body = await request.json() if await request.body() else {}
-    limit = min(int(body.get("limit", 10)), 50)
+    body = await read_body(request, ExtractMemoriesRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    limit = min(body.limit, 50)
     app = request.app
 
     if not app.state.startup_status.get("database", False):
