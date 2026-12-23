@@ -221,7 +221,7 @@ class TestPullModel:
         })
 
         assert response.status_code == 400
-        assert response.json()['message'] == 'Model name contains invalid characters'
+        assert response.json()['message'] == 'model: Model name contains invalid characters'
 
     def test_pull_model_missing_field_reports_model_required(self, client):
         """A request with no model field at all keeps the endpoint-specific

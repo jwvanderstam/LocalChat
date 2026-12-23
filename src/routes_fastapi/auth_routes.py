@@ -7,7 +7,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from pydantic import ValidationError
 
 from .. import config
 from ..models import (
@@ -33,6 +32,7 @@ from ..services.errors import ServiceError
 from ..services.users import UsersService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_workspace_id
+from ._body import read_body
 from ._services import users_service
 
 logger = get_logger(__name__)
@@ -61,16 +61,6 @@ _GRANT_FIELDS = {
     "workspace_id": "workspace_id must be a workspace id",
     "role": "role must be viewer, editor or owner",
 }
-
-
-def _invalid(exc: ValidationError | TypeError, messages: dict[str, str]) -> JSONResponse:
-    """A 400 naming the first field refused, in the route's own words."""
-    message = "Invalid request"
-    if isinstance(exc, ValidationError):
-        error = exc.errors()[0]
-        field = str(error["loc"][0]) if error["loc"] else ""
-        message = messages.get(field, str(error["msg"]).removeprefix("Value error, "))
-    return JSONResponse({"success": False, "message": message}, status_code=400)
 
 
 def _refused(exc: ServiceError) -> JSONResponse:
@@ -111,10 +101,8 @@ async def login(request: Request, users: Users) -> Any:
 
     Rate-limited because this is the one endpoint where guessing is the attack.
     """
-    data = await request.json() if await request.body() else {}
-    try:
-        creds = LoginRequest(**data)
-    except (ValidationError, TypeError):
+    creds = await read_body(request, LoginRequest)
+    if isinstance(creds, JSONResponse):
         return JSONResponse({"success": False, "message": _ERR_BAD_CREDENTIALS}, status_code=401)
 
     result = users.authenticate(creds.username, creds.password)
@@ -141,11 +129,9 @@ async def login(request: Request, users: Users) -> Any:
 async def create_user(
     request: Request, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]
 ) -> Any:
-    data = await request.json() if await request.body() else {}
-    try:
-        body = CreateUserRequest(**data)
-    except (ValidationError, TypeError) as exc:
-        return _invalid(exc, _USER_FIELDS)
+    body = await read_body(request, CreateUserRequest, _USER_FIELDS)
+    if isinstance(body, JSONResponse):
+        return body
 
     try:
         user = users.create_user(
@@ -226,11 +212,9 @@ async def grant_user_workspace(
     _admin: Annotated[str, Depends(require_admin_dep)],
 ) -> Any:
     """Grant or change this user's role in a workspace."""
-    data = await request.json() if await request.body() else {}
-    try:
-        body = GrantWorkspaceRequest(**data)
-    except (ValidationError, TypeError) as exc:
-        return _invalid(exc, _GRANT_FIELDS)
+    body = await read_body(request, GrantWorkspaceRequest, _GRANT_FIELDS)
+    if isinstance(body, JSONResponse):
+        return body
     try:
         users.grant_workspace(user_id, body.workspace_id, body.role)
         return {"success": True}
@@ -274,11 +258,9 @@ def get_user(user_id: UuidId, users: Users, _admin: Annotated[str, Depends(requi
 async def update_user(
     user_id: UuidId, request: Request, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]
 ) -> Any:
-    data = await request.json() if await request.body() else {}
-    try:
-        body = UpdateUserRequest(**data)
-    except (ValidationError, TypeError) as exc:
-        return _invalid(exc, _USER_FIELDS)
+    body = await read_body(request, UpdateUserRequest, _USER_FIELDS)
+    if isinstance(body, JSONResponse):
+        return body
     fields = body.model_dump(include=body.model_fields_set - {"password"})
     if not fields and body.password is None:
         return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
@@ -342,10 +324,8 @@ async def change_own_password(request: Request, users: Users) -> Any:
     except AuthError as exc:
         return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
 
-    data = await request.json() if await request.body() else {}
-    try:
-        body = ChangePasswordRequest(**data)
-    except (ValidationError, TypeError):
+    body = await read_body(request, ChangePasswordRequest)
+    if isinstance(body, JSONResponse):
         return JSONResponse({"success": False, "message": _PASSWORD_RULES}, status_code=400)
 
     try:

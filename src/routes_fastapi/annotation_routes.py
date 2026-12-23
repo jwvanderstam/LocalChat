@@ -7,12 +7,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..models import UuidId, is_uuid_id
+from ..models import CreateAnnotationRequest, UuidId
 from ..security_fastapi import get_current_user_id
 from ..services.annotations import AnnotationsService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import annotations_service
 
 logger = get_logger(__name__)
@@ -29,22 +30,15 @@ async def create_annotation(request: Request, annotations: Annotations) -> Any:
     denied = _deny(request, None, "editor")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    chunk_id = data.get("chunk_id")
-    text = (data.get("text") or "").strip()
-    conversation_id = data.get("conversation_id") or None
-
-    if not chunk_id or not isinstance(chunk_id, int):
-        return JSONResponse({"success": False, "message": "chunk_id (integer) is required"}, status_code=400)
-    if not text:
-        return JSONResponse({"success": False, "message": "text is required"}, status_code=400)
-    # Looked up in Postgres, which refuses anything but a UUID, and the route answered 500.
-    if conversation_id is not None and not is_uuid_id(conversation_id):
-        return JSONResponse({"success": False, "message": "conversation_id must be a conversation id"}, status_code=400)
+    body = await read_body(request, CreateAnnotationRequest)
+    if isinstance(body, JSONResponse):
+        return body
 
     user_id = get_current_user_id(request)
     try:
-        annotation_id = annotations.add(chunk_id, text, user_id, conversation_id, get_scope(request))
+        annotation_id = annotations.add(
+            body.chunk_id, body.text, user_id, body.conversation_id, get_scope(request)
+        )
         if annotation_id is None:
             return JSONResponse({"success": False, "message": "Chunk or conversation not found"}, status_code=404)
         return JSONResponse({"success": True, "id": annotation_id}, status_code=201)

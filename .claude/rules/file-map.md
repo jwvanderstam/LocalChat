@@ -26,6 +26,7 @@ Thin handlers: parse, authorise, call a service.
 | Module | Routes |
 |------|------|
 | `_authz.py`, `_services.py` | `deny()`, the workspace guard; the `Depends` provider for each service |
+| `_body.py` | `read_body()`: a request body as a validated model, or a 400 naming the field |
 | `api_routes.py` | Chat (SSE) and status |
 | `document_routes.py` | Upload, list, retire, purge |
 | `memory_routes.py`, `longterm_memory_routes.py` | Conversations; long-term memories |

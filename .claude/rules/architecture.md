@@ -36,7 +36,7 @@ Row-level security is forced on the ten workspace tables (ADR-5, migration `0023
 
 ## Input validation
 
-- Every external request goes through a Pydantic model defined in `src/models.py`.
+- Every external request goes through a Pydantic model defined in `src/models.py`. A handler reads its body with `read_body()` from `_body.py`, after its guard; it never calls `request.json()`.
 - Validate once at the boundary. Inside the service layer, trust the data — no re-validation.
 - `src/utils/sanitization.py` handles HTML/injection cleaning. Call it after Pydantic validation, not before.
 

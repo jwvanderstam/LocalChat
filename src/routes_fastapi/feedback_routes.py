@@ -6,7 +6,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 
 from ..models import FeedbackRequest
 from ..security_fastapi import check_knowledge_scope_access, require_admin_dep
@@ -14,6 +13,7 @@ from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import feedback_service
 
 logger = get_logger(__name__)
@@ -28,13 +28,9 @@ async def submit_feedback(request: Request, feedback: Feedback) -> Any:
     denied = _deny(request, None, "viewer")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    try:
-        body = FeedbackRequest.model_validate(data)
-    except ValidationError as exc:
-        field = str(exc.errors()[0]["loc"][0]) if exc.errors()[0]["loc"] else "body"
-        message = "rating must be 1 or -1" if field == "rating" else f"{field} is invalid"
-        return JSONResponse({"error": message}, status_code=400)
+    body = await read_body(request, FeedbackRequest)
+    if isinstance(body, JSONResponse):
+        return body
 
     rating = body.rating
     message_id = body.message_id
