@@ -3,9 +3,15 @@ from __future__ import annotations
 import ast as _ast
 import operator as _operator
 import re
+from collections.abc import Callable
 from datetime import datetime
 
-_AST_OPS: dict = {
+from ..utils.logging_config import get_logger
+from .registry import tool_registry
+
+logger = get_logger(__name__)
+
+_BINARY_OPS: dict[type[_ast.operator], Callable[[float, float], float]] = {
     _ast.Add: _operator.add,
     _ast.Sub: _operator.sub,
     _ast.Mult: _operator.mul,
@@ -13,6 +19,8 @@ _AST_OPS: dict = {
     _ast.FloorDiv: _operator.floordiv,
     _ast.Pow: _operator.pow,
     _ast.Mod: _operator.mod,
+}
+_UNARY_OPS: dict[type[_ast.unaryop], Callable[[float], float]] = {
     _ast.USub: _operator.neg,
     _ast.UAdd: _operator.pos,
 }
@@ -25,21 +33,16 @@ def _ast_eval(node: _ast.expr) -> float:
             return float(node.value)
         raise ValueError(f"Unsupported literal: {node.value!r}")
     if isinstance(node, _ast.BinOp):
-        op = _AST_OPS.get(type(node.op))
-        if op is None:
+        binary = _BINARY_OPS.get(type(node.op))
+        if binary is None:
             raise ValueError(f"Unsupported operator: {type(node.op).__name__}")
-        return op(_ast_eval(node.left), _ast_eval(node.right))
+        return binary(_ast_eval(node.left), _ast_eval(node.right))
     if isinstance(node, _ast.UnaryOp):
-        op = _AST_OPS.get(type(node.op))
-        if op is None:
+        unary = _UNARY_OPS.get(type(node.op))
+        if unary is None:
             raise ValueError(f"Unsupported operator: {type(node.op).__name__}")
-        return op(_ast_eval(node.operand))
+        return unary(_ast_eval(node.operand))
     raise ValueError(f"Unsupported expression: {type(node).__name__}")
-
-from ..utils.logging_config import get_logger
-from .registry import tool_registry
-
-logger = get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +73,7 @@ def search_documents(query: str) -> str:
 
     logger.info(f"[TOOL] search_documents: query={query!r}")
     # The model calls this, so the workspace comes from the request rather than the
-    # arguments, and its absence raises (C3).
+    # arguments, and its absence raises.
     scope = current_request_scope()
     results = doc_processor.retrieve_context(query, top_k=5, scope=scope)
     if not results:
@@ -91,14 +94,13 @@ def search_documents(query: str) -> str:
         "required": [],
     },
 )
-def list_documents(**_kwargs) -> str:
+def list_documents() -> str:
     """Return a human-readable list of the request workspace's ingested documents."""
     from ..db import db
     from ..utils.scope import current_request_scope
 
     logger.info("[TOOL] list_documents")
     # As search_documents: the model calls this, so the workspace comes from the request.
-    # It used to call get_all_documents() bare, which lists every workspace's documents.
     scope = current_request_scope()
     try:
         documents = db.documents.list_all(scope=scope)

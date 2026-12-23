@@ -145,13 +145,6 @@ def connect_db() -> None:
     if not ok:
         raise SystemExit(f"database unavailable: {message}")
 
-    # And the migrations. _ensure_extensions_and_tables() creates the base
-    # tables; every additive column since (document_chunks.deleted_at among
-    # them) lives in Alembic, so initialize() alone leaves a schema the
-    # queries do not match. bootstrap_app() runs both, and so must this.
-    from src.app_bootstrap import _run_alembic_migrations
-
-    _run_alembic_migrations()
 
 
 def ingest_corpus(corpus: Path, workspace_id: str | None) -> int:

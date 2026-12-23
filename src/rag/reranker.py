@@ -48,18 +48,19 @@ def _to_safe_path(raw: str) -> str | None:
     """Resolve *raw* to a real filesystem path and return it only if it exists.
 
     Using ``os.path.realpath`` as the explicit sanitizer (resolves symlinks and
-    ``..`` components) before any filesystem operation — satisfies S6549.
+    ``..`` components) before any filesystem operation.
     """
     if not raw or '\x00' in raw:
         return None
     real = os.path.realpath(raw)
     return real if os.path.exists(real) else None
 
+
 def confined_model_path(raw: str | None) -> str | None:
     """*raw* resolved, if it exists inside the directory ``RERANKER_MODEL_PATH`` sits in.
 
     A pointer file or a version row names the model to load; confining it means a
-    path written by anything else cannot pick what the reranker loads (R-11).
+    path written by anything else cannot pick what the reranker loads.
     """
     safe = _to_safe_path(raw) if raw else None
     if safe is None:
@@ -123,7 +124,7 @@ class RerankerModel:
 
     def _load(self, model_path: str | None) -> None:
         try:
-            from sentence_transformers import CrossEncoder  # type: ignore[import]
+            from sentence_transformers import CrossEncoder
         except ImportError:
             logger.debug("[Reranker] sentence-transformers not installed — reranker disabled")
             return

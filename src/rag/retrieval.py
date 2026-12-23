@@ -13,8 +13,10 @@ from collections import defaultdict
 from typing import Any, Literal, NamedTuple
 
 from .. import config
+from ..db import Database
 from ..monitoring import counted, timed
 from ..ollama_client import (
+    OllamaClient,
     ollama_client,  # noqa: F401 — unused directly, but tests patch this module attribute via mock.patch("src.rag.retrieval.ollama_client")
 )
 from ..utils.logging_config import get_logger
@@ -24,8 +26,14 @@ from .cache import embedding_cache
 
 logger = get_logger(__name__)
 
-#: Which tiers a retrieval reads (GKB-1): the workspace's own, the global tier, or both.
+#: Which tiers a retrieval reads: the workspace's own, the global tier, or both.
 KnowledgeScope = Literal["local", "global", "hybrid"]
+
+#: A row from either search arm: chunk_text, filename, chunk_index, score, metadata, chunk_id.
+_SearchRow = tuple[str, str, int, float, dict[str, Any], int]
+
+#: A chunk on its way through ranking, with the scores gathered so far.
+_Candidate = dict[str, Any]
 
 
 class RetrievalResult(NamedTuple):
@@ -38,7 +46,7 @@ class RetrievalResult(NamedTuple):
 
 
 # Pre-built at import time — avoids recreating this dict on every query
-_CONTRACTIONS: dict = {
+_CONTRACTIONS: dict[str, str] = {
     "what's": "what is", "what're": "what are", "where's": "where is",
     "when's": "when is", "who's": "who is", "how's": "how is",
     "don't": "do not", "doesn't": "does not", "didn't": "did not",
@@ -59,7 +67,7 @@ class Retriever:
     Retrieval, re-ranking, and context formatting.
     """
 
-    def __init__(self, db: Any, ollama_client: Any) -> None:
+    def __init__(self, db: Database, ollama_client: OllamaClient) -> None:
         self._db = db
         self._ollama_client = ollama_client
 
@@ -102,7 +110,7 @@ class Retriever:
         *,
         scope: Scope,
         global_tier: bool = False,
-    ) -> list:
+    ) -> list[_SearchRow]:
         """Run the independent full-text lexical search arm; degrades to [] on any failure."""
         try:
             results = self._db.documents.search_lexical(
@@ -120,37 +128,36 @@ class Retriever:
             return []
 
     def _similarity_for_lexical_only(
-        self, query_embedding: list[float], semantic_results: list, lexical_results: list, *, scope: Scope
+        self,
+        query_embedding: list[float],
+        semantic_results: list[_SearchRow],
+        lexical_results: list[_SearchRow],
+        *,
+        scope: Scope,
     ) -> dict[int, float]:
         """The cosine similarity of each lexical hit vector search did not return; {} if it cannot be read."""
         returned = {row[5] for row in semantic_results}
         missing = [row[5] for row in lexical_results if row[5] not in returned]
         try:
             return self._db.documents.similarity_for_chunks(query_embedding, missing, scope=scope)
-        except Exception as sim_exc:  # noqa: BLE001 — without it a lexical-only hit blends as semantic 0.0 as before
+        except Exception as sim_exc:  # noqa: BLE001 — without it a lexical-only hit blends as semantic 0.0
             logger.debug(f"[RAG] Similarity of lexical-only hits skipped: {sim_exc}")
             return {}
 
     def _merge_semantic_and_lexical(
         self,
-        semantic_results: list,
-        lexical_results: list,
+        semantic_results: list[_SearchRow],
+        lexical_results: list[_SearchRow],
         lexical_only_similarity: dict[int, float] | None = None,
-    ) -> dict[str, dict[str, Any]]:
-        """Merge two independently-retrieved candidate sets (in-place-free).
+    ) -> dict[str, _Candidate]:
+        """Merge two independently-retrieved candidate sets into a new one.
 
-        A chunk found only by lexical search (semantic_score=0.0, never
-        returned by vector search at all) survives here instead of being
-        silently dropped — this is the fix for hybrid search only ever
-        reordering vector search's own candidates rather than running a
-        genuine second retrieval path.
-
-        Such a chunk is blended with its real similarity from
-        *lexical_only_similarity*. Scored 0.0 it ranked below every semantic hit,
-        so on the P2-3 corpus none ever reached the context (2026-11-21).
+        A chunk found only by lexical search is kept, and blended with its real
+        similarity from *lexical_only_similarity*: scored 0.0 it would rank below
+        every semantic hit and never reach the context.
         """
         filled = lexical_only_similarity or {}
-        merged: dict[str, dict[str, Any]] = {}
+        merged: dict[str, _Candidate] = {}
 
         for chunk_text, filename, chunk_index, similarity, metadata, chunk_id in semantic_results:
             key = f"{filename}:{chunk_index}"
@@ -185,11 +192,11 @@ class Retriever:
 
         return merged
 
-    def _deduplicate_results(self, sorted_results: list) -> list:
+    def _deduplicate_results(self, sorted_results: list[_Candidate]) -> list[_Candidate]:
         """Remove exact duplicates and adjacent chunks (within 2 positions)."""
         # Keyed by tier too: a global document may share its filename with one in the workspace.
-        seen: dict[tuple[str, str], set] = {}  # (tier, filename) -> set of seen chunk indices
-        deduped: list = []
+        seen: dict[tuple[str, str], set[int]] = {}  # (tier, filename) -> set of seen chunk indices
+        deduped: list[_Candidate] = []
         for r in sorted_results:
             fname, cidx = (r.get('tier', 'workspace'), r['filename']), r['chunk_index']
             indices = seen.setdefault(fname, set())
@@ -199,12 +206,8 @@ class Retriever:
                 deduped.append(r)
         return deduped
 
-    def _get_app_cache(self) -> Any | None:
-        """Return None — app cache access requires a request context; use module-level LRU instead."""
-        return None
-
     def _log_similarity_miss(
-        self, all_results: dict[str, dict[str, Any]], min_similarity: float
+        self, all_results: dict[str, _Candidate], min_similarity: float
     ) -> None:
         """Warn that no chunks passed the similarity threshold and log the best score."""
         logger.warning(f"[RAG] No chunks passed similarity threshold {min_similarity}")
@@ -225,7 +228,7 @@ class Retriever:
         *,
         scope: Scope,
         global_tier: bool = False,
-    ) -> dict[str, dict[str, Any]]:
+    ) -> dict[str, _Candidate]:
         """Run semantic search, an independent lexical search, merge, and filter.
 
         Returns:
@@ -244,7 +247,7 @@ class Retriever:
         )
         logger.debug(f"[RAG] Semantic search returned {len(semantic_results)} results")
 
-        lexical_results: list = []
+        lexical_results: list[_SearchRow] = []
         if use_hybrid_search:
             lexical_results = self._run_lexical_search(
                 query_clean, top_k * 2, file_type_filter, filename_filter, source_ids,
@@ -264,17 +267,15 @@ class Retriever:
         logger.debug(f"[RAG] Merged into {len(all_results)} candidate results")
 
         # Survival is decided per-arm, never by the blended score: semantic_score
-        # already cleared min_similarity at the SQL level (search_similar_chunks
+        # already cleared min_similarity at the SQL level (search_similar
         # applies it), and lexical_score > 0 means the row survived chunk_tsv @@
         # tsquery's boolean match. combined_score is a weighted average of a
         # cosine similarity and a ts_rank_cd score on an unrelated scale. A
         # lexical-only chunk carries its own similarity, usually below
         # min_similarity since vector search did not return it (0.0 when it could
         # not be read), so filtering on the blend would drop the exact chunks the
-        # lexical arm exists to surface, and it silently punished pure-semantic
-        # matches the moment any lexical result existed for the query at all.
-        # combined_score is still used below for ranking/dedup/answer_confidence
-        # among whatever survives this filter — only membership changed.
+        # lexical arm exists to surface, and punish pure-semantic matches whenever
+        # any lexical result exists. combined_score only ranks what survives.
         filtered = {
             k: v for k, v in all_results.items()
             if v['semantic_score'] >= min_similarity or v['lexical_score'] > 0
@@ -283,7 +284,7 @@ class Retriever:
             self._log_similarity_miss(all_results, min_similarity)
         return filtered
 
-    def _apply_cross_encoder(self, query_clean: str, deduped: list) -> list:
+    def _apply_cross_encoder(self, query_clean: str, deduped: list[_Candidate]) -> list[_Candidate]:
         """Re-score *deduped* chunks with the cross-encoder and return re-sorted list."""
         try:
             from .reranker import get_reranker
@@ -295,9 +296,8 @@ class Retriever:
                     w = config.RERANKER_WEIGHT
                     for r, ce in zip(deduped, ce_scores, strict=False):
                         # Kept alongside the blend, not only folded into it. Blending
-                        # -11.4 with a 0.61 similarity yields one number in which the
-                        # cross-encoder's verdict is no longer legible, and that
-                        # verdict is the only signal that separates these.
+                        # -11.4 with a 0.61 similarity yields one number that hides the
+                        # cross-encoder's verdict, which the relevance floor needs.
                         r['rerank_score'] = float(ce)
                         r['combined_score'] = (1.0 - w) * r['combined_score'] + w * ce
                     deduped = sorted(deduped, key=lambda x: x['combined_score'], reverse=True)
@@ -306,13 +306,11 @@ class Retriever:
             logger.debug(f"[RAG] Cross-encoder reranking skipped: {ce_exc}")
         return deduped
 
-    def _apply_relevance_floor(self, deduped: list) -> list:
+    def _apply_relevance_floor(self, deduped: list[_Candidate]) -> list[_Candidate]:
         """Drop chunks the cross-encoder plainly rejects; keep the best if all fail.
 
-        Reranking only ever reordered. Chunks the cross-encoder scored at -11 were
-        sorted among themselves and returned, so an arithmetic question came back
-        citing a tender document — the model said the documents held no answer and
-        cited them anyway.
+        Reranking alone only reorders, so a question the documents cannot answer
+        would still cite the least irrelevant of them.
 
         When nothing clears the floor the answer is still worth giving: the best few
         are kept and marked, so the interface can say the sources are weak rather
@@ -345,7 +343,7 @@ class Retriever:
     def _rank_and_finalize(
         self,
         query_clean: str,
-        filtered_results: dict[str, dict[str, Any]],
+        filtered_results: dict[str, _Candidate],
     ) -> list[RetrievalResult]:
         """Apply diversity filter, re-ranking, deduplication, and convert to output tuples.
 
@@ -411,7 +409,7 @@ class Retriever:
         knowledge_scope: KnowledgeScope = "local",
     ) -> list[RetrievalResult]:
         """
-        Retrieve relevant context for a query with OPTIMIZED hybrid search.
+        Retrieve relevant context for a query with hybrid search.
 
         Args:
             query: User's question
@@ -438,21 +436,19 @@ class Retriever:
 
         query_clean = self._preprocess_query(query)
 
-        _app_emb_cache = self._get_app_cache()
-
         embedding_model = self._ollama_client.get_embedding_model()
         if not embedding_model:
             logger.error("[RAG] No embedding model available")
             return []
 
-        query_embedding = self._get_cached_embedding(query_clean, embedding_model, _app_emb_cache)
+        query_embedding = self._get_cached_embedding(query_clean, embedding_model)
         if not query_embedding:
             logger.error("[RAG] Failed to generate query embedding")
             return []
 
         logger.debug(f"[RAG] Embedding generated in {time.time() - start_time:.3f}s")
 
-        filtered_results: dict[str, dict[str, Any]] = {}
+        filtered_results: dict[str, _Candidate] = {}
         if knowledge_scope != "global":
             filtered_results = self._run_retrieval_pipeline(
                 query_clean, query_embedding, top_k, min_similarity, file_type_filter, use_hybrid_search,
@@ -492,32 +488,8 @@ class Retriever:
         logger.info(f"[RAG] Retrieved {len(output)} chunks in {total_time:.3f}s")
         return output
 
-    def _get_cached_embedding(self, text: str, model: str, app_cache=None) -> list[float] | None:
-        """
-        Get embedding with caching support.
-
-        Args:
-            text: Text to embed
-            model: Embedding model name
-            app_cache: Pre-fetched app-level embedding cache (avoids Flask context lookup)
-
-        Returns:
-            Embedding vector or None on failure
-        """
-        _app_emb_cache = app_cache  # caller may pass an app-level cache for richer tracking
-
-        if _app_emb_cache is not None:
-            cached = _app_emb_cache.get(text, model)
-            if cached is not None:
-                logger.debug("[RAG] Embedding cache hit")
-                return cached
-            success, emb = self._ollama_client.generate_embedding(model, text)
-            if success and emb:
-                _app_emb_cache.set(text, model, emb)
-                return emb
-            return None
-
-        # Fallback to module-level LRU cache (no app context)
+    def _get_cached_embedding(self, text: str, model: str) -> list[float] | None:
+        """The embedding of *text*, from the cache if it holds one; None on failure."""
         cached = embedding_cache.get(text, model)
         if cached is not None:
             logger.debug("[RAG] Embedding cache hit")
@@ -538,9 +510,9 @@ class Retriever:
 
     def _apply_diversity_filter_dict(
         self,
-        results: dict[str, dict[str, Any]],
+        results: dict[str, _Candidate],
         limit: int,
-    ) -> dict[str, dict[str, Any]]:
+    ) -> dict[str, _Candidate]:
         """
         Remove near-duplicate chunks to increase diversity.
 
@@ -560,7 +532,7 @@ class Retriever:
             reverse=True
         )
 
-        diverse_results: dict[str, dict[str, Any]] = {}
+        diverse_results: dict[str, _Candidate] = {}
         selected_words: list[set[str]] = []
 
         for chunk_id, data in sorted_items:
@@ -595,8 +567,8 @@ class Retriever:
     def _rerank_with_signals(
         self,
         query: str,
-        results: dict[str, dict[str, Any]]
-    ) -> dict[str, dict[str, Any]]:
+        results: dict[str, _Candidate]
+    ) -> dict[str, _Candidate]:
         """
         Re-rank results using multiple relevance signals.
 
@@ -628,8 +600,8 @@ class Retriever:
     def _append_chunks_for_doc(
         self,
         doc_num: int,
-        chunks: list,
-        formatted_parts: list,
+        chunks: list[tuple[str, int, float, dict[str, Any]]],
+        formatted_parts: list[str],
         current_length: int,
         max_length: int,
     ) -> tuple[int, int]:
@@ -697,7 +669,7 @@ class Retriever:
         logger.info(f"Formatted context: {len(final_context):,} chars from {chunks_included} chunks across {len(doc_chunks)} documents")
         return final_context
 
-    def _format_single_chunk(self, chunk_text: str, metadata: dict) -> str:
+    def _format_single_chunk(self, chunk_text: str, metadata: dict[str, Any]) -> str:
         """Build a formatted passage block with citation header."""
         citation_parts = []
         if metadata.get('page_number'):

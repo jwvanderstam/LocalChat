@@ -113,9 +113,6 @@ Real, and deliberately not fixed. Each entry names what would change that.
   for that alone; `src/security_fastapi.py` uses `hashlib` for the bootstrap admin. Both are
   sound, and a mistake in merging them locks users out. *Revisit* when either changes for
   another reason.
-- **The schema has two owners:** `_ensure_extensions_and_tables()` in `src/db/connection.py`
-  creates the base schema, and Alembic changes it. *Revisit* now: giving it one owner is
-  planned.
 
 ## What this does not cover
 

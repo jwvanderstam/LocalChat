@@ -14,7 +14,7 @@ which connectors are currently active.
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES
@@ -24,6 +24,9 @@ from .local_folder import LocalFolderConnector
 from .onedrive_connector import OneDriveConnector
 from .sharepoint_connector import SharePointConnector
 from .webhook import WebhookConnector
+
+if TYPE_CHECKING:
+    from ..db import Database
 
 logger = get_logger(__name__)
 
@@ -60,7 +63,7 @@ class ConnectorRegistry:
     # Instance management
     # ------------------------------------------------------------------
 
-    def load_from_db(self, db) -> None:
+    def load_from_db(self, db: Database) -> None:
         """Instantiate all enabled connectors from the database on startup."""
         if not db.is_connected:
             return

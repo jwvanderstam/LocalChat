@@ -8,19 +8,22 @@ access token, refreshing via the OAuth2 token endpoint if expired.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING
 
 import requests
 
 from .. import config
 from ..utils.logging_config import get_logger
 
+if TYPE_CHECKING:
+    from ..db import Database
+
 logger = get_logger(__name__)
 
 _GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 
-def get_valid_google_access_token(user_id: str, db: Any) -> str:
+def get_valid_google_access_token(user_id: str, db: Database) -> str:
     """Return a valid Google access token for *user_id*, refreshing if expired.
 
     Raises:
@@ -45,7 +48,8 @@ def get_valid_google_access_token(user_id: str, db: Any) -> str:
             needs_refresh = True
 
     if not needs_refresh:
-        return token['access_token']
+        stored: str = token['access_token']
+        return stored
 
     refresh_token = token.get('refresh_token')
     if not refresh_token:
@@ -54,7 +58,7 @@ def get_valid_google_access_token(user_id: str, db: Any) -> str:
     return _refresh_google_token(user_id, refresh_token, db)
 
 
-def _refresh_google_token(user_id: str, refresh_token: str, db: Any) -> str:
+def _refresh_google_token(user_id: str, refresh_token: str, db: Database) -> str:
     """Exchange a Google refresh token for a new access token and persist it."""
     resp = requests.post(_GOOGLE_TOKEN_URL, data={
         'grant_type': 'refresh_token',
@@ -67,7 +71,7 @@ def _refresh_google_token(user_id: str, refresh_token: str, db: Any) -> str:
         raise RuntimeError(f"Google token refresh failed: {resp.status_code} {resp.text[:200]}")
 
     data = resp.json()
-    access_token = data['access_token']
+    access_token: str = data['access_token']
     expires_in = int(data.get('expires_in', 3600))
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
 

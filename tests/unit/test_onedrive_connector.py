@@ -53,7 +53,6 @@ class TestOneDriveConnectorConfig:
     def test_access_token_spends_the_bound_owners_token_not_the_config_one(self):
         connector = OneDriveConnector({"user_id": "victim"})
         connector.owner_user_id = "creator"
-        connector._db = MagicMock()
         with patch("src.connectors.microsoft_auth.get_valid_access_token", return_value="tok") as resolve:
             assert connector._access_token() == "tok"
         assert resolve.call_args[0][0] == "creator"

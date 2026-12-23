@@ -1,13 +1,9 @@
-"""GR-1c — flag documents that carry instruction-shaped text, at ingest.
+"""Flag documents that carry instruction-shaped text, at ingest.
 
 A heuristic, and it says so: it will miss an injection phrased in a way these patterns
-do not know, and it will flag a document *about* prompt injection — this repository's
-own ROADMAP among them. It never blocks an ingest. It exists so that a person looking at
+do not know, and it will flag a document *about* prompt injection. It never blocks an ingest. It exists so that a person looking at
 the Documents page can see which documents carry text written to address the model
 rather than the reader, and decide.
-
-Measured before shipping (2026-10-05): on `docs/` it flags one file of 24, the ROADMAP's
-own description of the attack; on a private business corpus, none of 273.
 """
 
 from __future__ import annotations
@@ -23,7 +19,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
         re.IGNORECASE,
     ),
     # A line opening as a chat role, followed by words. Words, not a value: "System: 2"
-    # is a field label in a spreadsheet, and was the one hit on the business corpus.
+    # is a field label in a spreadsheet.
     "role-marker": re.compile(
         r"^[ \t]*(system|assistant|developer)[ \t]*:[ \t]*[^\W\d_]{2,}", re.IGNORECASE | re.MULTILINE
     ),

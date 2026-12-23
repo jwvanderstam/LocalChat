@@ -41,7 +41,7 @@ class QueryCache:
 
     The key names no workspace, knowledge tier or document filter, so it must never hold
     a scoped retrieval's results: they would be served to another workspace. Retrieval
-    used to consult it on a path that was never reached, and no longer does.
+    does not consult it.
     """
 
     def __init__(
@@ -57,10 +57,10 @@ class QueryCache:
         params = f"{query}:{top_k}:{min_similarity}:{use_hybrid}"
         return f"query:{hashlib.sha256(params.encode()).hexdigest()}"
 
-    def get(self, query: str, top_k: int, min_similarity: float, use_hybrid: bool) -> list[tuple] | None:
+    def get(self, query: str, top_k: int, min_similarity: float, use_hybrid: bool) -> list[tuple[Any, ...]] | None:
         return self.backend.get(self._make_cache_key(query, top_k, min_similarity, use_hybrid))
 
-    def set(self, query: str, top_k: int, min_similarity: float, use_hybrid: bool, results: list[tuple]) -> bool:
+    def set(self, query: str, top_k: int, min_similarity: float, use_hybrid: bool, results: list[tuple[Any, ...]]) -> bool:
         return self.backend.set(self._make_cache_key(query, top_k, min_similarity, use_hybrid), results, ttl=self.ttl)
 
     def clear(self) -> bool:

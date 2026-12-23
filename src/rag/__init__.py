@@ -5,7 +5,7 @@ RAG (Retrieval-Augmented Generation) Package
 Handles document ingestion, chunking, embedding generation, and context retrieval
 for the LocalChat RAG application.
 
-Re-exports all public symbols for backward compatibility with ``from src.rag import ...``.
+Re-exports the public symbols, so callers write ``from src.rag import ...``.
 """
 
 from .. import config
@@ -17,11 +17,6 @@ from .loaders import DOCX_AVAILABLE, PDF_AVAILABLE, Document
 from .loaders import _pypdf as pypdf
 from .processor import DocumentProcessor, doc_processor
 
-# src/monitoring.py only depends on stdlib + Starlette (always installed), so this
-# import never actually fails — the flag is kept for the small number of call sites
-# and tests that check it, but is no longer conditional.
-MONITORING_AVAILABLE = True
-
 logger = get_logger(__name__)
 
 __all__ = [
@@ -32,7 +27,6 @@ __all__ = [
     'DOCX_AVAILABLE',
     'pypdf',
     'Document',
-    'MONITORING_AVAILABLE',
     'logger',
     'config',
     'db',

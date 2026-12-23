@@ -80,14 +80,8 @@ def _admin_dsn() -> dict[str, Any]:
 def conn() -> Iterator[Any]:
     """A database of its own, created and migrated, then connected to.
 
-    Not the shared CI database, and that is the whole point. `_ensure_extensions_and_tables()`
-    is what gives the shared database its schema; the Alembic chain is never applied to it —
-    `test_migrations_apply.py` runs against a throwaway of its own, and the integration job
-    runs plain `pytest`. So migration 0017's role and policies would be absent there, this
-    module would skip, and a vacuous pass would look exactly like a real one.
-
-    Owning the database also means these tests can seed freely without colliding with
-    whatever else is in the shared one.
+    Not the shared CI database, so these tests can seed freely without colliding with
+    whatever else is in that one.
     """
     dbname = f"rls_{uuid.uuid4().hex[:10]}"
     try:
@@ -105,12 +99,7 @@ def conn() -> Iterator[Any]:
              " raise SystemExit(0 if ok else msg)"],
             cwd=_ROOT, env=env, capture_output=True, text=True, timeout=300,
         )
-        assert base.returncode == 0, f"base schema failed: {base.stdout}{base.stderr}"
-        migrate = subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", "head"],
-            cwd=_ROOT, env=env, capture_output=True, text=True, timeout=300,
-        )
-        assert migrate.returncode == 0, f"migration failed: {migrate.stdout}{migrate.stderr}"
+        assert base.returncode == 0, f"schema failed: {base.stdout}{base.stderr}"
 
         with psycopg.connect(**{**_admin_dsn(), "dbname": dbname}) as connection:  # type: ignore[arg-type]
             # Autocommit, so each `conn.transaction()` below is a real transaction. Without

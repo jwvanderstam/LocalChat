@@ -63,7 +63,7 @@ class Chunker:
     def _process_tables_in_text(
         self,
         text: str,
-        table_matches: list,
+        table_matches: list[re.Match[str]],
         chunk_size: int,
         overlap: int,
         keep_tables_intact: bool,
@@ -111,8 +111,8 @@ class Chunker:
         """
         Chunk text using recursive character splitting for better semantic preservation.
 
-        ENHANCED: Keeps tables together as single chunks when possible, using larger
-        TABLE_CHUNK_SIZE for tables to maximize context retention.
+        Keeps tables together as single chunks when possible, using the larger
+        TABLE_CHUNK_SIZE for them.
 
         Args:
             text: The input text to chunk
@@ -371,8 +371,7 @@ class Chunker:
         logger.info(f"chunk_code_python: {len(chunks)} chunks")
         return chunks
 
-    # Two focused patterns instead of one complex alternation — each stays under
-    # the S5843 regex-complexity threshold of 20.
+    # Two focused patterns: one alternation covering both is hard to read.
     _JS_FUNC_CLASS_RE = re.compile(
         r'^(?:export\s+)?(?:async\s+)?(?:function|class)\s+(\w+)',
         re.MULTILINE,
@@ -428,10 +427,7 @@ class Chunker:
 
     def chunk_email(self, text: str) -> list[dict[str, Any]]:
         """
-        Chunk an email as a single unit.
-
-        Multi-message threads are a future enhancement; for now one email
-        → one chunk (or standard chunked if the body is very long).
+        Chunk an email as a single unit, or as standard chunks if it is very long.
 
         Returns:
             List of chunk dicts with keys: text, page_number, section_title, chunk_index

@@ -4,65 +4,17 @@ Call bootstrap_app(app) after create_app() in production. Never call from tests.
 Every function here performs network or filesystem I/O (Ollama, DB, Redis, plugins, connectors).
 """
 
-import contextlib
-import logging
 import os
 import secrets
 import shutil
 import time
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-
-from alembic import command
-from alembic.config import Config
-from alembic.script.revision import ResolutionError
-from alembic.util import CommandError
 
 from . import config
 from .utils.logging_config import get_logger, setup_logging
 
 logger = get_logger(__name__)
-
-
-@contextlib.contextmanager
-def _preserve_root_logging() -> Iterator[None]:
-    """Restore the root logger's level and handlers around an Alembic run.
-
-    ``migrations/env.py`` calls ``fileConfig(alembic.ini)``, which rewrites the root
-    logger even with ``disable_existing_loggers=False``: alembic.ini sets
-    ``[logger_root] level = WARN`` and swaps in its own console handler. Application
-    loggers carry no handlers of their own and inherit that level, so every INFO line
-    after migrations was dropped — including this module's own "migrations applied".
-    ERROR still got through, which is why the failure mode looked like partial
-    logging rather than none.
-    """
-    root = logging.getLogger()
-    level, handlers = root.level, root.handlers[:]
-    try:
-        yield
-    finally:
-        root.setLevel(level)
-        root.handlers[:] = handlers
-
-
-def _run_alembic_migrations() -> None:
-    """Bring the schema to head, or raise: row-level security is part of the schema.
-
-    A database already ahead of this code is the supported rollback (docs/DEPLOYMENT.md):
-    migrations are additive, so the older application runs on the newer schema.
-    """
-    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
-    try:
-        with _preserve_root_logging():
-            command.upgrade(cfg, "head")
-    except CommandError as exc:
-        # "head" always resolves, so the only revision that cannot be found is the database's.
-        if not isinstance(exc.__cause__, ResolutionError):
-            raise
-        logger.warning("The database schema is newer than this version (%s); left as it is", exc)
-        return
-    logger.info("Alembic migrations applied (or already at head)")
 
 
 def _drop_to_app_identity(db: Any) -> None:
@@ -240,9 +192,6 @@ def _init_database_service(app: Any, db: Any) -> None:
     app.state.startup_status["database"] = db_success
     if db_success:
         logger.info(db_message)
-        _run_alembic_migrations()
-        # Again after the chain: a migration can create a table the base schema did not.
-        db.ensure_scoped_role()
         _drop_to_app_identity(db)
         from .utils.scope import ALL_WORKSPACES
         doc_count = db.documents.count(scope=ALL_WORKSPACES)

@@ -47,7 +47,7 @@ real model does is the evaluation scripts' job, not the suite's: `scripts/eval_r
 
 ### End-to-end, through a browser
 
-`tests/e2e/` drives eight paths in Chromium: the golden path — sign in, upload, ask, cited
+`tests/e2e/` drives ten paths in Chromium: the golden path — sign in, upload, ask, cited
 answer — and QP-7's access paths around it (sign-out, workspace switching, user creation, a
 viewer, a workspace API key; see `.claude/rules/testing.md`). It starts its own LocalChat, so nothing needs to be running first except PostgreSQL:
 
