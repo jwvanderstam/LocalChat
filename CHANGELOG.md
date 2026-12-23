@@ -73,6 +73,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
+  list was empty, and for the first 5 the health check called a working database down.
 - **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
   the documentation promised 60 requests a minute. A client that calls one path more often
   than that now gets a 429, and that includes a webhook connector: a sender that pushes more
