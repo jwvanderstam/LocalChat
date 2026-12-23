@@ -408,7 +408,6 @@ class Retriever:
         *,
         scope: Scope,
         knowledge_scope: KnowledgeScope = "local",
-        strict: bool = False,
     ) -> list[RetrievalResult]:
         """
         Retrieve relevant context for a query with hybrid search.
@@ -424,12 +423,14 @@ class Retriever:
             knowledge_scope: ``local`` reads *scope*'s documents, ``global`` the global
                 tier, ``hybrid`` both, ranked together. The global tier is skipped when a
                 filename or source filter names the documents to answer from.
-            strict: Raise EmbeddingGenerationError when the query cannot be embedded, where
-                the default answers it with an empty list, as if nothing matched.
 
         Returns:
             List of (chunk_text, filename, chunk_index, similarity, metadata, chunk_id) tuples, sorted by relevance
             metadata dict contains page_number, section_title when available
+
+        Raises:
+            EmbeddingGenerationError: the query could not be embedded, so nothing was
+                searched. That is never reported as an empty list.
         """
         start_time = time.time()
         top_k = top_k or config.app_state.get_rag_param("TOP_K_RESULTS")
@@ -439,20 +440,20 @@ class Retriever:
         logger.debug(f"[RAG] Parameters: top_k={top_k}, min_sim={min_similarity}, hybrid={use_hybrid_search}")
 
         query_clean = self._preprocess_query(query)
+        if not query_clean:
+            # An emoji on its own: there is nothing to look for, and an embedder may return
+            # no vector for empty text, which would read as a model that is down.
+            return []
 
         embedding_model = self._ollama_client.get_embedding_model()
         if not embedding_model:
             logger.error("[RAG] No embedding model available")
-            if strict:
-                raise EmbeddingGenerationError("No embedding model available")
-            return []
+            raise EmbeddingGenerationError("No embedding model available")
 
         query_embedding = self._get_cached_embedding(query_clean, embedding_model)
         if not query_embedding:
             logger.error("[RAG] Failed to generate query embedding")
-            if strict:
-                raise EmbeddingGenerationError("The query could not be embedded")
-            return []
+            raise EmbeddingGenerationError("The query could not be embedded")
 
         logger.debug(f"[RAG] Embedding generated in {time.time() - start_time:.3f}s")
 
