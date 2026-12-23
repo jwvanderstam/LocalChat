@@ -57,6 +57,12 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although
+  the documentation promised 60 requests a minute. A client that calls one path more often
+  than that now gets a 429, and that includes a webhook connector: a sender that pushes more
+  than 60 events a minute and does not retry loses some. Raise the setting if you need more. `/api/health` and
+  `/api/status` stay unlimited. When Redis is down, limits are counted in memory instead of
+  failing the request.
 - **Sign out works before the page has finished loading.** The link needed a script, so on a
   slow connection an early click did nothing and the session stayed open. It is a plain form
   now. A browser also loses its session cookie when the server cannot revoke the session;
