@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import config
-from ..security_fastapi import require_admin_dep
+from ..security_fastapi import limiter, require_admin_dep
 from ..services.admin_stats import gather_admin_stats
 from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
@@ -30,6 +30,7 @@ _RAG_LIMITS: dict[str, dict] = {
 
 
 @router.get("/health")
+@limiter.exempt  # a probe refused with a 429 reads as an application that is down
 def health_check(request: Request) -> Any:
     from ..monitoring import compute_health_status
     status, status_code, checks = compute_health_status(request.app.state)

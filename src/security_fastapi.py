@@ -661,7 +661,19 @@ limiter = Limiter(
     enabled=config.RATELIMIT_ENABLED,
     storage_uri=config.RATELIMIT_STORAGE_URI,
     default_limits=[config.RATELIMIT_GENERAL],
+    # Every route is counted, so a Redis that is down must not take every route with it.
+    in_memory_fallback_enabled=True,
 )
+
+
+async def enforce_general_limit(request: Request) -> None:
+    """Apply RATELIMIT_GENERAL to a route that sets no limit of its own.
+
+    An application-wide dependency, not slowapi's middleware: that one looks the route up
+    in `app.routes`, where FastAPI no longer lists the routes of an included router. It
+    found none and let every request through.
+    """
+    limiter._check_request_limit(request, request.scope["endpoint"], in_middleware=True)
 
 
 # ── CORS ──────────────────────────────────────────────────────────────────────

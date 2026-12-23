@@ -415,7 +415,7 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 
 | Variable | Default | Effect |
 |---|---|---|
-| `RATELIMIT_GENERAL` | `60 per minute` | Default for routes with no specific limit |
+| `RATELIMIT_GENERAL` | `60 per minute` | Every route with no limit of its own, counted per client address and path. `/api/health` and `/api/status`, which are polled, have no limit |
 | `RATELIMIT_MODELS` | `20 per minute` | Model list, pull and delete |
 
 ### Application
