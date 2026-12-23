@@ -413,8 +413,6 @@ def _gate(args: argparse.Namespace, cases: list[Case], settings: dict[str, Any])
     report("gate", result, show_ranks=True)
     current = gate_record(result, settings)
 
-    import tmp_ties
-    tmp_ties.run()
     if args.write_baseline:
         args.baseline.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
         print(f"\n  baseline written to {args.baseline}")
