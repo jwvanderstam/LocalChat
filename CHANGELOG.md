@@ -138,6 +138,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   looked like an empty one, so every document from it was retired. The sync now fails and is
   tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
   subfolder keeps its documents while the rest syncs.
+- **The log no longer holds what people ask.** Questions, answers, passages, tool arguments and
+  memories stay out of it at every level; it records lengths and names instead.
 - **A setting that could not be saved says so.** The settings and models pages reported success
   when the state file could not be written, and a restart undid the change.
 - **One unreadable memory no longer loses the rest.** When the model gave a memory a confidence

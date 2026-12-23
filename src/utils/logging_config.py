@@ -312,10 +312,12 @@ def _build_syslog_handler(address: str, protocol: str) -> logging.Handler:
 #: twice over: they crowd out the application's own records inside a bounded
 #: rotation, and their messages never pass through this project's log sanitiser —
 #: httpx logs full URLs, query string included, so third-party signed URLs
-#: would end up on disk.
+#: would end up on disk. ddgs and primp log the web-search URL, which holds the query.
 _NOISY_THIRD_PARTY = (
     "httpx",
     "httpcore",
+    "ddgs",
+    "primp",
     "mcp",
     "huggingface_hub",
     "sentence_transformers",

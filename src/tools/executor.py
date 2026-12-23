@@ -264,10 +264,7 @@ class ToolExecutor:
 
     def _run_tool(self, name: str, arguments: dict[str, Any]) -> str:
         """Execute a single tool and return its result as a string."""
-        logger.info(
-            f"[TOOLS] Calling: {name}("
-            f"{json.dumps(arguments, default=str)[:200]})"
-        )
+        logger.info("[TOOLS] Calling: %s", name)
 
         # A model can name a tool it was never offered. Below the tool's minimum role
         # the answer is the same as for a tool that does not exist, so the reply does
@@ -302,5 +299,5 @@ class ToolExecutor:
         if not isinstance(result, str):
             result = json.dumps(result, default=str)
 
-        logger.debug(f"[TOOLS] Result ({name}): {result[:200]}")
+        logger.debug("[TOOLS] Result (%s): %d characters", name, len(result))
         return result

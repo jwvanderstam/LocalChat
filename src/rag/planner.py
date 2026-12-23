@@ -117,7 +117,7 @@ class QueryPlanner:
         """Extract JSON from raw LLM output and coerce into a QueryPlan."""
         match = _JSON_RE.search(raw)
         if not match:
-            raise ValueError(f"No JSON object found in planner output: {raw[:120]!r}")
+            raise ValueError(f"No JSON object found in {len(raw)} characters of planner output")
 
         data = json.loads(match.group(0))
 
