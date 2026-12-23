@@ -281,9 +281,9 @@ class TestPluginLoaderEdgeCases:
         (tmp_path / "removable.py").write_text("X = 1\n")
         loader, _ = self._make_loader()
         loader.load_all(tmp_path)
-        assert loader.loaded_count == 1
+        assert len(loader.list_plugins()) == 1
         assert loader.unload("removable") is True
-        assert loader.loaded_count == 0
+        assert len(loader.list_plugins()) == 0
 
     def test_unload_unknown_plugin_returns_false(self):
         loader, _ = self._make_loader()
@@ -300,7 +300,7 @@ class TestPluginLoaderEdgeCases:
         loader.load_all(tmp_path)
         loader.reload("stable")
         loader.reload("stable")
-        assert loader.loaded_count == 1
+        assert len(loader.list_plugins()) == 1
 
     def test_list_plugins_returns_expected_keys(self, tmp_path):
         (tmp_path / "listed.py").write_text("X = 1\n")

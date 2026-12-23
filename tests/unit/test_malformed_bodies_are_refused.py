@@ -6,7 +6,6 @@ The routes come from the application's own schema, so a new one that reads its b
 
 from __future__ import annotations
 
-import re
 from unittest.mock import MagicMock
 
 import pytest
@@ -32,13 +31,18 @@ _NO_BODY = {
 }
 
 
-def _routes(app: FastAPI) -> list[tuple[str, str]]:
-    return [
-        (method.upper(), path)
-        for path, operations in app.openapi()["paths"].items()
-        for method in operations
-        if method in {"post", "put", "patch"} or path == "/api/models/delete"
-    ]
+def _routes(app: FastAPI) -> dict[tuple[str, str], str]:
+    """Each writing route with a path its own id types accept, so that the handler runs."""
+    routes = {}
+    for path, operations in app.openapi()["paths"].items():
+        for method, operation in operations.items():
+            if method in {"post", "put", "patch"} or path == "/api/models/delete":
+                url = path
+                for parameter in operation.get("parameters", []):
+                    value = "1" if parameter["schema"].get("type") == "integer" else _ID
+                    url = url.replace(f"{{{parameter['name']}}}", value)
+                routes[method.upper(), path] = url
+    return routes
 
 
 @pytest.fixture
@@ -49,17 +53,19 @@ def client(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return test_client
 
 
-@pytest.mark.parametrize("body", ["{not json", "[1]", '"text"', "null"])
+@pytest.mark.parametrize("body", [b"{not json", b"[1]", b'"text"', b"null", b"\xff", b"[" * 100_000])
 def test_every_writing_route_refuses_a_body_that_is_not_an_object(
-    app: FastAPI, client: TestClient, body: str
+    app: FastAPI, client: TestClient, body: bytes
 ) -> None:
     answers = {
-        (method, path): client.request(method, re.sub(r"\{\w+\}", _ID, path), content=body).status_code
-        for method, path in _routes(app)
-        if (method, path) not in _NO_BODY
+        route: client.request(route[0], url, content=body).status_code
+        for route, url in _routes(app).items()
+        if route not in _NO_BODY
     }
     assert len(answers) > 20
-    assert {route: status for route, status in answers.items() if status not in {400, 401, 422}} == {}
+    # Sign-in answers every failure alike.
+    assert answers.pop(("POST", "/api/auth/login")) == 401
+    assert {route: status for route, status in answers.items() if status != 400} == {}
 
 
 def test_the_routes_that_read_no_body_exist(app: FastAPI) -> None:

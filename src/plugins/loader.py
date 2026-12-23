@@ -293,11 +293,6 @@ class PluginLoader:
             for key, info in self._plugins.items()
         ]
 
-    @property
-    def loaded_count(self) -> int:
-        """Number of plugin files currently loaded (including errored ones)."""
-        return len(self._plugins)
-
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
