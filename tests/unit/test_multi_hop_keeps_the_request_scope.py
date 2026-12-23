@@ -14,19 +14,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src import config
 from src.rag.planner import QueryPlan
 from src.rag.retrieval import RetrievalResult
 from src.services import chat
 
 pytestmark = pytest.mark.unit
 
-
-@pytest.fixture(autouse=True)
-def _direct_retrieval(monkeypatch):
-    # Either flag sends retrieval down another path before multi-hop is reached, and the
-    # single-query control would then pass for the wrong reason.
-    monkeypatch.setattr(config, "MCP_ENABLED", False)
 
 WS = "11111111-1111-1111-1111-111111111111"
 OTHER_WS = "22222222-2222-2222-2222-222222222222"

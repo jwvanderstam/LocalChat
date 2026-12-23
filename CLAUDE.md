@@ -74,8 +74,6 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/memory/` | Long-term memory extraction + vector retrieval |
 | `src/connectors/` | Document sources: local folder, SharePoint, OneDrive, Google Drive, webhook |
 | `src/cache/` | Multi-backend caching with TTLs |
-| `src/mcp_client.py` | MCP HTTP client + circuit breaker |
-| `mcp_servers/` | Domain MCP servers (docs :5001, web :5002, connectors :5003) |
 
 Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 
@@ -103,7 +101,6 @@ Full rules across 5 files in `.claude/rules/` (the plugin rules are under "Plugi
 **Testing** → [`.claude/rules/testing.md`](.claude/rules/testing.md)
 - New modules and non-trivial functions need unit tests. Coverage must not drop.
 - FastAPI routes: use `TestClient` from `fastapi.testclient` with a minimal mounted app.
-- MCP server routes (FastAPI/Starlette, `mcp_servers/base.py`): use `fastapi.testclient.TestClient` against `server.get_asgi_app()`.
 
 **File map** → [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 - Full module index. Update it in the same commit when adding or removing a file.
@@ -224,9 +221,9 @@ What the less obvious ones catch, and how to read them when they are red:
 - **`perf-canary`** probes `/api/health` while concurrent SSE streams run, which is the one
   metric that sees a blocked event loop. The 1000 ms ceiling is about 3.4 times the slowest
   probe observed. Never raise it to clear a red run.
-- **`security-smoke`** boots `docker-compose.yml` and `docker-compose.nginx.yml` together with
-  `--profile mcp`, then attacks them over the wire. It boots eight containers, so it has the
-  most room to flake: read the probe output first, and never relax a probe to clear a run.
+- **`security-smoke`** boots `docker-compose.yml` and `docker-compose.nginx.yml` together,
+  then attacks them over the wire. It boots the whole stack, so it has the most room to
+  flake: read the probe output first, and never relax a probe to clear a run.
 - **`e2e`** runs in a real browser. Read a red run before rerunning it.
 - **`retrieval-gate`** compares exactly against `tests/eval/baseline.json`, and its corpus is
   `docs/`. A PR that changes retrieval or edits `docs/` may have to update the baseline in the

@@ -1,9 +1,9 @@
 # Security register: resolved findings
 
 What two reviews found and where each fix landed, and the accepted risks that have since been
-resolved. This is a record and is not updated; the text is as it stood in
-[SECURITY.md](../../SECURITY.md) on 2026-12-22. The risks that still apply are there, and item
-numbers here are the numbers they had in that file.
+resolved. This is a record: each text is as it stood in [SECURITY.md](../../SECURITY.md) when
+it moved here. The risks that still apply are there, and item numbers here are the numbers
+they had in that file.
 
 ## QP-9 security review (2026-10-30): findings register
 
@@ -62,6 +62,27 @@ at all.
 The entry is kept at its number because `CHANGELOG.md` and four current documents cite
 the sections below it by number; renumbering would silently break those references for
 a gain of one deleted heading.
+
+### 10. The MCP servers authenticate with one shared token, not per-user — resolved 2026-12-23
+
+**Resolved by removing the servers** (#601). None of the three could search as shipped. What
+the entry recorded while it was open:
+
+- **What**: the domain MCP servers (`mcp_servers/`, `--profile mcp`, off by default)
+  authenticate callers with a single shared secret, `MCP_AUTH_TOKEN`, presented as a bearer
+  token and compared with `hmac.compare_digest`. They hold no session and no user, so that
+  token is the whole of their access control. Workspace scoping is passed *by the caller*:
+  `search` requires a `workspace_id` and refuses without one.
+- **The residual**: anything holding the token can name any workspace. The servers trust the
+  application to pass the workspace it authorised, because they have no way to check — there
+  is no user identity in an MCP call to check it against.
+- **Why accepted**: the servers are off by default, run on the internal `backend` network
+  with their ports bound to loopback, and the only intended caller is the application
+  itself.
+- **Re-review trigger**: any caller other than this application, or any deployment where the
+  servers are reachable beyond the compose network — at which point the token should become
+  per-caller, and the workspace should be derived from an identity the server can verify
+  rather than accepted from the request.
 
 ### 12. `litellm` CVE-2026-114612 — resolved 2026-11-07
 
@@ -131,6 +152,18 @@ and 12. What the entry recorded while it was open:
   a migration plus a change to the security core. That is planned for after the release
   that ships the QP-9 review's fixes.
 - **Ends when**: that change lands. It removes this entry.
+
+### 16. The MCP servers connect as the schema owner — resolved 2026-12-23
+
+**Resolved by removing the servers** (#601): in the compose stack, only the application's
+boot still uses `PG_USER`. What the entry recorded while it was open:
+
+- **What**: the application's requests run as `localchat_app`, which owns nothing. The MCP
+  servers still connect as `PG_USER`, by default the `postgres` superuser.
+- **Status**: open, not accepted. A compromised MCP server would hold owner rights on the
+  database. The fix is to connect them with a role that owns nothing, as the application does.
+- **Until then**: they are off by default, reachable only on the internal network, and read
+  through the same workspace scope as the application (item 10).
 
 ## Corrections
 

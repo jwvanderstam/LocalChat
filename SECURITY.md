@@ -17,9 +17,9 @@ If you discover a security vulnerability in LocalChat, please report it privatel
 
 The items below are known and accepted, each with its reason and what would change that; one
 marked **Open** is not accepted and has a fix under way. Items keep their number for good,
-because code, tests and documents cite them by it. Numbers 2 and 12 are resolved; they are in
-the [security register](docs/history/SECURITY_REGISTER.md), with every finding of past reviews
-and where its fix landed.
+because code, tests and documents cite them by it. Numbers 2, 10, 12 and 16 are resolved; they
+are in the [security register](docs/history/SECURITY_REGISTER.md), with every finding of past
+reviews and where its fix landed.
 
 Check each entry against the source when you edit this file. An entry that is merely old reads
 exactly like one that is still true.
@@ -35,7 +35,7 @@ exactly like one that is still true.
 - **Compensating controls already in place**:
   - `.env` is git-ignored — the live value is not re-committed by normal use; `.env.example` only ships a placeholder (`PG_PASSWORD=your-password-here`).
   - `src/config.py` fails closed at startup if `PG_PASSWORD` is unset (`raise ValueError("PG_PASSWORD must be set in .env file!")`) — the app can never silently fall back to a default.
-  - `docker-compose.yml`'s `db` service publishes port 5432 as `"${BIND_HOST:-127.0.0.1}:5432:5432"`, so by default Postgres is bound to localhost only and is **not reachable from outside the host**, even on a machine with a public IP and no firewall — matching the pattern already used by the `app`, `ollama`, `mcp-local-docs`, `mcp-web-search`, and `mcp-cloud-connectors` services in the same file. (`ollama` publishes `"${BIND_HOST:-127.0.0.1}:${OLLAMA_BIND_PORT:-11434}:11434"` so the host-run dev path can reach it; containers use the `backend` network and do not need it.)
+  - `docker-compose.yml`'s `db` service publishes port 5432 as `"${BIND_HOST:-127.0.0.1}:5432:5432"`, so by default Postgres is bound to localhost only and is **not reachable from outside the host**, even on a machine with a public IP and no firewall — matching the pattern already used by the `app` and `ollama` services in the same file. (`ollama` publishes `"${BIND_HOST:-127.0.0.1}:${OLLAMA_BIND_PORT:-11434}:11434"` so the host-run dev path can reach it; containers use the `backend` network and do not need it.)
 - **Forward-looking control**: gitleaks secret scanning now runs in CI (`.github/workflows/gitleaks.yml`) and as a local pre-commit hook (`.pre-commit-config.yaml`) to prevent any *new* credential leak. Both only scan the push/PR diff or staged changes — never full history — so they never re-encounter this historical leak; `.gitleaks.toml` deliberately has no allowlist entry for it (see that file's header comment for why) and only allowlists CI's own non-secret placeholder test credentials.
 
 ### 3. JWT revocation honours a bounded 60-second grace window on database outage
@@ -168,24 +168,6 @@ exactly like one that is still true.
   without credentials, or the first time an outbound fetch is made on behalf of an untrusted
   tenant rather than an operator.
 
-### 10. The MCP servers authenticate with one shared token, not per-user
-
-- **What**: the domain MCP servers (`mcp_servers/`, `--profile mcp`, off by default)
-  authenticate callers with a single shared secret, `MCP_AUTH_TOKEN`, presented as a bearer
-  token and compared with `hmac.compare_digest`. They hold no session and no user, so that
-  token is the whole of their access control. Workspace scoping is passed *by the caller*:
-  `search` requires a `workspace_id` and refuses without one.
-- **The residual**: anything holding the token can name any workspace. The servers trust the
-  application to pass the workspace it authorised, because they have no way to check — there
-  is no user identity in an MCP call to check it against.
-- **Why accepted**: the servers are off by default, run on the internal `backend` network
-  with their ports bound to loopback, and the only intended caller is the application
-  itself.
-- **Re-review trigger**: any caller other than this application, or any deployment where the
-  servers are reachable beyond the compose network — at which point the token should become
-  per-caller, and the workspace should be derived from an identity the server can verify
-  rather than accepted from the request.
-
 ### 11. Retrieved text can still carry instructions the model follows
 
 - **What**: documents, connector-synced files and web pages are written by someone other
@@ -242,15 +224,6 @@ exactly like one that is still true.
 - **Why accepted**: it needs both administrators to act together, and it exposes nothing. The
   repair is one SQL update.
 - **Re-review trigger**: any change to how administrators are deactivated or retired.
-
-### 16. **Open:** the MCP servers connect as the schema owner
-
-- **What**: the application's requests run as `localchat_app`, which owns nothing. The MCP
-  servers still connect as `PG_USER`, by default the `postgres` superuser.
-- **Status**: open, not accepted. A compromised MCP server would hold owner rights on the
-  database. The fix is to connect them with a role that owns nothing, as the application does.
-- **Until then**: they are off by default, reachable only on the internal network, and read
-  through the same workspace scope as the application (item 10).
 
 ## Supply chain
 

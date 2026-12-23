@@ -108,9 +108,9 @@ in a real browser, ten in all:
 - `tests/e2e/test_golden_path.py`: sign in, upload with progress, ask, and get a
   cited answer.
 - `tests/e2e/test_access_paths.py`: sign out, also before any script has loaded, a session
-  replayed after sign-out, switching workspace, an admin creating a user with membership, a viewer who cannot upload, a
-  workspace API key that reaches only its workspace, and a user opening Settings without
-  an error.
+  replayed after sign-out, switching workspace, an admin creating a user with membership, a
+  viewer who cannot upload, a workspace API key that reaches only its workspace, and a user
+  opening Settings without an error.
 
 Where the browser hides a control, those tests also ask the server, because the refusal over
 the wire is the guarantee. Add a path only when a regression escapes both the browser suite

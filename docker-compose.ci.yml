@@ -1,7 +1,7 @@
 # CI-only overlay for the `security-smoke` job (P2-2).
 #
 #   docker compose -f docker-compose.yml -f docker-compose.nginx.yml \
-#                  -f docker-compose.ci.yml --profile mcp up -d
+#                  -f docker-compose.ci.yml up -d
 #
 # This file exists because a GitHub-hosted runner cannot provide two things the
 # shipped stack asks for. It replaces those two and NOTHING else — the point of
@@ -24,8 +24,8 @@
 #      why `docker-smoke` already boots healthy with no Ollama behind its
 #      OLLAMA_BASE_URL.
 #
-# Neither replacement touches proxy trust, the MCP token, the nginx config or any
-# network — the three things the job actually probes.
+# Neither replacement touches proxy trust, the nginx config or any network, which
+# the job actually probes.
 
 services:
   app:

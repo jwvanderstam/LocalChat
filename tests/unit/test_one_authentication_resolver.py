@@ -273,8 +273,7 @@ class TestAppOnlyRoutesThroughOneResolver:
         decoders = re.compile(r"\b(_claims_from_request|_decode_token|_get_token_claims|jwt\.decode)\b")
         offenders = sorted(
             f"{path.relative_to(root).as_posix()}:{n}"
-            for base in ("src", "mcp_servers")
-            for path in (root / base).rglob("*.py")
+            for path in (root / "src").rglob("*.py")
             if path.name != "security_fastapi.py"
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
             if decoders.search(line)

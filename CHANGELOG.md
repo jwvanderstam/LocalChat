@@ -8,6 +8,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Removed
+
+- **The MCP servers.** Compose handed two of the three the database owner's password, a
+  superuser, and all three the application's signing keys. None of them worked there:
+  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
+  could not load the configuration without a password it was not given. Chat fell back to
+  searching in-process every time, so nothing it does changes. Gone with them are
+  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
+  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
+  profile, remove its containers before you pull, or they keep running with those credentials:
+  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
+
 ### Security
 
 - **A failed migration stops the start.** The error was logged and the app served whatever
