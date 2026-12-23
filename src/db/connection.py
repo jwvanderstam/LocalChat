@@ -190,9 +190,7 @@ def _warn_if_ef_search_did_not_stick(conn: Any) -> None:
     mode does not *reset* session state, it leaks it between clients, so this check
     can pass on the one server connection that happens to carry the setting while
     later queries still degrade. Behind a pooler, confirm with ``SHOW
-    hnsw.ef_search`` on a live connection under load. (This paragraph used to say
-    the pooler resets session state; DEPLOYMENT_SCALEWAY.md §4 corrected that
-    mechanism and the correction never reached this docstring.)
+    hnsw.ef_search`` on a live connection under load.
     """
     global _ef_search_warning_issued
     try:

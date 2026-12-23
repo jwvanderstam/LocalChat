@@ -1,8 +1,9 @@
 # Deployment log
 
 A record of every session that touched the Scaleway deployment: what was done, what it
-found, and what it cost. [DEPLOYMENT_SCALEWAY.md](../DEPLOYMENT_SCALEWAY.md) is the plan and
-the reference; this is the history of running it.
+found, and what it cost. [DEPLOYMENT_SCALEWAY.md](../DEPLOYMENT_SCALEWAY.md) is the
+reference; this is the history of running it. Section numbers in the entries refer to
+[the guide as it was then](https://github.com/jwvanderstam/LocalChat/blob/ec1c1389384f5e9544ebc6a1a340a40671f37004/docs/DEPLOYMENT_SCALEWAY.md).
 
 It exists because the stack is ephemeral. Deploy, test, destroy is the pattern, so nothing
 in the account is evidence of what happened — the resources are gone by the time anyone
@@ -420,6 +421,5 @@ One section per session, newest at the bottom. Record what was done, what was fo
 the plan did not predict, and what it cost. An entry that only says what was done is a
 changelog; the value is in the second part.
 
-Read [§10b](../DEPLOYMENT_SCALEWAY.md) before writing one: claims stated confidently and never
-run are the specific failure this project has already made repeatedly, and a log entry is
-another place to make it.
+Write down only what you saw run. Claims stated confidently and never run are the failure this
+project has made repeatedly, and a log entry is another place to make it.

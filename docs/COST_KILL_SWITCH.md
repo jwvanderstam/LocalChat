@@ -189,15 +189,9 @@ if nothing exists, nothing is billing, whatever the consumption endpoint says ye
 
 ## Rebuilding afterwards
 
-Teardown is cheap to reverse, which is the other half of why it is the right reflex:
-
-```bash
-scw sdb-sql database create name=localchat cpu-min=0 cpu-max=1 project-id=$P
-```
-
-Then redeploy the container from its version tag (never `latest` — see
-[DEPLOYMENT_SCALEWAY.md §1](DEPLOYMENT_SCALEWAY.md)). The schema is recreated by the app's
-own migration chain on first boot.
+Teardown is cheap to reverse, which is the other half of why it is the right reflex. Follow
+[the deployment steps](DEPLOYMENT_SCALEWAY.md#10-deploy-step-by-step) again; the app recreates
+its schema on first boot.
 
 ---
 

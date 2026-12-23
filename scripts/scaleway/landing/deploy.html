@@ -138,12 +138,12 @@
   <section class="script" id="provision.sh">
     <h2><code>provision.sh</code></h2>
     <p>Phase 1 — the scoped project, the database, and an identity that can reach that database and nothing else.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/provision.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/provision.sh">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/provision.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/provision.sh">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env bash
 #
 # Stands up the LocalChat test stack&#x27;s Phase 1 on Scaleway: a scoped project, a
 # Serverless SQL Database, and an IAM identity that can reach that database and
-# nothing else. See docs/DEPLOYMENT_SCALEWAY.md §4 and §10.
+# nothing else. See docs/DEPLOYMENT_SCALEWAY.md §10.
 #
 # Idempotent at every level except one. Re-running finds what exists and leaves
 # it alone; only the API key cannot work that way, because Scaleway shows a
@@ -389,7 +389,7 @@ if [[ -n &quot;$DB_ID&quot; ]]; then
   note &quot;exists ($DB_ID)&quot;
 else
   # cpu-min/cpu-max are required by the CLI, so the Terraform provider&#x27;s
-  # max_cpu = 15 default cannot silently apply on this path (§4).
+  # max_cpu = 15 default cannot silently apply on this path.
   DB_ID=$(scw_json sdb-sql database create name=&quot;$PROVISION_DB_NAME&quot; \
     cpu-min=&quot;$PROVISION_CPU_MIN&quot; cpu-max=&quot;$PROVISION_CPU_MAX&quot; project-id=&quot;$PROJECT_ID&quot; \
     | &quot;$PYTHON&quot; -c &quot;$FIELD&quot; id) || die &quot;database creation returned no id&quot;
@@ -495,14 +495,14 @@ SUMMARY
   <section class="script" id="deploy_container.sh">
     <h2><code>deploy_container.sh</code></h2>
     <p>Phase 2 — the application as a Serverless Container, from a version tag.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/deploy_container.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/deploy_container.sh">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/deploy_container.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/deploy_container.sh">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env bash
 #
 # Phase 2 of docs/DEPLOYMENT_SCALEWAY.md: the Serverless Container namespace and
 # the container itself. Idempotent — a second run updates the existing container
 # rather than creating a second one.
 #
-# Everything here was learned by deploying once by hand (D3). Three details cost
+# Everything here was learned by deploying once by hand. Three details cost
 # a failed attempt each, and none of them is guessable from the CLI help:
 #
 #   * `memory-limit-bytes` does NOT take bytes. It requires a G/GB unit —
@@ -749,7 +749,7 @@ if [[ -n &quot;$CONTAINER_ID&quot; ]]; then
     &quot;${NETWORK_ARGS[@]}&quot; &quot;${ENV_ARGS[@]}&quot; &quot;${SECRET_ARGS[@]}&quot; &gt;/dev/null
 else
   note &quot;absent — creating&quot;
-  # min/max scale 1 is D1 and D2: no scale-to-zero cold start on a 3 GB image,
+  # One instance, never more and never fewer: no cold start on a 3 GB image,
   # and no way for concurrency to multiply the bill.
   CONTAINER_ID=$(scw_json container container create \
     namespace-id=&quot;$NAMESPACE_ID&quot; name=&quot;$DEPLOY_CONTAINER&quot; region=&quot;$DEPLOY_REGION&quot; \
@@ -803,7 +803,7 @@ SUMMARY
   <section class="script" id="verify_deployment.py">
     <h2><code>verify_deployment.py</code></h2>
     <p>Phase 3 — the gate: signs in, checks the image, ingests a document and retrieves it semantically. Exits non-zero on failure.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/verify_deployment.py">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/verify_deployment.py">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/verify_deployment.py">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/verify_deployment.py">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env python3
 &quot;&quot;&quot;Phase 3: prove a deployed LocalChat actually works, and gate on the answer.
 
@@ -1066,7 +1066,7 @@ if __name__ == &quot;__main__&quot;:
   <section class="script" id="deploy_embeddings.sh">
     <h2><code>deploy_embeddings.sh</code></h2>
     <p>Phase 4 — an Instance serving embeddings over a private network, wired to the container.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/deploy_embeddings.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/deploy_embeddings.sh">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/deploy_embeddings.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/deploy_embeddings.sh">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env bash
 #
 # Phase 4 of docs/DEPLOYMENT_SCALEWAY.md: an Ollama Instance that serves
@@ -1083,7 +1083,7 @@ if __name__ == &quot;__main__&quot;:
 #     The cost is that there is no way in if something goes wrong: the cloud
 #     image sets no password for the serial console to log in with, and a key
 #     only reaches the box if it is registered in *this* project (both reasoned,
-#     neither tried — DEPLOYMENT_SCALEWAY.md §11, 2026-09-14). A box that fails
+#     neither tried — DEPLOYMENT_SCALEWAY.md §11). A box that fails
 #     is replaced, not read; whether to change that is §12&#x27;s.
 #   * The model is pulled through the application&#x27;s own POST /api/models/pull,
 #     not from cloud-init. The cloud-init pull failed silently on the first run
@@ -1314,7 +1314,7 @@ SUMMARY
   <section class="script" id="ollama-cloud-init.yaml">
     <h2><code>ollama-cloud-init.yaml</code></h2>
     <p>The cloud-init that Phase 4 hands to that Instance. Installs Ollama and deliberately pulls no model.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/ollama-cloud-init.yaml">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/ollama-cloud-init.yaml">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/ollama-cloud-init.yaml">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/ollama-cloud-init.yaml">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#cloud-config
 # Phase 4: an Ollama host that serves embeddings for the LocalChat test stack.
 #
@@ -1359,7 +1359,7 @@ runcmd:
   <section class="script" id="verify_database.py">
     <h2><code>verify_database.py</code></h2>
     <p>A standalone check of a managed database: TLS required, pgvector present, a setting that survives a transaction boundary.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/verify_database.py">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/verify_database.py">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/verify_database.py">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/verify_database.py">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env python3
 &quot;&quot;&quot;Prove the Scaleway Serverless SQL Database can actually host LocalChat.
 
@@ -1371,7 +1371,7 @@ Four things decide that, and only one of them is obvious:
 3. ``SET hnsw.ef_search`` survives into a *later* transaction. ``src/db/connection.py``
    sets it once per physical connection in the pool&#x27;s ``configure`` callback and
    assumes it sticks. Behind a transaction-pooling proxy it does not, and nothing
-   errors — retrieval just quietly gets worse. This is §4&#x27;s open caveat.
+   errors — retrieval just quietly gets worse.
 4. The identity is scoped: it can read and write, and it cannot drop the database.
 
 Run it after ``provision.sh``:
@@ -1499,7 +1499,7 @@ def main() -&gt; int:
                 cur.execute(&quot;COMMIT&quot;)
                 if str(observed) == &quot;100&quot;:
                     report.ok(&quot;hnsw.ef_search persists across transactions&quot;, observed)
-                    report.note(&quot;The pool&#x27;s configure callback is enough; §4&#x27;s caveat does not bite.&quot;)
+                    report.note(&quot;The pool&#x27;s configure callback is enough; the setting survives.&quot;)
                 else:
                     report.bad(
                         &quot;hnsw.ef_search persists across transactions&quot;,
@@ -1541,7 +1541,7 @@ if __name__ == &quot;__main__&quot;:
   <section class="script" id="panic_teardown.sh">
     <h2><code>panic_teardown.sh</code></h2>
     <p>The cost kill switch — deletes everything billable in one project, most expensive first. Dry run unless CONFIRM=DESTROY.</p>
-    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/panic_teardown.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/panic_teardown.sh">raw</a><span>shown as of commit e8ebc40</span></div>
+    <div class="script-links"><a href="https://github.com/jwvanderstam/LocalChat/blob/main/scripts/scaleway/panic_teardown.sh">current version on GitHub</a><a href="https://github.com/jwvanderstam/LocalChat/raw/main/scripts/scaleway/panic_teardown.sh">raw</a><span>shown as of commit ec1c138</span></div>
     <pre class="source"><code>#!/usr/bin/env bash
 #
 # Scaleway cost kill switch: delete everything billable in ONE project.
@@ -1771,7 +1771,7 @@ fi
   </section>
 
   <footer>
-    Generated from the repository at commit e8ebc40 on 2026-12-22
+    Generated from the repository at commit ec1c138 on 2026-12-23
     &middot; <a href="https://github.com/jwvanderstam/LocalChat">github.com/jwvanderstam/LocalChat</a>
   </footer>
 </div>

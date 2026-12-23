@@ -21,29 +21,8 @@ migrations/
   env.py                    Alembic environment — connects via src.config
   script.py.mako            Template for new migration scripts
   versions/
-    0001_baseline.py                          The base tables
-    0002_early_additive_columns.py            conversations/documents early columns
-    0003_workspace_columns.py                 workspace_id FK on all tables + backfill
-    0004_documents_language_ingest_source.py  v1.1/v1.5 document columns
-    0005_document_soft_delete.py              CW-1: documents.deleted_at/_by, chunks.deleted_at
-    0006_cw2a_conversations_soft_delete.py    CW-2a: conversations.deleted_at/_by
-    0007_cw2b_users_soft_delete.py            CW-2b: users.deleted_at/_by
-    0008_cw2c_workspaces_soft_delete.py       CW-2c: workspaces.deleted_at/_by
-    0009_cw2d_memories_soft_delete.py         CW-2d: memories.deleted_at/_by
-    0010_cw2e_annotations_soft_delete.py      CW-2e: annotations.deleted_at/_by
-    0011_cw2f_connectors_soft_delete.py       CW-2f: connectors.deleted_at/_by
-    0012_hybrid_search_tsvector.py            tsvector column + GIN index (lexical arm)
-    0013_documents_unique_filename_workspace.py  one live document per (filename, workspace)
-    0014_rbac1_backfill_workspace_members.py  RBAC-1: backfill workspace_members
-    0015_workspace_api_keys.py                workspace_api_keys table
-    0016_connectors_created_by.py             BUG-4: connectors.created_by
-    0017_p21b_row_level_security.py           P2-1b: RLS on the workspace-owned tables
-    0018_p21b_grant_scoped_role.py            P2-1b: the app identity may SET ROLE localchat_scoped
-    0019_gkb1_global_knowledge.py             GKB-1: the global tier, readable from every scope
-    0020_gkb2_contribution_identity.py        GKB-2: a contribution is unique per (filename, project)
-    0021_s2_app_role_transition_policy.py     QP-2 S2: localchat_app keeps unscoped access (dropped by 0023)
-    0022_qp5_all_workspaces_policy.py         QP-5: the explicit all-workspaces flag a policy admits
-    0023_qp5_force_row_level_security.py      QP-5: drops 0021's policy, FORCE row-level security  ← current head
+    0001_baseline.py        The base tables; every later file is one change, in order
+    ...
 ```
 
 ## Running migrations manually

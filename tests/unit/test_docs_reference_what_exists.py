@@ -28,16 +28,6 @@ _JOURNAL = {"CHANGELOG.md"}
 _ABSENT_PATHS_ON_PURPOSE: dict[tuple[str, str], str] = {
     ("CLAUDE.md", "src/app.py"): "warns that the module does not exist",
     (".claude/rules/testing.md", "src/app.py"): "warns that the module does not exist",
-    ("docs/ADR.md", "src/connectors/s3_connector.py"): "ADR-4's evidence; the connector was removed",
-    ("docs/ADR.md", "src/agent/aggregator.py"): "ADR-6's evidence; DEL-3 removed the agent layer",
-    ("docs/ADR.md", "src/agent/"): "ADR-6's amendment, recording what DEL-3 removed",
-    ("docs/ADR.md", "src/llm_client.py"): "ADR-4's evidence; DEL-3 withdrew it with the cloud fallback",
-}
-
-#: (document, endpoint) pairs that name an endpoint this application does not serve.
-_FOREIGN_ENDPOINTS: dict[tuple[str, str], str] = {
-    ("docs/DEPLOYMENT_SCALEWAY.md", "/api/embed"): "Ollama's native API, not ours",
-    ("docs/DEPLOYMENT_SCALEWAY.md", "/api/tags"): "Ollama's native API, not ours",
 }
 
 _PATH = re.compile(r"`((?:src|tests|scripts|migrations|static|templates)/[^`\s]*)`")
@@ -148,17 +138,9 @@ class TestEndpointsNamedInDocsAreServed:
             f"{doc}: {endpoint}"
             for doc in _current_state_docs()
             for endpoint in _endpoints_named(doc)
-            if (doc, endpoint) not in _FOREIGN_ENDPOINTS and not _is_served(endpoint, served)
+            if not _is_served(endpoint, served)
         )
         assert missing == [], "documents name endpoints the app does not serve:\n" + "\n".join(missing)
-
-    def test_every_foreign_endpoint_is_still_named_and_still_not_ours(self, served):
-        stale = sorted(
-            f"{doc}: {endpoint}"
-            for doc, endpoint in _FOREIGN_ENDPOINTS
-            if endpoint not in _endpoints_named(doc) or _is_served(endpoint, served)
-        )
-        assert stale == []
 
     def test_an_endpoint_on_another_host_is_not_read_as_ours(self):
         assert _endpoints_in("curl http://localhost:11434/api/tags") == set()
