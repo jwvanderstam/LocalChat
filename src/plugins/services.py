@@ -50,9 +50,6 @@ class ConfigHandle:
             raise KeyError(f"{key!r} is not declared in PLUGIN_CONFIG")
         return self._values[key]
 
-    def as_dict(self) -> dict[str, ConfigValue]:
-        return dict(self._values)
-
 
 class LlmHandle:
     """Embeddings from the core's model server."""

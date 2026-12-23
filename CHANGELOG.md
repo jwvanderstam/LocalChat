@@ -100,8 +100,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   whose `message` names the field. For an API client, refusals from the feedback and conversation
   routes carry `success` and `message` instead of `error`; `limit` and `sync_interval` must be at
   least 1, and a member's `user_id` a UUID; a workspace cannot be renamed to nothing; and an
-  update ignores a field sent as `null`. A webhook secret with a letter outside ASCII, which
-  also answered 500, is now compared like any other.
+  update ignores a field sent as `null`. Also refused now: a conversation title that is not text,
+  `null` for `sync_interval` or `limit`, spaces around a member's `user_id`, and JSON that is not
+  plain UTF-8. A webhook secret with a letter outside ASCII, which also answered 500, is now
+  compared like any other.
 - **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
 - **`eval_answers.py run` records a failure when the embedding model does not answer.** It
   counted the question as a passage that search had missed.

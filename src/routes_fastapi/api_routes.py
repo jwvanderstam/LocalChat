@@ -280,7 +280,7 @@ def _json_object(body: bytes) -> dict[str, Any] | None:
         return None
     try:
         data = json.loads(body)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):  # not JSON, not UTF-8, or nested past the parser
         return None
     return data if isinstance(data, dict) else None
 
