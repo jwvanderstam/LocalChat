@@ -33,22 +33,17 @@ class WorkspacesService:
 
     # ── workspaces ────────────────────────────────────────────────────────────
 
-    def visible_to(self, user_id: str | None) -> list[dict[str, Any]]:
+    def visible_to(self, user_id: str) -> list[dict[str, Any]]:
         """The workspaces this caller may use: all of them for an admin, else their own.
 
         Listing the others would disclose their names, even though selecting one is refused.
         """
-        # "anonymous" means the RBAC bypass is on and there is no caller to scope by;
-        # narrowing to their memberships would empty the switcher entirely.
-        actor = _actor(user_id)
-        if actor is None:
-            return self._db.workspaces.list_all()
         # Role from the database rather than the token, matching /api/users/me: a
         # demotion takes effect immediately instead of at the next login.
-        caller = self._db.users.get_by_id(actor)
+        caller = self._db.users.get_by_id(user_id)
         if caller and caller.get("role") == "admin":
             return self._db.workspaces.list_all()
-        return self._db.members.for_user(actor)
+        return self._db.members.for_user(user_id)
 
     def create(
         self,
@@ -64,7 +59,7 @@ class WorkspacesService:
             description=description,
             system_prompt=system_prompt,
             model_class=model_class,
-            owner_id=_actor(creator),
+            owner_id=creator,
         )
         return self._db.workspaces.get(workspace_id)
 
@@ -78,7 +73,7 @@ class WorkspacesService:
         return self._db.workspaces.get(workspace_id)
 
     def retire(self, workspace_id: str, actor: str | None) -> bool:
-        return self._db.workspaces.retire(workspace_id, deleted_by=_actor(actor))
+        return self._db.workspaces.retire(workspace_id, deleted_by=actor)
 
     def default_id(self) -> str | None:
         return self._db.workspaces.default_id()
@@ -120,15 +115,10 @@ class WorkspacesService:
     ) -> tuple[str, dict[str, Any]]:
         """Return ``(full_key, row)``; the plaintext key exists only in this answer."""
         return self._db.api_keys.create(
-            workspace_id=workspace_id, name=name, role=role, created_by=_actor(creator)
+            workspace_id=workspace_id, name=name, role=role, created_by=creator
         )
 
     def revoke_key(self, workspace_id: str, key_id: str, actor: str | None) -> bool:
         return self._db.api_keys.revoke(
-            key_id=key_id, workspace_id=workspace_id, revoked_by=_actor(actor)
+            key_id=key_id, workspace_id=workspace_id, revoked_by=actor
         )
-
-
-def _actor(user_id: str | None) -> str | None:
-    """The user to record, or None for no caller and for the RBAC bypass's "anonymous"."""
-    return user_id if user_id and user_id != "anonymous" else None

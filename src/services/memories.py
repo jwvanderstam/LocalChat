@@ -14,6 +14,7 @@ from ..utils.scope import Scope
 
 if TYPE_CHECKING:
     from ..db import Database
+    from ..ollama_client import OllamaClient
 
 logger = get_logger(__name__)
 
@@ -27,12 +28,8 @@ class MemoriesService:
     def list_page(self, limit: int, offset: int, scope: Scope) -> list[dict[str, Any]]:
         return self._db.memories.list_page(limit=limit, offset=offset, scope=scope)
 
-    async def extract(self, limit: int, scope: Scope, model: str, ollama_client: Any) -> dict[str, int]:
-        """Extract memories from up to *limit* conversations not yet read; returns the counts.
-
-        *ollama_client* is ``Any`` because the extractor takes it untyped; it is the
-        application's ``OllamaClient`` singleton.
-        """
+    async def extract(self, limit: int, scope: Scope, model: str, ollama_client: OllamaClient) -> dict[str, int]:
+        """Extract memories from up to *limit* conversations not yet read; returns the counts."""
         from ..memory.extractor import MemoryExtractor
 
         extractor = MemoryExtractor()
@@ -63,12 +60,7 @@ class MemoriesService:
         return {"conversations_processed": processed, "new_memories": total_new}
 
     def retire(self, memory_id: str, actor: str | None, scope: Scope) -> bool:
-        return self._db.memories.retire(memory_id, deleted_by=_actor(actor), scope=scope)
+        return self._db.memories.retire(memory_id, deleted_by=actor, scope=scope)
 
     def retire_all(self, actor: str | None, scope: Scope) -> int:
-        return self._db.memories.retire_all(deleted_by=_actor(actor), scope=scope)
-
-
-def _actor(user_id: str | None) -> str | None:
-    """The user to record, or None for no caller and for the RBAC bypass's "anonymous"."""
-    return user_id if user_id and user_id != "anonymous" else None
+        return self._db.memories.retire_all(deleted_by=actor, scope=scope)

@@ -52,16 +52,11 @@ class ConversationsService:
         return self._db.conversations.set_title(conversation_id, title, scope=scope)
 
     def retire(self, conversation_id: str, actor: str | None, scope: Scope) -> bool:
-        return self._db.conversations.retire(conversation_id, deleted_by=_actor(actor), scope=scope)
+        return self._db.conversations.retire(conversation_id, deleted_by=actor, scope=scope)
 
     def retire_all(self, actor: str | None, scope: Scope) -> int:
-        return self._db.conversations.retire_all(deleted_by=_actor(actor), scope=scope)
+        return self._db.conversations.retire_all(deleted_by=actor, scope=scope)
 
     def purge(self, conversation_id: str) -> bool:
         with purge_refusals("Conversation"):
             return self._db.conversations.purge(conversation_id)
-
-
-def _actor(user_id: str | None) -> str | None:
-    """The user to record, or None for no caller and for the RBAC bypass's "anonymous"."""
-    return user_id if user_id and user_id != "anonymous" else None

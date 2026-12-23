@@ -49,7 +49,6 @@ class AnnotationsService:
         return self._db.annotations.for_chunk(chunk_id, scope=scope)
 
     def retire(self, annotation_id: str, user_id: str | None, scope: Scope) -> bool:
-        deleted_by = user_id if user_id and user_id != "anonymous" else None
         return self._db.annotations.retire(
-            annotation_id, user_id=user_id, deleted_by=deleted_by, scope=scope
+            annotation_id, user_id=user_id, deleted_by=user_id, scope=scope
         )

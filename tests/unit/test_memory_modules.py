@@ -263,6 +263,18 @@ class TestMemoryExtractorExtract:
         assert count == 0
         db.memories.mark_extracted.assert_called_once()
 
+    async def test_an_unreadable_confidence_skips_only_that_memory(self):
+        e = self._extractor()
+        db = MagicMock()
+        db.memories.is_duplicate.return_value = False
+        ollama = self._llm_response([
+            {"content": "User prefers dark mode", "confidence": "high"},
+            {"content": "User works in Utrecht", "confidence": 0.9},
+        ])
+        assert await e.extract("conv-1", self._make_messages(), "model", ollama, db) == 1
+        assert db.memories.insert.call_args.kwargs["content"] == "User works in Utrecht"
+        db.memories.mark_extracted.assert_called_once()
+
     async def test_short_content_is_skipped(self):
         e = self._extractor()
         db = MagicMock()

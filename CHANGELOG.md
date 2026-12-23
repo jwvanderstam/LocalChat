@@ -114,6 +114,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   looked like an empty one, so every document from it was retired. The sync now fails and is
   tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
   subfolder keeps its documents while the rest syncs.
+- **One unreadable memory no longer loses the rest.** When the model gave a memory a confidence
+  that is not a number, the memories after it were dropped; now only that one is skipped.
 - **One failing connector no longer stops the others.** An unexpected error in a sync ended
   the worker until the next restart.
 
