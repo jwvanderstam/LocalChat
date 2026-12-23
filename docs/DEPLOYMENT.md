@@ -87,8 +87,7 @@ Set these in `.env` before first start.
 | `ADMIN_PASSWORD` | Initial admin password, at least 16 characters in every `APP_ENV`. Production refuses to boot without it. Elsewhere an empty value means one is generated on the first boot and logged once — authorisation stays on (SEC-1 removed the old empty-password bypass). |
 | `PG_PASSWORD` | PostgreSQL password for `PG_USER`, which owns the schema and is used at boot only |
 | `PG_APP_PASSWORD` | Password for `localchat_app`, the role every request runs as: not a superuser and owning nothing (S2). Required by compose; see [OPERATIONS.md](OPERATIONS.md#database-identities) |
-| `ENCRYPTION_KEY` | Fernet key encrypting OAuth tokens, messages and memories at rest. Required in production — startup aborts without it. (`TOKEN_ENCRYPTION_KEY` is accepted as a legacy alias.) |
-| `MICROSOFT_CLIENT_ID` / `_SECRET` | Azure AD app, only for the SharePoint/OneDrive connectors |
+| `ENCRYPTION_KEY` | Fernet key encrypting messages and memories at rest. Required in production — startup aborts without it. (`TOKEN_ENCRYPTION_KEY` is accepted as a legacy alias.) |
 | `METRICS_TOKEN` | Bearer token for the metrics endpoints. **Empty means they are public.** |
 
 Generate keys:
@@ -162,7 +161,7 @@ Check the result with `docker run --rm -v localchat_app_logs:/v alpine stat -c '
 ### Upgrading past SEC-4: `ENCRYPTION_KEY` is now required
 
 `docker compose up` will stop with `ENCRYPTION_KEY must be set` if your `.env` has no key.
-That is deliberate — without one, OAuth tokens, message content and long-term memories were
+That is deliberate — without one, message content and long-term memories were
 being written to Postgres in plain text, signalled only by a single log line. Generate a key
 and add it to `.env`:
 
@@ -258,7 +257,7 @@ Before exposing LocalChat beyond localhost:
 | Session secret | `SECRET_KEY` | 32+ random bytes. |
 | Metrics endpoints | `METRICS_TOKEN` | Set it, or `/api/metrics` and `/api/metrics.json` are public. |
 | CORS origins | `CORS_ORIGINS` | Specific domains; never `*`. |
-| Field encryption | `ENCRYPTION_KEY` | Required in production; `validate_secrets()` aborts the boot if it is missing or malformed. Covers OAuth tokens, messages and memories — not document text, see SECURITY.md. |
+| Field encryption | `ENCRYPTION_KEY` | Required in production; `validate_secrets()` aborts the boot if it is missing or malformed. Covers messages and memories — not document text, see SECURITY.md. |
 | TLS | — | Terminate at a proxy; see below. |
 | Container user | — | Runs as uid 65532 by default. Do not override with `user: root` in compose. |
 | Image provenance | — | Base images are digest-pinned. A bare tag makes the CVE posture unverifiable later. Verify a pulled image's signature and attestations first; see [Verifying a published image](#verifying-a-published-image). |

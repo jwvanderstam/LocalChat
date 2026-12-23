@@ -1,8 +1,7 @@
 """CONN-1 — a connector is removed once the user who created it has lost access.
 
-A connector spends its creator's OAuth token and publishes into their workspace, so losing
-the membership or the account ends it: the next sync ingests nothing and deletes the
-connector, its sync log and the OAuth token it spent, unless another connector needs it. The
+A connector publishes into its creator's workspace, so losing the membership or the account
+ends it: the next sync ingests nothing and deletes the connector and its sync log. The
 documents it already brought in stay. Deactivating the account can be undone, so that only
 pauses the connector. Drives the real `SyncWorker` and registry against Postgres.
 """
@@ -13,7 +12,6 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -78,14 +76,6 @@ def connect(database) -> Callable[..., SimpleNamespace]:
     return _connect
 
 
-def _give_tokens(database, c) -> None:
-    for provider in ("google", "microsoft"):
-        database.oauth_tokens.upsert(
-            user_id=c.creator, provider=provider, access_token="a", refresh_token="r",
-            expires_at=datetime.now(UTC) + timedelta(hours=1), scopes=[],
-        )
-
-
 def _leave_the_workspace(database, c) -> None:
     database.members.remove(c.workspace, c.creator)
 
@@ -119,51 +109,6 @@ def test_nothing_of_the_connector_is_left_behind(database, connect):
         assert (cur.fetchone()[0], database.connectors.sync_history(c.id)) == (0, [])
 
 
-def _connector(database, c, kind: str, workspace: str) -> str:
-    return database.connectors.create(kind, kind, {}, workspace_id=workspace, created_by=c.creator)
-
-
-def _providers(database, c) -> set[str]:
-    return {p for p in ("google", "microsoft") if database.oauth_tokens.get(c.creator, p)}
-
-
-def test_only_the_token_the_removed_connector_spent_goes(database, connect):
-    c = connect()
-    _connector(database, c, "onedrive", c.workspace)
-    _give_tokens(database, c)
-    _leave_the_workspace(database, c)
-    c.sync()
-    assert _providers(database, c) == {"google"}
-
-
-def test_removing_a_webhook_takes_no_token(database, connect):
-    c = connect()
-    _give_tokens(database, c)
-    _leave_the_workspace(database, c)
-    c.sync()
-    assert _providers(database, c) == {"google", "microsoft"}
-
-
-def test_the_token_stays_while_another_connector_of_the_creator_spends_it(database, connect):
-    c = connect()
-    _connector(database, c, "onedrive", c.workspace)
-    other = database.workspaces.create(f"other-{uuid.uuid4().hex[:8]}", owner_id=c.creator)
-    kept = _connector(database, c, "sharepoint", other)
-    _give_tokens(database, c)
-    _leave_the_workspace(database, c)
-    c.sync()
-    assert "microsoft" in _providers(database, c)
-    assert database.connectors.get(kept, scope=other) is not None
-
-
-def test_a_retired_account_keeps_no_token(database, connect):
-    c = connect()
-    _give_tokens(database, c)
-    _retire_the_user(database, c)
-    c.sync()
-    assert _providers(database, c) == set()
-
-
 @pytest.mark.parametrize(
     ("role", "member"), [("user", True), ("admin", False)], ids=["member", "admin"]
 )
@@ -171,10 +116,8 @@ def test_a_deactivated_creator_pauses_the_connector_until_reactivated(
     database, connect, role, member
 ):
     c = connect(role=role, member=member)
-    _give_tokens(database, c)
     _deactivate_the_user(database, c)
     assert (c.sync(), c.is_live(), c.registry.get(c.id) is not None) == (0, True, True)
-    assert _providers(database, c) == {"google", "microsoft"}
     database.users.update(c.creator, is_active=True)
     assert c.sync() == 1
 
@@ -184,16 +127,6 @@ def test_leaving_the_workspace_while_deactivated_removes_the_connector(database,
     _deactivate_the_user(database, c)
     _leave_the_workspace(database, c)
     assert (c.sync(), c.is_live()) == (0, False)
-
-
-def test_a_refresh_does_not_write_a_deleted_token_back(database, connect):
-    c = connect()
-    expires = datetime.now(UTC) + timedelta(hours=1)
-    database.oauth_tokens.refresh(c.creator, "google", "new", "r", expires, [])
-    assert _providers(database, c) == set()
-    _give_tokens(database, c)
-    database.oauth_tokens.refresh(c.creator, "google", "new", "r", expires, [])
-    assert database.oauth_tokens.get(c.creator, "google")["access_token"] == "new"
 
 
 def test_access_given_back_while_the_delete_waits_saves_the_connector(database, connect):

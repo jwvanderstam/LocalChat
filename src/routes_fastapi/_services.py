@@ -10,7 +10,7 @@ from fastapi import Request
 
 from ..services.annotations import AnnotationsService
 from ..services.chat import ChatService
-from ..services.connectors import ConnectorsService, OAuthAccountsService
+from ..services.connectors import ConnectorsService
 from ..services.contributions import ContributionsService
 from ..services.conversations import ConversationsService
 from ..services.documents import DocumentsService
@@ -52,10 +52,6 @@ def feedback_service(request: Request) -> FeedbackService:
 
 def memories_service(request: Request) -> MemoriesService:
     return MemoriesService(request.app.state.db)
-
-
-def oauth_accounts_service(request: Request) -> OAuthAccountsService:
-    return OAuthAccountsService(request.app.state.db)
 
 
 def search_service(request: Request) -> SearchService:

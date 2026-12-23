@@ -89,7 +89,7 @@ reportlab==5.1.3             # PDF export for conversation download (optional)
 openpyxl==3.1.5         # Excel (.xlsx) ingestion
 h11==0.16.0        # Pinned directly: 0.16.0 fixes CVE-2025-43859 (HTTP request smuggling)
 
-# Encryption — OAuth token at-rest encryption
+# Encryption of messages and memories at rest
 cryptography==51.0.1
 # Cross-encoder reranker — enabled by default (RERANKER_ENABLED=true)
 sentence-transformers==6.3.0

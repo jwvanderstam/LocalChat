@@ -18,9 +18,6 @@ from .connection import DatabaseConnection, DatabaseUnavailableError, require_re
 
 logger = get_logger(__name__)
 
-# Which connector types spend which provider's OAuth token.
-_TYPES_BY_PROVIDER = {"google": ["google_drive"], "microsoft": ["onedrive", "sharepoint"]}
-
 # A creator keeps a connector with a live account that is a global admin's or a member's of
 # the connector's workspace. A deactivated account can come back, so ``interval``
 # pauses its connectors instead.
@@ -68,8 +65,8 @@ class ConnectorsRepository:
     ) -> str:
         """Insert a new connector row and return its UUID string.
 
-        *created_by* is the only source of the identity whose OAuth token the
-        connector may spend; it is never taken from client config.
+        A connector publishes on the authority of *created_by*, so it is never taken from
+        client config.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot create connector: DB not connected")
@@ -253,14 +250,12 @@ class ConnectorsRepository:
                     return []
                 cur.execute(
                     f"DELETE FROM connectors c WHERE c.id = ANY(%s) AND {_CREATOR_LOST_ACCESS} "  # nosec B608  # constant fragment
-                    "RETURNING c.id, c.created_by, c.connector_type",
+                    "RETURNING c.id, c.created_by",
                     (candidates,),
                 )
                 rows = cur.fetchall()
-                for _, created_by, connector_type in rows:
-                    _remove_unspent_tokens(cur, created_by, connector_type)
                 conn.commit()
-        for connector_id, created_by, _ in rows:
+        for connector_id, created_by in rows:
             logger.warning(
                 f"[Connectors] Removed connector {connector_id}: its creator {created_by} lost access"
             )
@@ -443,29 +438,6 @@ class ConnectorsRepository:
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
-
-def _remove_unspent_tokens(cur: Any, user_id: Any, connector_type: str) -> None:  # Any: psycopg cursor and UUID
-    """Delete the token a removed connector spent, unless another connector still does.
-
-    A retired account keeps none.
-    """
-    cur.execute(
-        "DELETE FROM oauth_tokens t USING users u WHERE t.user_id = %s AND u.id = t.user_id "
-        "AND u.deleted_at IS NOT NULL",
-        (user_id,),
-    )
-    for provider, types in _TYPES_BY_PROVIDER.items():
-        if connector_type in types:
-            cur.execute(
-                """
-                DELETE FROM oauth_tokens t WHERE t.user_id = %s AND t.provider = %s
-                  AND NOT EXISTS (
-                      SELECT 1 FROM connectors c WHERE c.created_by = t.user_id
-                         AND c.connector_type = ANY(%s) AND c.deleted_at IS NULL)
-                """,
-                (user_id, provider, types),
-            )
-
 
 def _row_to_connector(row: tuple[Any, ...]) -> dict[str, Any]:
     return {

@@ -88,7 +88,7 @@ exactly like one that is still true.
 
 ### 6. Document text is not encrypted at rest
 
-- **What**: `ENCRYPTION_KEY` field-encrypts OAuth tokens (`src/db/oauth_tokens.py`), message
+- **What**: `ENCRYPTION_KEY` field-encrypts message
   content (`src/db/conversations.py`) and long-term memories (`src/db/memories.py`). It does
   **not** cover document text. `document_chunks.chunk_text` — the column retrieval reads and
   feeds to the model — is stored in plain text, as is `documents.content`.

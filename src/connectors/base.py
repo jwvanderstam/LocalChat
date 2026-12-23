@@ -45,7 +45,6 @@ class BaseConnector(ABC):
     Abstract base for all live-sync connectors.
 
     Subclasses must implement:
-        list_sources() — enumerate all documents visible to this connector
         poll()         — return events since the last poll
         fetch(source)  — download raw bytes for a document
 
@@ -57,35 +56,22 @@ class BaseConnector(ABC):
     # Set by ConnectorRegistry after instantiation
     connector_id: str = ""
     workspace_id: str | None = None
-    # The user whose stored OAuth token this connector may spend. Read from the
-    # connectors.created_by column, never from config — client-supplied config
-    # would let any workspace owner name someone else's account.
+    # Who created the connector, from connectors.created_by; its deletions are recorded
+    # in their name.
     owner_user_id: str | None = None
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
 
-    def require_owner(self) -> str:
-        """Return the user whose OAuth token this connector may spend, or raise."""
-        if not self.owner_user_id:
-            raise RuntimeError(
-                "Connector has no bound owner; reconnect it so it names an account."
-            )
-        return self.owner_user_id
-
     @property
     @abstractmethod
     def connector_type(self) -> str:
-        """Short type string, e.g. 'local_folder', 'webhook', 'onedrive'."""
+        """Short type string, e.g. 'local_folder', 'webhook'."""
 
     @property
     @abstractmethod
     def display_name(self) -> str:
         """Human-readable name shown in the admin UI."""
-
-    @abstractmethod
-    def list_sources(self) -> list[DocumentSource]:
-        """Return all documents currently visible to this connector."""
 
     @abstractmethod
     def poll(self) -> list[DocumentEvent]:

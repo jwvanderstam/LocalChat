@@ -441,13 +441,13 @@ User thumbs-up / thumbs-down ratings on assistant responses.
 
 ### `connectors`
 
-Configured live-sync connectors (local folder, S3, SharePoint, OneDrive, webhook, etc.).
+Configured live-sync connectors (local folder, webhook).
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | `UUID` | Primary key |
 | `workspace_id` | `UUID` | FK → `workspaces.id` (CASCADE DELETE) |
-| `connector_type` | `TEXT` | Registered type key, e.g. `"local_folder"`, `"sharepoint"` |
+| `connector_type` | `TEXT` | Registered type key, e.g. `"local_folder"`, `"webhook"` |
 | `display_name` | `TEXT` | Human-readable label |
 | `config` | `JSONB` | Connector-specific configuration |
 | `enabled` | `BOOLEAN` | `false` = skip on sync passes |
@@ -455,7 +455,7 @@ Configured live-sync connectors (local folder, S3, SharePoint, OneDrive, webhook
 | `last_sync_at` | `TIMESTAMPTZ` | Timestamp of last successful sync |
 | `last_error` | `TEXT` | Last error message, if any |
 | `created_at` | `TIMESTAMPTZ` | Connector creation timestamp |
-| `created_by` | `UUID` | FK → `users.id`; the only identity whose OAuth token the connector may spend (BUG-4, migration `0016`) |
+| `created_by` | `UUID` | FK → `users.id`; the user on whose authority it publishes (migration `0016`) |
 | `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker (Clark-Wilson, migration `0011`); `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
@@ -493,7 +493,8 @@ Only one row may have `active = true` at a time. `promote_model` / `rollback_mod
 
 ### `oauth_tokens`
 
-Encrypted OAuth access and refresh tokens for cloud connector providers.
+Unused since the cloud connectors were removed; nothing reads or writes it. It held encrypted
+OAuth tokens, and rows from before the removal may still be there.
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -660,5 +661,5 @@ re-created at every boot (`_apply_scoped_role()`), because `pg_dump` never carri
 - The `embedding` column uses the `pgvector` custom type (`vector(768)`). The extension must be installed: `CREATE EXTENSION IF NOT EXISTS vector;`.
 - Embedding dimension is fixed at **768** (nomic-embed-text v1.5). Changing the model requires a migration to drop and recreate the `embedding` column and its HNSW index, followed by re-ingesting all documents.
 - Timestamps without timezone (`TIMESTAMP`) are written as UTC by the application. Newer tables use `TIMESTAMPTZ`.
-- OAuth tokens, message content and long-term memories are encrypted at rest with `cryptography.fernet`. The `ENCRYPTION_KEY` env var (legacy alias: `TOKEN_ENCRYPTION_KEY`) must be a valid Fernet key (base64url-encoded 32-byte key); production refuses to start otherwise.
+- Message content and long-term memories are encrypted at rest with `cryptography.fernet`. The `ENCRYPTION_KEY` env var (legacy alias: `TOKEN_ENCRYPTION_KEY`) must be a valid Fernet key (base64url-encoded 32-byte key); production refuses to start otherwise.
 - `documents.content` and `document_chunks.chunk_text` are **not** encrypted. `chunk_tsv` is generated from `chunk_text`, so encrypting it would remove hybrid search's lexical arm — see SECURITY.md.

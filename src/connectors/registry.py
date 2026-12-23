@@ -19,10 +19,7 @@ from typing import TYPE_CHECKING, Any
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES
 from .base import BaseConnector
-from .google_drive_connector import GoogleDriveConnector
 from .local_folder import LocalFolderConnector
-from .onedrive_connector import OneDriveConnector
-from .sharepoint_connector import SharePointConnector
 from .webhook import WebhookConnector
 
 if TYPE_CHECKING:
@@ -33,9 +30,6 @@ logger = get_logger(__name__)
 _CONNECTOR_CLASSES: dict[str, type[BaseConnector]] = {
     "local_folder": LocalFolderConnector,
     "webhook": WebhookConnector,
-    "sharepoint": SharePointConnector,
-    "onedrive": OneDriveConnector,
-    "google_drive": GoogleDriveConnector,
 }
 
 

@@ -364,12 +364,7 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 > a real administrator exists is then unknowable and this has always been the way back in.
 > See SECURITY.md §7.
 | `ENCRYPTION_KEY` | *(empty)* | Fernet key for encrypted columns. **Enforced at boot (SEC-4)** — production refuses to start without it |
-| `TOKEN_ENCRYPTION_KEY` | *(empty)* | Fernet key for stored OAuth tokens |
-| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | *(empty)* | Entra app registration for SharePoint and OneDrive |
-| `MICROSOFT_TENANT_ID` | `common` | Entra tenant |
-| `MICROSOFT_REDIRECT_URI` | `http://localhost:5000/api/oauth/microsoft/callback` | OAuth callback URL — must match the app registration exactly, so set it to the public URL behind a proxy |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Google OAuth client for Drive |
-| `GOOGLE_REDIRECT_URI` | `http://localhost:5000/api/oauth/google/callback` | OAuth callback URL — same rule |
+| `TOKEN_ENCRYPTION_KEY` | *(empty)* | Older name for `ENCRYPTION_KEY`, read when that is empty |
 
 ### Rate limiting
 
@@ -402,7 +397,7 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 > rate limiter's counters, the token-revocation cache, the Alembic runner, connector polling
 > and the reranker's scheduler are all in process memory with no coordination between
 > workers, so a second worker does not fail — it diverges, quietly, with two rate-limit
-> budgets and an OAuth callback that cannot find the state the other worker stored. [ADR-1](ADR.md)
+> budgets. [ADR-1](ADR.md)
 > fixes this product at one node and one process; scale with a second node instead.
 | `LOG_FILE` | `logs/app.log` | Path for the file sink |
 | `PLUGINS_DIR` | `plugins` | Directory scanned for plugins |

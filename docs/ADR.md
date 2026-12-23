@@ -28,7 +28,7 @@ with every amendment, measurement and rejected option, is in
 **Decision.** LocalChat is a self-hosted appliance for a small team, up to 25 users, on one
 node and in one process.
 
-**Why.** The active model, the rate limits, the caches, the pending OAuth logins and the
+**Why.** The active model, the rate limits, the caches and the
 scheduler live in the process. With one process that is simple and correct. With two they
 disagree, and nothing reports an error.
 

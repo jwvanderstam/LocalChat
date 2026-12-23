@@ -149,7 +149,7 @@ def validate_single_worker() -> None:
     Not part of validate_secrets because it is not a secret and not
     production-only: at two workers this application diverges from itself in
     every environment, and does so silently — two rate-limit budgets, two
-    revocation caches, two copies of the OAuth state a callback needs to find.
+    revocation caches.
     ADR-1 fixes this product at one node and one process; this makes the setting
     that contradicts it fail loudly instead of being discovered as a bug.
 
@@ -160,7 +160,7 @@ def validate_single_worker() -> None:
     logger = logging.getLogger(__name__)
     logger.critical(
         "[Security] UVICORN_WORKERS=%s. This application keeps rate limits, token "
-        "revocation, OAuth state and background schedulers in process memory with no "
+        "revocation and background schedulers in process memory with no "
         "coordination between workers, so more than one silently diverges rather than "
         "failing. Run one worker and scale with a second node, or see ADR-1.",
         UVICORN_WORKERS,
@@ -235,13 +235,13 @@ def _production_errors(errors: list[str]) -> None:
             "CORS_ORIGINS is wildcarded ('*') with CORS enabled — set specific "
             "origin domains for production"
         )
-    # Without a usable key, encrypt() returns its input and OAuth tokens, message
+    # Without a usable key, encrypt() returns its input, and message
     # content and long-term memories are written to Postgres in plain text. The
     # only signal is one warning on the first write, per worker — so this has to
     # fail at boot like the other secrets, not be discovered in a log.
     if not ENCRYPTION_KEY:
         errors.append(
-            "ENCRYPTION_KEY must be set in production — without it OAuth tokens, "
+            "ENCRYPTION_KEY must be set in production — without it "
             "messages and memories are stored unencrypted"
         )
     elif not _is_fernet_key(ENCRYPTION_KEY):
@@ -573,27 +573,6 @@ RERANKER_ENABLED: bool = os.environ.get('RERANKER_ENABLED', 'true').lower() == '
 RERANKER_MODEL_PATH: str = os.environ.get('RERANKER_MODEL_PATH', './models/reranker/latest')
 RERANKER_WEIGHT: float = float(os.environ.get('RERANKER_WEIGHT', '0.3'))
 FEEDBACK_FINETUNE_MIN_PAIRS: int = int(os.environ.get('FEEDBACK_FINETUNE_MIN_PAIRS', '50'))
-
-# ============================================================================
-# MICROSOFT GRAPH / OAUTH CONFIGURATION (Feature 5.3)
-# ============================================================================
-MICROSOFT_CLIENT_ID: str = os.environ.get('MICROSOFT_CLIENT_ID', '')
-MICROSOFT_CLIENT_SECRET: str = os.environ.get('MICROSOFT_CLIENT_SECRET', '')
-MICROSOFT_TENANT_ID: str = os.environ.get('MICROSOFT_TENANT_ID', 'common')
-MICROSOFT_REDIRECT_URI: str = os.environ.get(
-    'MICROSOFT_REDIRECT_URI',
-    'http://localhost:5000/api/oauth/microsoft/callback',
-)
-
-# ============================================================================
-# GOOGLE DRIVE / OAUTH CONFIGURATION
-# ============================================================================
-GOOGLE_CLIENT_ID: str = os.environ.get('GOOGLE_CLIENT_ID', '')
-GOOGLE_CLIENT_SECRET: str = os.environ.get('GOOGLE_CLIENT_SECRET', '')
-GOOGLE_REDIRECT_URI: str = os.environ.get(
-    'GOOGLE_REDIRECT_URI',
-    'http://localhost:5000/api/oauth/google/callback',
-)
 
 # Fernet key for encrypting sensitive text columns at rest.  Generate with:
 #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

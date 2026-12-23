@@ -138,13 +138,3 @@ class TestPublicRoutesStayPublic:
     def test_health_needs_no_auth(self):
         """The container healthcheck calls this with no credentials."""
         assert _client("settings_routes", "/api").get("/api/health").status_code != 401
-
-    def test_oauth_callback_needs_no_auth(self):
-        """The identity provider redirects here and carries no bearer token."""
-        client = _client("oauth_routes", "/api")
-        assert client.get("/api/oauth/microsoft/callback").status_code != 401
-
-    def test_oauth_authorize_does_need_auth(self):
-        """Starting the flow is a user action, unlike receiving its callback."""
-        client = _client("oauth_routes", "/api")
-        assert client.get("/api/oauth/microsoft/authorize").status_code == 401
