@@ -2,8 +2,8 @@
   "n": 20,
   "metrics": {
     "recall@1": 0.65,
-    "recall@5": 0.95,
-    "mrr": 0.775
+    "recall@5": 1.0,
+    "mrr": 0.785
   },
   "settings": {
     "TOP_K_RESULTS": 30,
