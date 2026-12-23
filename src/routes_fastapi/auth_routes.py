@@ -371,6 +371,7 @@ def _revoke_session(request: Request, users: UsersService) -> tuple[int, str]:
     if not jti:
         return 200, ""  # predates jti support: nothing to revoke
     if not users.available:
+        logger.warning("[Auth] Sign-out without a database: the token stays valid until it expires")
         return 503, "Database unavailable"
     exp = payload.get("exp")
     try:
