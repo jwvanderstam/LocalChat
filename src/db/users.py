@@ -96,8 +96,8 @@ class UsersRepository:
         Narrower than get_by_id on purpose: the authorisation guard runs this on
         every admin request and has no business loading the password hash to do it.
         Filters deleted_at and is_active, so a retired or deactivated administrator
-        resolves to None; is_active used to be read at login only (R-4). And a token
-        issued before the last password change resolves to None (SECURITY.md item 13).
+        resolves to None, and so does a token issued before the last password change
+        (SECURITY.md item 13).
         """
         if not self._db.is_connected:
             return None

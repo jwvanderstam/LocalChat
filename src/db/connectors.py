@@ -22,7 +22,7 @@ logger = get_logger(__name__)
 _TYPES_BY_PROVIDER = {"google": ["google_drive"], "microsoft": ["onedrive", "sharepoint"]}
 
 # A creator keeps a connector with a live account that is a global admin's or a member's of
-# the connector's workspace (CONN-1). A deactivated account can come back, so ``interval``
+# the connector's workspace. A deactivated account can come back, so ``interval``
 # pauses its connectors instead.
 _CREATOR_LOST_ACCESS = """
     c.deleted_at IS NULL AND c.created_by IS NOT NULL AND NOT EXISTS (
@@ -69,7 +69,7 @@ class ConnectorsRepository:
         """Insert a new connector row and return its UUID string.
 
         *created_by* is the only source of the identity whose OAuth token the
-        connector may spend (BUG-4); it is never taken from client config.
+        connector may spend; it is never taken from client config.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot create connector: DB not connected")
@@ -95,7 +95,7 @@ class ConnectorsRepository:
         """Return connector row dict, or None when there is none in scope.
 
         A connector's config holds the credentials and paths it syncs, so reading one
-        from another workspace is a disclosure, not just a listing (C2).
+        from another workspace is a disclosure, not just a listing.
         """
         if not self._db.is_connected:
             return None
@@ -235,7 +235,7 @@ class ConnectorsRepository:
         """Delete every live connector whose creator lost access; return their ids.
 
         A connector publishes on its creator's authority, so it goes with the account or
-        the membership (CONN-1). Its sync log cascades. Its documents stay and keep its id,
+        the membership. Its sync log cascades. Its documents stay and keep its id,
         by which ``find_document`` knows them when the connection is made again. A
         connector older than ``created_by`` names nobody to check.
         """
@@ -421,8 +421,8 @@ class ConnectorsRepository:
     ) -> bool:
         """Soft-delete the document one connector synced from *source_item* in *scope*.
 
-        Matching on the filename alone retired that name in every workspace and in the
-        global tier (QP-9 review, R-2); the connector's own id and workspace bound it.
+        Matching on the filename alone would retire that name in every workspace and in
+        the global tier; the connector's own id and workspace bound it.
         """
         if not self._db.is_connected:
             return False

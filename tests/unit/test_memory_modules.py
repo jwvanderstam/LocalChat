@@ -226,6 +226,15 @@ class TestMemoryExtractorExtract:
         assert count == 0
         db.memories.insert.assert_not_called()
 
+    async def test_no_embedding_model_stores_nothing(self):
+        e = self._extractor()
+        ollama = _make_ollama(embedding_model=None)
+        db = _make_db()
+        stored = e._try_persist_memory_item({"content": "User likes Python"}, "c1", ollama, db)
+        assert stored is False
+        ollama.generate_embedding.assert_not_called()
+        db.memories.insert.assert_not_called()
+
     async def test_embedding_failure_skips_memory(self):
         e = self._extractor()
         db = MagicMock()
@@ -306,6 +315,10 @@ class TestMemoryExtractorCallLlm:
     async def test_no_json_array_returns_empty_list(self):
         result = await self._call("I cannot extract any memories from this conversation.")
         assert result == []
+
+    async def test_array_items_that_are_not_objects_are_dropped(self):
+        result = await self._call('["a loose string", {"content": "User likes Python"}, 3]')
+        assert result == [{"content": "User likes Python"}]
 
     async def test_empty_array_returned(self):
         result = await self._call("[]")

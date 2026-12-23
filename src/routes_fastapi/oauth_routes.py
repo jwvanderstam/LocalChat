@@ -37,7 +37,7 @@ _GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 #: How long an authorization may stay in flight. Long enough to read a consent
 #: screen and pick an account, short enough that an abandoned one does not sit in
-#: memory. Entries used to have no expiry at all and were never pruned (audit M3).
+#: memory.
 _STATE_TTL = timedelta(minutes=10)
 
 
@@ -47,10 +47,7 @@ class _PendingAuthorization:
 
     ``user_id`` is here because the callback cannot ask the session who is calling:
     it is reached by a redirect *from the provider*, which is a cross-site
-    navigation, and the session cookie is ``SameSite=strict``. The old code called
-    ``require_caller(request)`` there and got a 401 — after the authorization code
-    had already been spent, so the account was never connected and the code could
-    not be replayed (audit M3).
+    navigation, and the session cookie is ``SameSite=strict``, so it is not sent.
 
     ``code_verifier`` is PKCE. Without it, anyone who intercepts the redirect —
     a shoulder-surfed URL, a leaky proxy, browser history — can exchange the code
@@ -64,7 +61,7 @@ class _PendingAuthorization:
     expires_at: datetime
 
 
-# Single-process by construction (ADR-1, and UVICORN_WORKERS>1 now aborts the boot),
+# Single-process by construction (ADR-1, and UVICORN_WORKERS>1 aborts the boot),
 # so in-memory is correct here rather than merely convenient.
 _oauth_states: dict[str, _PendingAuthorization] = {}
 _oauth_states_lock = threading.Lock()
@@ -193,7 +190,7 @@ def microsoft_callback(request: Request, accounts: Accounts) -> JSONResponse:
     expires_in = int(data.get("expires_in", 3600))
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
     # From the state, not the session: this request is a redirect from the provider,
-    # and the SameSite=strict session cookie is not sent on it (audit M3).
+    # and the SameSite=strict session cookie is not sent on it.
     user_id = pending.user_id
 
     accounts.store(
@@ -288,7 +285,7 @@ def google_callback(request: Request, accounts: Accounts) -> JSONResponse:
     expires_in = int(data.get("expires_in", 3600))
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
     # From the state, not the session: this request is a redirect from the provider,
-    # and the SameSite=strict session cookie is not sent on it (audit M3).
+    # and the SameSite=strict session cookie is not sent on it.
     user_id = pending.user_id
 
     accounts.store(

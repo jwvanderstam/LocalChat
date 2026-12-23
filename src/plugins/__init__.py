@@ -1,4 +1,4 @@
-"""The plugin contract's core side: the manifest and the services a plugin receives (PC-1)."""
+"""The plugin contract's core side: the manifest and the services a plugin receives."""
 
 from __future__ import annotations
 

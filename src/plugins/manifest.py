@@ -55,7 +55,7 @@ def read_manifest(module: ModuleType) -> Manifest:
             f"PLUGIN_MIN_ROLE must be one of {', '.join(ROLE_LEVELS)}, not {min_role!r}"
         )
 
-    # Writing to the Global Knowledge Base is an admin's decision (GKB-2), and no service
+    # Writing to the Global Knowledge Base is an admin's decision, and no service
     # lets a plugin write anything yet. Accepting True would promise what nothing honours.
     contributes = getattr(module, "PLUGIN_CONTRIBUTES", False)
     if contributes is not False:

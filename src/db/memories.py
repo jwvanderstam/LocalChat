@@ -104,9 +104,6 @@ class MemoriesRepository:
 
     def retire_all(self, deleted_by: str | None = None, *, scope: Scope) -> int:
         """Soft-delete every live memory in *scope*. Returns count retired.
-
-        Unscoped, this retired every user's memories in every workspace for any
-        editor of any one of them (C2).
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot delete memories: Database not connected")

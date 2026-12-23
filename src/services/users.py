@@ -1,4 +1,4 @@
-"""Users and sessions: the use cases behind ``auth_routes`` (QP-4, ADR-7).
+"""Users and sessions: the use cases behind ``auth_routes`` (ADR-7).
 
 The routes parse and respond; this decides. Who may call the admin methods is still
 the route's ``require_admin_dep`` — the users aggregate is not workspace-scoped, so
@@ -122,9 +122,8 @@ class UsersService:
     ) -> dict[str, Any]:
         """Create the user and, when given, their workspace membership in the same call.
 
-        After RBAC-1 a user with no workspace is refused everything, so a create that
-        succeeds and a grant that never happens produces an account that can log in and
-        do nothing — exactly what the first version of the Users screen shipped.
+        A user with no workspace is refused everything, so a create without its grant
+        would produce an account that can log in and do nothing.
         """
         try:
             user_id = self._db.users.create(
@@ -190,7 +189,7 @@ class UsersService:
         """
         user = self._db.users.get_by_id(user_id)
         # A deactivated admin manages nothing, so neither counts toward the rule nor is
-        # held by it; counting them let the last active admin be deactivated (R-10).
+        # held by it; counting them would let the last active admin be deactivated.
         if not user or user.get("role") != "admin" or user.get("is_active") is False:
             return False
         return self._db.users.count_active_admins() <= 1

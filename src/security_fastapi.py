@@ -93,23 +93,20 @@ def env_admin_is_available(db: Any) -> bool:
     """True while the env-var admin is still the bootstrap credential.
 
     It exists to create the first real administrator and stops being a credential
-    once one exists (decision D6). Before that it was a permanent second password
-    that nobody could see, demote or disable, and it kept working beside a changed
-    database password (audit M1). A normal boot seeds a database admin from the same
+    once one exists; otherwise it would be a permanent second password that nobody
+    could see, demote or disable. A normal boot seeds a database admin from the same
     password, so in practice this returns False from the first start.
 
     **Unknown counts as available**, deliberately. When the database cannot answer,
-    whether a real administrator exists is not a question this can decide, and the
-    documented behaviour has always been that this account is the way back in when
-    the database is empty or unreachable. D6 asked for a credential that a real
-    administrator supersedes — not for the recovery path to be removed — so the
-    outage case is left exactly as it was. Tightening it is a separate decision,
-    recorded in SECURITY.md.
+    whether a real administrator exists is not a question this can decide, and this
+    account is the way back in when the database is empty or unreachable. Recorded
+    in SECURITY.md.
     """
     if db is None or not getattr(db, "is_connected", False):
         return True
     try:
-        return db.users.count_live_admins() == 0
+        live_admins: int = db.users.count_live_admins()
+        return live_admins == 0
     except Exception as exc:  # noqa: BLE001 — cannot count administrators so the env admin stays available — the documented fail-open argued in the docstring
         logger.warning(
             "[Auth] Could not count administrators; env admin left available: %s", exc
@@ -144,9 +141,8 @@ SESSION_COOKIE = "localchat_session"
 def _extract_bearer_token(request: Request) -> str | None:
     """Return the caller's JWT from the Authorization header, else the session cookie.
 
-    Header first so API clients, tests and any curl/n8n integration keep working
-    exactly as before; the cookie exists for the browser, which must not be able to
-    read its own token (AUTH-1: httpOnly, so an XSS in rendered LLM output cannot
+    Header first, for API clients; the cookie exists for the browser, which must not
+    be able to read its own token (httpOnly, so an XSS in rendered LLM output cannot
     exfiltrate it).
     """
     auth = request.headers.get("Authorization", "")
@@ -183,7 +179,8 @@ def get_current_user_id(
         return None
     try:
         payload = _decode_token(token)
-        return payload.get("sub")
+        sub: str | None = payload.get("sub")
+        return sub
     except Exception:  # noqa: BLE001 — same — no identity rather than an error
         return None
 
@@ -219,11 +216,9 @@ def _recently_verified(jti: str) -> bool:
 def _verify_jti_not_revoked(jti: str, db: Any) -> None:
     """Raise 401 unless this token is known not to be revoked.
 
-    Fail-closed (SEC-2). Revocation that stops applying the moment the database
-    hiccups is advisory, not revocation — and it bought nothing: every
-    workspace-scoped route already answers 503 without a database, so the
-    application is unusable in that state either way. The old behaviour left a
-    window in which a token revoked minutes ago was accepted again.
+    Fail-closed. Revocation that stops applying the moment the database hiccups is
+    advisory, not revocation, and would buy nothing: every workspace-scoped route
+    answers 503 without a database.
 
     The cache keeps that from being brittle: a token verified within the last
     minute stays usable through a blip, so an outage degrades to
@@ -263,7 +258,6 @@ def require_auth(
     """
     # getattr, not truthiness: called directly rather than via Depends, *credentials*
     # is the unresolved Depends sentinel — truthy, but with no .credentials attribute.
-    # Left as `if not credentials` this rejected every caller, valid token included.
     try:
         return resolve_principal(request, credentials).user_id
     except AuthError as exc:
@@ -293,7 +287,7 @@ def _read_global_role(request: Request, claims: dict[str, Any]) -> tuple[bool, s
         # No row to look up. Administrative only while it is still the bootstrap
         # credential — once a real administrator exists, an env-admin session that
         # is already open stops being one too, rather than lingering until its token
-        # expires (decision D6).
+        # expires.
         return False, "admin" if env_admin_is_available(db) else None
 
     if db is None or not getattr(db, "is_connected", False):
@@ -318,7 +312,7 @@ def require_admin_dep(
     # Falls back to the request so a browser session (httpOnly cookie, no
     # Authorization header) reaches admin routes too. Without the fallback every
     # admin route 401s for a correctly authenticated cookie session.
-    # Fail closed, as token revocation does (SEC-2): an unverifiable role is not an
+    # Fail closed, as token revocation does: an unverifiable role is not an
     # administrative one. Said plainly rather than as a 403, so an operator reading
     # the response knows the difference between "not allowed" and "could not check".
     try:
@@ -366,18 +360,14 @@ def resolve_principal(
 ) -> Principal:
     """Decode the caller's token, refuse it if revoked, and read their current role.
 
-    The single place all three guards get their answer from. Before this existed,
-    ``require_auth`` checked revocation and the other two did not, so a revoked token
-    still passed every workspace-scoped route and all 31 admin routes (audit H1); and
-    ``check_workspace_access`` read ``role`` from the JWT, so a demoted administrator
-    kept the global short-circuit until their token expired (audit H2).
-
-    The token supplies identity only. The role always comes from the database.
+    The single place all three guards get their answer from. The token supplies
+    identity only: the role always comes from the database, so a demoted administrator
+    loses it at once rather than when their token expires.
 
     *database_required*, when given, is the message for a 503 raised if the database
     cannot answer — checked before the revocation step, because a caller that needs
     the database to decide must say "could not check" rather than "invalid token".
-    ``require_auth`` passes nothing and keeps the fail-closed 401 that SEC-2 gave it.
+    ``require_auth`` passes nothing and keeps the fail-closed 401.
     """
     token = getattr(credentials, "credentials", None) or _extract_bearer_token(request)
     if not token:
@@ -411,7 +401,7 @@ def resolve_principal(
     answered, role = _read_global_role(request, claims)
     if answered and role is None:
         # The token is valid, but since it was issued its user has been deactivated or
-        # retired (R-4), or their password has changed (SECURITY.md item 13). This also
+        # retired, or their password has changed (SECURITY.md item 13). This also
         # closes the routes that ask only for a session, such as creating a workspace.
         # One message for both: which of them it was is not the caller's business.
         logger.info("[Auth] Refused a session its account no longer admits")
@@ -477,7 +467,7 @@ def _check_api_key_access(
     # default workspace after authorising against the key's.
     request.state.resolved_workspace_id = key_workspace
     request.state.resolved_scope = key_workspace
-    # The role and identity a tool the model calls is checked against (PC-1).
+    # The role and identity a tool the model calls is checked against.
     request.state.resolved_role = key_role
     request.state.resolved_user_id = None
     request.state.resolved_via_api_key = True
@@ -531,7 +521,7 @@ def check_workspace_access(
     ``get_workspace_id`` and falls back to the default workspace.
     """
     # Whatever names the workspace: a path, the header, a query or a body. Unchecked, Postgres
-    # refused a malformed one inside the route and the caller got a 500.
+    # would refuse a malformed one inside the route and the caller would get a 500.
     if not _is_uuid(workspace_id if workspace_id is not None else get_workspace_id(request)):
         return (status.HTTP_400_BAD_REQUEST, "Not a workspace id")
 
@@ -546,16 +536,8 @@ def check_workspace_access(
     except AuthError as exc:
         return (exc.status_code, exc.message)
     if principal.is_admin:
-        # `principal.is_admin` reads the database, not the token's `role` claim. That
-        # claim is minted at login and lives as long as the token, so a demoted
-        # administrator kept this short-circuit — and with it owner-equivalent access
-        # to every workspace — until it expired (audit H2).
-        #
         # An admin acts on the workspace they named, and only installation-wide when
-        # they named none. That is what this path already did by omission — it pinned
-        # nothing, so get_workspace_id() returned the header or None — but
-        # ALL_WORKSPACES says it, and a route can no longer reach an unscoped query by
-        # forgetting to pass anything (C1/C2).
+        # they named none.
         named = workspace_id or get_workspace_id(request)
         request.state.resolved_scope = named or ALL_WORKSPACES
         request.state.resolved_role = "admin"
@@ -571,15 +553,14 @@ def check_workspace_access(
         # workspace this caller can actually use — one of their own first, and only
         # then the global default.
         #
-        # Falling straight to the default was wrong for anyone not a member of it:
-        # a user granted access to a second workspace saw 403 everywhere until they
-        # switched manually, which on a fresh login they had no way to discover.
+        # Falling straight to the default would answer 403 everywhere to anyone who is
+        # not a member of it, with nothing on a fresh login to tell them why.
         ws_id = _first_workspace_for(db, principal.user_id) or db.workspaces.default_id()
     if not ws_id:
         return (status.HTTP_400_BAD_REQUEST, "No workspace context")
     role = db.members.role(ws_id, principal.user_id)
     # A non-member gets None here. Denying is the whole point: treating None as
-    # "no role to object to" is what let non-members through (BUG-3).
+    # "no role to object to" would let non-members through.
     if role is None:
         return (status.HTTP_403_FORBIDDEN, "Access denied: not a workspace member")
     if _ROLE_LEVELS.get(role, -1) < _ROLE_LEVELS.get(min_role, 0):
@@ -587,9 +568,7 @@ def check_workspace_access(
 
     # Pin the workspace this request was authorised for, exactly as an API key pins
     # its own. Without it, a request that omitted X-Workspace-ID authorises against
-    # one workspace while get_workspace_id() downstream still returns None — and a
-    # query scoped by None is scoped to nothing, so a viewer saw documents from
-    # workspaces they are not a member of.
+    # one workspace while get_workspace_id() downstream still returns None.
     #
     # Set only after the checks pass: a refusal has no authorised workspace to name.
     request.state.resolved_workspace_id = ws_id
@@ -600,7 +579,7 @@ def check_workspace_access(
 
 
 def check_knowledge_scope_access(request: Request, knowledge_scope: str) -> tuple[int, str] | None:
-    """Refuse the global tier to a workspace API key (decided 2026-10-09, GKB-3).
+    """Refuse the global tier to a workspace API key.
 
     A key's scope "cannot be overridden" (WORKSPACE_API_KEYS.md): it reaches exactly one
     workspace, and the global tier is every project's contributions. A 403 rather than a
@@ -619,9 +598,8 @@ def check_additional_workspace_access(
 ) -> tuple[int, str] | None:
     """Authorise every workspace in *workspace_ids* beyond the one the request is scoped to.
 
-    Chat accepts ``additional_workspace_ids`` for cross-workspace retrieval, and nothing
-    checked them: any caller who knew a workspace's id could retrieve from it, a workspace
-    API key included. Call after ``check_workspace_access`` has passed. Unlike it, this pins
+    Chat accepts ``additional_workspace_ids`` for cross-workspace retrieval; unchecked, any
+    caller who knew a workspace's id could retrieve from it. Call after ``check_workspace_access`` has passed. Unlike it, this pins
     nothing — the request's scope stays the primary workspace — and one unauthorised id
     refuses the whole request rather than being dropped, so the caller cannot mistake a
     partial answer for a complete one.
@@ -671,8 +649,8 @@ def enforce_general_limit(request: Request) -> None:
     """Apply RATELIMIT_GENERAL to a route that sets no limit of its own.
 
     An application-wide dependency, not slowapi's middleware: that one looks the route up
-    in `app.routes`, where FastAPI no longer lists the routes of an included router. It
-    found none and let every request through. Not `async`: counting is a blocking Redis call,
+    in `app.routes`, where FastAPI does not list the routes of an included router, so it
+    finds none and lets every request through. Not `async`: counting is a blocking Redis call,
     and on the event loop a Redis that hangs would stop the whole application.
     """
     endpoint = request.scope["endpoint"]
@@ -692,7 +670,7 @@ _THEME_SCRIPT_HASH = "sha256-mURDYDohEuNmzxIzLK1oZAP9ifehdqnPbZJGkv077ZA="
 
 _CSP = "; ".join([
     "default-src 'self'",
-    # No CDN (audit S6): chart.js and mermaid are vendored under static/vendor/, so a
+    # No CDN: chart.js and mermaid are vendored under static/vendor/, so a
     # compromised or hijacked CDN cannot run code in this origin.
     f"script-src 'self' '{_THEME_SCRIPT_HASH}'",
     "style-src 'self' 'unsafe-inline'",
@@ -709,8 +687,7 @@ _CSP = "; ".join([
 def setup_security_headers(app: Any) -> None:
     """Attach the response headers a browser needs to be told, on every response.
 
-    The application sent none of these (audit M6). Each answers a different
-    question the browser would otherwise resolve permissively:
+    Each answers a question the browser would otherwise resolve permissively:
 
     * ``Content-Security-Policy`` — where scripts, styles and connections may come
       from, and (``frame-ancestors 'none'``) that nothing may frame this app.
@@ -745,10 +722,8 @@ def setup_cors(app: Any) -> None:
     """Add CORSMiddleware to a FastAPI app when CORS is enabled.
 
     No wildcard fallback. ``allow_origins=["*"]`` with ``allow_credentials=True``
-    lets any site make authenticated cross-origin calls against this API, and an
-    empty ``CORS_ORIGINS`` used to arrive there by accident rather than by anyone
-    choosing it (audit M8). Nothing configured now means CORS stays off, which is
-    the same-origin behaviour the application already works under.
+    lets any site make authenticated cross-origin calls against this API. Nothing
+    configured means CORS stays off, and the application works same-origin.
     """
     if not config.CORS_ENABLED:
         return
