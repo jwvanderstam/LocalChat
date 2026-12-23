@@ -18,9 +18,9 @@ from .. import config
 # Both read via globals() in __init__ so tests can patch src.rag.processor.db and
 # .ollama_client; ruff cannot see that access, hence the noqa.
 from ..db import Database, db  # noqa: F401
+from ..hooks import hook_bus
 from ..monitoring import counted, timed
 from ..ollama_client import OllamaClient, ollama_client  # noqa: F401
-from ..plugins.hooks import hook_bus
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES, Scope
 from .chunking import Chunker

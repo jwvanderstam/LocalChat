@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
 
+from ..hooks import HOOKS
 from ..utils.caller import ROLE_LEVELS
-from .hooks import HOOKS
 
 #: How far the plugin's retrieval reaches: its workspace, the global tier, or both.
 SCOPES = ("local", "global", "hybrid")

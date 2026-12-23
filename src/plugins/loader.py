@@ -11,7 +11,7 @@ Plugin contract
 ---------------
 A plugin defines ``setup(services)`` and may declare a manifest (``PLUGIN_SCOPE``,
 ``PLUGIN_MIN_ROLE``, ``PLUGIN_HOOKS``, ``PLUGIN_CONFIG``). The loader validates the
-manifest, builds the services (``src/plugins``) and calls ``setup``, where the plugin
+manifest, builds the services and calls ``setup``, where the plugin
 registers its tools through ``services.tools.register``. A malformed manifest, a setting
 that does not parse, or a ``setup`` that raises disables that plugin only, and any tool
 it registered before failing is removed. See ``plugins/README.md``.
@@ -34,7 +34,7 @@ Usage
 The application creates a single ``plugin_loader`` singleton and calls
 ``load_all()`` once at startup::
 
-    from src.tools import plugin_loader
+    from src.plugins.loader import plugin_loader
     plugin_loader.load_all(Path("plugins"))
 
 Individual plugins can also be loaded, unloaded, or hot-reloaded at
@@ -50,9 +50,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ..plugins.hooks import HookBus, hook_bus
+from ..hooks import HookBus, hook_bus
+from ..tools.registry import ToolRegistry, tool_registry
 from ..utils.logging_config import get_logger
-from .registry import ToolRegistry, tool_registry
+from . import build_services, read_manifest
 
 logger = get_logger(__name__)
 
@@ -311,8 +312,6 @@ class PluginLoader:
             )
             return None
 
-        from ..plugins import build_services, read_manifest
-
         manifest = read_manifest(module)
         services = build_services(plugin_key, manifest, self._registry)
         try:
@@ -334,3 +333,6 @@ class PluginLoader:
             self._registry.unregister(tool_name)
         # Evict the cached module so a future reload re-executes the file
         sys.modules.pop(f"localchat_plugin_{plugin_name}", None)
+
+
+plugin_loader = PluginLoader()

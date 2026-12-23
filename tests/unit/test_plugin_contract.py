@@ -21,11 +21,11 @@ from src.plugins import (
     build_services,
     read_manifest,
 )
+from src.plugins.loader import PluginLoader
 from src.plugins.manifest import parse_setting
 from src.plugins.services import ConfigHandle, IdentityHandle, LlmHandle
 from src.security_fastapi import check_workspace_access, create_access_token
 from src.tools.executor import ToolExecutor
-from src.tools.plugin_loader import PluginLoader
 from src.tools.registry import ToolRegistry
 from src.utils.caller import RequestCaller, caller_has_role, request_caller
 from src.utils.scope import ScopeUnavailableError, request_scope

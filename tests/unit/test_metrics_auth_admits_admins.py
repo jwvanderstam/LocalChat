@@ -23,8 +23,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
-from src import monitoring
 from src.routes_fastapi import settings_routes
+from src.routes_fastapi._authz import may_read_metrics
 from tests.utils.auth import admin_headers, auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -59,18 +59,18 @@ class TestWithNoTokenConfigured:
         """Unset METRICS_TOKEN is what makes the endpoint public — documented, not a bug."""
         monkeypatch.setattr("src.config.METRICS_TOKEN", "")
 
-        assert monitoring._check_metrics_auth(_request()) is True
+        assert may_read_metrics(_request()) is True
 
 
 class TestAScraper:
     def test_the_matching_bearer_token_is_admitted(self, token_set):
-        assert monitoring._check_metrics_auth(_request(authorization=f"Bearer {TOKEN}")) is True
+        assert may_read_metrics(_request(authorization=f"Bearer {TOKEN}")) is True
 
     def test_a_wrong_token_is_refused(self, token_set):
-        assert monitoring._check_metrics_auth(_request(authorization="Bearer nope")) is False
+        assert may_read_metrics(_request(authorization="Bearer nope")) is False
 
     def test_no_credentials_at_all_are_refused(self, token_set):
-        assert monitoring._check_metrics_auth(_request()) is False
+        assert may_read_metrics(_request()) is False
 
 
 class TestTheAdminDashboard:
@@ -105,4 +105,4 @@ class TestItFailsClosed:
 
         monkeypatch.setattr("src.security_fastapi.resolve_principal", explode)
 
-        assert monitoring._check_metrics_auth(_request()) is False
+        assert may_read_metrics(_request()) is False

@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from ..utils.logging_config import get_logger
+from .utils.logging_config import get_logger
 
 logger = get_logger(__name__)
 
