@@ -353,9 +353,9 @@ class TestRequireAdminDep:
 
     def test_a_token_without_a_subject_is_not_an_admin(self):
         """Claims can be present and still name nobody."""
-        from src.security_fastapi import _current_global_role
+        from src.security_fastapi import _read_global_role
 
-        assert _current_global_role(MagicMock(), {"role": "admin"}) is None
+        assert _read_global_role(MagicMock(), {"role": "admin"}) == (False, None)
 
     def _env_admin_request(self, db):
         from src.security_fastapi import create_access_token

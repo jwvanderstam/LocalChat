@@ -145,7 +145,6 @@ def _status_payload(active_model):
         patch("src.routes_fastapi.api_routes.config") as cfg,
     ):
         cfg.app_state.get_active_model.return_value = active_model
-        cfg.MCP_ENABLED = False
         cfg.LONG_TERM_MEMORY_ENABLED = False
         return client.get("/api/status", headers=auth_headers()).json()
 

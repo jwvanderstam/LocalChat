@@ -161,11 +161,12 @@ class DocumentProcessor:
         *,
         scope: Scope,
         knowledge_scope: KnowledgeScope = "local",
+        strict: bool = False,
     ) -> list[RetrievalResult]:
         return self.retriever.retrieve_context(
             query, top_k, min_similarity, file_type_filter, use_hybrid_search, expand_context,
             filename_filter, additional_workspace_ids, source_ids,
-            scope=scope, knowledge_scope=knowledge_scope,
+            scope=scope, knowledge_scope=knowledge_scope, strict=strict,
         )
 
     def format_context_for_llm(self, results: list[RetrievalResult], max_length: int = 30000) -> str:

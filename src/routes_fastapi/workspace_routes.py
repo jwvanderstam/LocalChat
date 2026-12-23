@@ -1,19 +1,14 @@
-"""Workspace routes — CRUD, members, presence SSE, suggestions."""
+"""Workspace routes — CRUD, members, suggestions, API keys."""
 
 from __future__ import annotations
 
-import json
-import time
-from collections.abc import AsyncGenerator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
-from .. import config
 from ..models import UuidId
 from ..security_fastapi import (
-    check_workspace_access,
     get_current_user_id,
     require_admin_dep,
     require_auth,
@@ -32,21 +27,6 @@ _NOT_FOUND = "Workspace not found"
 _ERR_INTERNAL = "Internal server error"
 
 Workspaces = Annotated[WorkspacesService, Depends(workspaces_service)]
-
-# In-process presence store: workspace_id → {user_id → expires_at (epoch float)}
-_presence: dict[str, dict[str, float]] = {}
-
-
-def _presence_event(workspace_id: str, user_id: str | None) -> str:
-    now = time.time()
-    bucket = _presence.setdefault(workspace_id, {})
-    if user_id:
-        bucket[user_id] = now + config.PRESENCE_TTL_SECONDS
-    expired = [uid for uid, exp in bucket.items() if exp < now]
-    for uid in expired:
-        del bucket[uid]
-    payload = json.dumps({"users": list(bucket.keys()), "count": len(bucket)})
-    return f"data: {payload}\n\n"
 
 
 @router.get("/workspaces")
@@ -272,37 +252,6 @@ def remove_workspace_member(
     except Exception:
         logger.exception("[Workspaces] remove member error")
         return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
-
-
-@router.get("/workspaces/{workspace_id}/presence")
-async def workspace_presence(workspace_id: UuidId, request: Request) -> StreamingResponse:
-    # Raised, not returned: this route's contract is a stream, and refusing before
-    # the generator starts keeps the failure a plain 403 rather than an SSE error event.
-    denial = check_workspace_access(request, workspace_id, "viewer")
-    if denial is not None:
-        code, message = denial
-        raise HTTPException(code, detail={"message": message})
-    user_id = get_current_user_id(request)
-    heartbeat = config.PRESENCE_TTL_SECONDS
-
-    async def _generate() -> AsyncGenerator[str, None]:
-        try:
-            yield _presence_event(workspace_id, user_id)
-            while True:
-                # Use asyncio sleep to avoid blocking the event loop
-                import asyncio
-                await asyncio.sleep(heartbeat)
-                yield _presence_event(workspace_id, user_id)
-        finally:
-            bucket = _presence.get(workspace_id, {})
-            if user_id and user_id in bucket:
-                del bucket[user_id]
-
-    return StreamingResponse(
-        _generate(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
 
 
 @router.get("/workspaces/{workspace_id}/suggestions")

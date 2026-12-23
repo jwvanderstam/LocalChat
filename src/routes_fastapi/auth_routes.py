@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from .. import config
@@ -349,54 +349,56 @@ async def change_own_password(request: Request, users: Users) -> Any:
         return JSONResponse({"success": False, "message": _PASSWORD_RULES}, status_code=400)
 
     try:
-        users.change_own_password(principal.user_id, body.current_password, body.new_password)
+        keys = users.change_own_password(principal.user_id, body.current_password, body.new_password)
     except ServiceError as exc:
         return _refused(exc)
     # The change ended every session issued before it, this one included. The caller
     # just proved the password, so they keep going on a new session; the others end.
-    response = JSONResponse({"success": True})
+    response = JSONResponse({"success": True, "keys": keys})
     _set_session_cookie(response, create_access_token(principal.user_id, {"role": principal.global_role}), request)
     return response
 
 
-@router.post("/logout")
-async def logout(request: Request, users: Users) -> Any:
-    """Revoke the caller's current JWT so it cannot be reused."""
+def _revoke_session(request: Request, users: UsersService) -> tuple[int, str]:
+    """Revoke the caller's token: the status and the message an API client gets."""
     token = extract_bearer_token(request)
     if not token:
-        # Nothing to revoke, but still clear the cookie: a caller asking to log out
-        # must end up logged out, not told their request was malformed.
-        cleared = JSONResponse({"success": True})
-        cleared.delete_cookie(SESSION_COOKIE, path="/")
-        return cleared
+        return 200, ""
     payload = decode_token_for_revocation(token)
     if payload is None:
-        # Still clear it. The token is unusable either way, and leaving a known-bad
-        # cookie in the browser serves nobody — the status stays 400 because the
-        # caller did send something invalid.
-        invalid = JSONResponse({"success": False, "message": "Invalid token"}, status_code=400)
-        invalid.delete_cookie(SESSION_COOKIE, path="/")
-        return invalid
-
+        return 400, "Invalid token"
     jti = payload.get("jti")
     if not jti:
-        # Token predates jti support — nothing to revoke, still end the session.
-        cleared = JSONResponse({"success": True})
-        cleared.delete_cookie(SESSION_COOKIE, path="/")
-        return cleared
-
-    exp_ts = payload.get("exp")
-    expires_at = datetime.fromtimestamp(exp_ts, tz=UTC) if exp_ts else datetime.now(UTC)
-
+        return 200, ""  # predates jti support: nothing to revoke
     if not users.available:
-        return JSONResponse({"success": False, "message": "Database unavailable"}, status_code=503)
-
+        logger.warning("[Auth] Sign-out without a database: the token stays valid until it expires")
+        return 503, "Database unavailable"
+    exp = payload.get("exp")
     try:
-        users.revoke_session(jti, expires_at)
+        users.revoke_session(jti, datetime.fromtimestamp(exp, tz=UTC) if exp else datetime.now(UTC))
     except Exception:
         logger.exception("[Auth] logout revoke error")
-        return JSONResponse({"success": False, "message": "Failed to revoke token"}, status_code=500)
+        return 500, "Failed to revoke token"
+    return 200, ""
 
-    response = JSONResponse({"success": True})
-    response.delete_cookie(SESSION_COOKIE, path="/")
+
+@router.post("/logout")
+async def logout(request: Request, users: Users) -> Any:
+    """Revoke the caller's session and clear its cookie.
+
+    The Sign out button is a plain form, so it works before any script has loaded. A browser
+    always ends up on the login page without its cookie; an API client gets the outcome, and
+    keeps its session when the revocation failed.
+    """
+    status, message = _revoke_session(request, users)
+    from_browser = "text/html" in request.headers.get("accept", "")
+    response: Response
+    if from_browser:
+        response = RedirectResponse("/login", status_code=303)
+    else:
+        response = JSONResponse(
+            {"success": status == 200} | ({"message": message} if message else {}), status_code=status
+        )
+    if from_browser or status < 500:
+        response.delete_cookie(SESSION_COOKIE, path="/")
     return response

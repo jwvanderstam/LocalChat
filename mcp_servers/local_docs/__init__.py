@@ -1,1 +1,0 @@
-"""Local Documents MCP Server."""

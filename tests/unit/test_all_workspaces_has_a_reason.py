@@ -2,8 +2,8 @@
 
 ``ALL_WORKSPACES`` is the one scope row-level security does not narrow, and both High
 findings of the QP-9 review were paths that passed it where a workspace user could reach
-them. This walks every directory whose code imports ``src`` — ``src/``, ``mcp_servers/``
-and ``plugins/`` — and fails on a function that passes it without an entry below, and on
+them. This walks every directory whose code imports ``src`` — ``src/`` and
+``plugins/`` — and fails on a function that passes it without an entry below, and on
 an entry whose function no longer does. A reason must hold for every caller who can reach
 the function, not only for the one that prompted it.
 
@@ -26,17 +26,13 @@ pytestmark = pytest.mark.unit
 
 _ROOT = Path(__file__).resolve().parents[2]
 #: plugins/ is absent in the core-without-plugins job, and walking nothing is right there.
-_WALKED = ("src", "mcp_servers", "plugins")
+_WALKED = ("src", "plugins")
 
 _NO_WORKSPACE_YET = (
     "the row names its own workspace; ALL_WORKSPACES only when it has none, a row no "
     "scoped transaction admits"
 )
 _ADMIN_PURGE = "reached only from an admin-only purge route"
-_MCP_LIST = (
-    "an MCP tool behind the MCP_AUTH_TOKEN bearer, installation-wide by design; the "
-    "application never calls it"
-)
 _SYNC_WORKER = "called only by the SyncWorker, with the id of a connector it loaded itself"
 
 #: ``module:function`` -> why an installation-wide scope is right for every caller.
@@ -82,6 +78,8 @@ REASONS: dict[str, str] = {
     # Authentication and authorisation: they establish the scope, so none exists yet.
     "src/db/workspace_keys.py:WorkspaceKeysRepository.resolve":
         "finding a key's workspace is the point; the hash comparison is constant-time",
+    "src/db/workspace_keys.py:WorkspaceKeysRepository.list_created_by":
+        "a caller's own keys, by the user id of the session that just proved the password",
     "src/db/workspaces.py:WorkspaceMembersRepository.role": "the authorisation check itself",
     "src/db/workspaces.py:WorkspaceMembersRepository.for_user":
         "a caller's own memberships, read by the guard and the workspace switcher; any "
@@ -115,8 +113,6 @@ REASONS: dict[str, str] = {
         "GET /api/gkb/documents, admin-only",
     "src/services/admin_stats.py:_collect_document_stats":
         "admin statistics, gathered only for a caller the database says is an admin (R-6)",
-    "mcp_servers/cloud_connectors/server.py:list_sources": _MCP_LIST,
-    "mcp_servers/local_docs/server.py:list_sources": _MCP_LIST,
 }
 
 

@@ -34,6 +34,7 @@ USER = "44444444-4444-4444-4444-444444444444"
 CURRENT = "the current password"
 NEW = "a brand new password"
 _URL = "/api/users/me/password"
+KEY = {"id": "key-1", "name": "n8n"}
 
 
 _CURRENT_HASH = hash_user_password(CURRENT)
@@ -50,11 +51,12 @@ def _db(*, current_ok: bool = True, user: dict | None = None, updated: bool = Tr
         if current_ok else None
     )
     db.users.update.return_value = updated
+    db.api_keys.list_created_by.return_value = [KEY]
     return db
 
 
-def change_own_password(db: MagicMock, user_id: str, current: str, new: str) -> None:
-    UsersService(db).change_own_password(user_id, current, new)
+def change_own_password(db: MagicMock, user_id: str, current: str, new: str) -> list[dict]:
+    return UsersService(db).change_own_password(user_id, current, new)
 
 
 def _stored_hash(db: MagicMock) -> str:
@@ -68,6 +70,27 @@ class TestTheService:
         stored = _stored_hash(db)
         assert (check_password_hash(stored, NEW), check_password_hash(stored, CURRENT)) == (
             True, False)
+
+    def test_it_returns_the_callers_own_keys_and_revokes_none(self):
+        """An integration such as n8n must survive its creator's password change."""
+        db = _db()
+        keys = change_own_password(db, USER, CURRENT, NEW)
+        assert (keys, db.api_keys.list_created_by.call_args.args, db.api_keys.revoke.called) == (
+            [KEY], (USER,), False)
+
+    def test_the_keys_are_read_after_the_change_is_written(self):
+        """Read before it, a key an old session creates meanwhile would go unlisted."""
+        db = _db()
+        change_own_password(db, USER, CURRENT, NEW)
+        order = [name for name, _, _ in db.mock_calls]
+        assert order.index("users.update") < order.index("api_keys.list_created_by")
+
+    def test_keys_that_cannot_be_read_do_not_report_the_change_as_failed(self):
+        db = _db()
+        db.api_keys.list_created_by.side_effect = RuntimeError("connection lost")
+        resp = _post(_client(db), {"current_password": CURRENT, "new_password": NEW})
+        assert (resp.status_code, resp.json(), db.users.update.called) == (
+            200, {"success": True, "keys": None}, True)
 
     def test_a_wrong_current_password_is_400_and_writes_nothing(self):
         db = _db()
@@ -124,7 +147,7 @@ class TestTheRoute:
     def test_a_valid_change_answers_success(self):
         db = _db()
         resp = _post(_client(db), {"current_password": CURRENT, "new_password": NEW})
-        assert (resp.status_code, resp.json()) == (200, {"success": True})
+        assert (resp.status_code, resp.json()) == (200, {"success": True, "keys": [KEY]})
 
     def test_a_wrong_current_password_is_400_so_the_session_survives(self):
         resp = _post(_client(_db()), {"current_password": "not it", "new_password": NEW})

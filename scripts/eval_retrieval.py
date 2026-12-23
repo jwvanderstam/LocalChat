@@ -145,13 +145,6 @@ def connect_db() -> None:
     if not ok:
         raise SystemExit(f"database unavailable: {message}")
 
-    # And the migrations. _ensure_extensions_and_tables() creates the base
-    # tables; every additive column since (document_chunks.deleted_at among
-    # them) lives in Alembic, so initialize() alone leaves a schema the
-    # queries do not match. bootstrap_app() runs both, and so must this.
-    from src.app_bootstrap import _run_alembic_migrations
-
-    _run_alembic_migrations()
 
 
 def ingest_corpus(corpus: Path, workspace_id: str | None) -> int:
@@ -203,7 +196,7 @@ def score(cases: list[Case], top_k: int, workspace_id: str | None) -> dict[str, 
     hits_at_1 = 0
     hits_at_5 = 0
     reciprocal = 0.0
-    misses: list[tuple[str, str]] = []
+    not_first: list[tuple[str, int | None, str]] = []
 
     for case in cases:
         # --workspace-id is optional for a maintainer's own corpus; without it the run
@@ -226,9 +219,9 @@ def score(cases: list[Case], top_k: int, workspace_id: str | None) -> dict[str, 
                 hits_at_1 += 1
             if rank <= 5:
                 hits_at_5 += 1
-        else:
+        if rank != 1:
             top = max(scored, key=lambda pair: pair[1])[0] if scored else "(nothing)"
-            misses.append((case.question, Path(top).name))
+            not_first.append((case.question, rank, Path(top).name))
 
     n = len(cases)
     return {
@@ -236,19 +229,19 @@ def score(cases: list[Case], top_k: int, workspace_id: str | None) -> dict[str, 
         "recall@1": hits_at_1 / n,
         "recall@5": hits_at_5 / n,
         "mrr": reciprocal / n,
-        "misses": misses,
+        "not_first": not_first,
     }
 
 
-def report(label: str, result: dict[str, Any], show_misses: bool) -> None:
+def report(label: str, result: dict[str, Any], show_ranks: bool) -> None:
     print(f"\n  {label}")
     print(f"    recall@1  {result['recall@1']:6.1%}")
     print(f"    recall@5  {result['recall@5']:6.1%}")
     print(f"    MRR       {result['mrr']:6.3f}   ({result['n']} questions)")
-    if show_misses and result["misses"]:
-        print(f"    missed {len(result['misses'])}:")
-        for question, got in result["misses"]:
-            print(f"      - {question[:64]:<64} top hit: {got}")
+    if show_ranks and result["not_first"]:
+        print("    not ranked first (rank, or - when not retrieved):")
+        for question, rank, top in result["not_first"]:
+            print(f"      {rank or '-':>2}  {question[:64]:<64} top hit: {top}")
 
 
 def start_fake_ollama() -> Any:
@@ -327,7 +320,7 @@ def main() -> int:
                         help="ingest the corpus before scoring")
     parser.add_argument("--compare", choices=["reranker"],
                         help="score twice, with the feature off and on, and print the delta")
-    parser.add_argument("--misses", action="store_true", help="list the questions that missed")
+    parser.add_argument("--misses", action="store_true", help="list the questions whose source did not rank first")
     parser.add_argument("--fake-ollama", action="store_true",
                         help="embed with the bag-of-words stub instead of a real model (EV-1)")
     gate = parser.add_mutually_exclusive_group()
@@ -417,7 +410,7 @@ def _gate(args: argparse.Namespace, cases: list[Case], settings: dict[str, Any])
         return 1
 
     result = score(cases, args.top_k, args.workspace_id)
-    report("gate", result, show_misses=True)
+    report("gate", result, show_ranks=True)
     current = gate_record(result, settings)
 
     if args.write_baseline:

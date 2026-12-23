@@ -323,8 +323,8 @@ the benchmark is in ROADMAP P2-1b-iii. This ties the enforcement to pgvector 0.8
 
 **The role is re-applied at every boot, not owned by a migration.** A role is a cluster
 object, so `pg_dump` never carries it, and a restore into a new cluster left the database
-recording 0017 as applied while its role did not exist. `_ensure_extensions_and_tables()`
-now creates the role if missing and re-grants it the tables, which also covers tables a
+recording 0017 as applied while its role did not exist. `Database.initialize()`
+creates the role if missing and re-grants it the tables, which also covers tables a
 later release adds. The application identity therefore needs `CREATEROLE`, or the provider
 must create `localchat_scoped` once — the same requirement 0017 already had.
 
@@ -369,7 +369,8 @@ owner, and installation-wide access becomes an explicit flag, reached in two ste
   still holds; an explicit flag gives the same guarantee without the second credential.
 - **What S2 buys now, before B is reached:** a SQL injection runs as a role that cannot use
   `COPY ... PROGRAM`, run DDL, or alter roles.
-- **Not yet covered:** the MCP servers (off by default) still connect as `PG_USER`.
+- **MCP:** the servers that held `PG_USER`'s password are removed, so in the
+  compose stack only the app's boot uses it.
 
 **Revisit when:** tenant administrators must be separated from platform operators, or a
 deployment requires that operators cannot read workspace content. Then the `ALL_WORKSPACES`
@@ -590,6 +591,35 @@ guarantee. Instead the last four route reads moved behind services (`ChatService
 same use cases. The service layer is then its entry point too, `app.state` stops being the
 composition root, and the question becomes whether the services move out of the web
 process.
+
+---
+
+## ADR-8 — LocalChat is an MCP server: one read-only tool, inside the application
+
+**Status:** accepted, 2026-12-23.
+
+**Decision.** `POST /mcp` serves the Model Context Protocol from the application itself. It
+offers one tool, `search_documents`, to workspace API keys only.
+
+**Why inside the application.** The three servers removed in the same release ran as separate
+containers. They needed the application's secrets to do its work, held a database password
+they never used, and answered their health checks while no search worked. A route has nothing
+to configure, passes the same guard as every other route, and cannot be healthy while the
+application is not.
+
+**Why keys only.** A key names one workspace. A user session can span several, and an
+administrator's all of them, which is too much to hand to a program that acts on text it reads.
+
+**Why one tool.** Searching is what LocalChat adds to an assistant that has its own model.
+Answering would put a second, smaller model between the documents and the assistant.
+
+**Why the SDK.** It costs eight packages. The protocol dropped its handshake in July 2026, and
+clients of both kinds are in use; following that by hand is more code than the endpoint.
+
+**What this rules out:** a tool that writes, and LocalChat calling its own functions over MCP.
+
+**Revisit when:** a real client needs something a search cannot give it, or clients stop
+accepting a fixed key and require OAuth.
 
 ---
 

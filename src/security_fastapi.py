@@ -270,21 +270,6 @@ def require_auth(
         raise HTTPException(exc.status_code, detail={"message": exc.message}) from None
 
 
-def _current_global_role(request: Request, claims: dict[str, Any]) -> str | None:
-    """Return the caller's role *as the database has it now*, not as the token claims it.
-
-    The role is minted into the JWT at login and the token lives for
-    ``JWT_ACCESS_TOKEN_EXPIRES``. Trusting that claim means a demoted admin keeps
-    administrative access until their token expires, and a promoted user does not
-    get it until they sign in again — while ``/api/users/me`` reads the database and
-    reports the new role immediately, so the UI and the guard disagree.
-
-    Returns ``None`` when the role cannot be established, which callers treat as
-    "not an administrator".
-    """
-    return _read_global_role(request, claims)[1]
-
-
 def _issued_at(claims: dict[str, Any]) -> datetime:
     """The token's ``iat``. A token without one reads as issued at the epoch, so any
     password change ends it."""
@@ -665,6 +650,7 @@ def check_additional_workspace_access(
 # ── Rate limiting ──────────────────────────────────────────────────────────────
 
 from slowapi import Limiter
+from slowapi.middleware import _should_exempt
 from slowapi.util import get_remote_address
 
 # storage_uri is what makes RATELIMIT_STORAGE_URI real: without it slowapi keeps
@@ -676,7 +662,22 @@ limiter = Limiter(
     enabled=config.RATELIMIT_ENABLED,
     storage_uri=config.RATELIMIT_STORAGE_URI,
     default_limits=[config.RATELIMIT_GENERAL],
+    # Every route is counted, so a Redis that is down must not take every route with it.
+    in_memory_fallback_enabled=True,
 )
+
+
+def enforce_general_limit(request: Request) -> None:
+    """Apply RATELIMIT_GENERAL to a route that sets no limit of its own.
+
+    An application-wide dependency, not slowapi's middleware: that one looks the route up
+    in `app.routes`, where FastAPI no longer lists the routes of an included router. It
+    found none and let every request through. Not `async`: counting is a blocking Redis call,
+    and on the event loop a Redis that hangs would stop the whole application.
+    """
+    endpoint = request.scope["endpoint"]
+    if not _should_exempt(limiter, endpoint):
+        limiter._check_request_limit(request, endpoint, in_middleware=True)
 
 
 # ── CORS ──────────────────────────────────────────────────────────────────────

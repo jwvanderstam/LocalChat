@@ -213,7 +213,6 @@ ENV_ARGS=(
   environment-variables.SERVER_PORT="$DEPLOY_PORT"
   environment-variables.UVICORN_WORKERS=1
   environment-variables.REDIS_ENABLED=false
-  environment-variables.MCP_ENABLED=false
   environment-variables.PG_HOST="$PG_HOST"
   environment-variables.PG_PORT="$PG_PORT"
   environment-variables.PG_DB="$PG_DB"
