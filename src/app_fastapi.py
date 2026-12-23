@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
@@ -41,11 +41,14 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     upload_folder = _cfg.get("UPLOAD_FOLDER", config.UPLOAD_FOLDER)
     os.makedirs(upload_folder, exist_ok=True)
 
+    from .security_fastapi import enforce_general_limit
+
     app = FastAPI(
         title="LocalChat",
         version="1.0.0",
         docs_url="/api/docs/",
         openapi_url="/api/openapi.json",
+        dependencies=[Depends(enforce_general_limit)],
     )
 
     # ── App state ──────────────────────────────────────────────────────────
@@ -128,7 +131,6 @@ def _handle_rate_limit_exceeded(request: Request, exc: Exception) -> Response:
 
 
 def _init_security(app: FastAPI, testing: bool) -> None:
-    from slowapi.middleware import SlowAPIMiddleware
     from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
     from .security_fastapi import limiter, setup_cors, setup_security_headers
@@ -145,10 +147,6 @@ def _init_security(app: FastAPI, testing: bool) -> None:
     if not testing:
         app.state.limiter = limiter
         app.add_exception_handler(RateLimitExceeded, _handle_rate_limit_exceeded)
-        # Applies RATELIMIT_GENERAL to routes that carry no explicit decorator.
-        # Static mounts have no .endpoint and decorated routes are already
-        # limited, so slowapi exempts both rather than double-counting them.
-        app.add_middleware(SlowAPIMiddleware)
 
         # Must be added last so it wraps the limiter: get_remote_address reads
         # request.client.host, and this is what rewrites that from
@@ -188,6 +186,7 @@ def _register_routers(app: FastAPI) -> None:
         feedback_routes,
         gkb_routes,
         longterm_memory_routes,
+        mcp_routes,
         memory_routes,
         model_routes,
         oauth_routes,
@@ -197,6 +196,7 @@ def _register_routers(app: FastAPI) -> None:
     )
 
     app.include_router(web_routes.router)
+    app.include_router(mcp_routes.router)
     app.include_router(api_routes.router, prefix="/api")
     app.include_router(document_routes.router, prefix="/api/documents")
     app.include_router(model_routes.router, prefix="/api/models")

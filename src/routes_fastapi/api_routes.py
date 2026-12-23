@@ -235,6 +235,7 @@ async def _generate_sse(
 
 
 @router.get("/status")
+@limiter.exempt  # type: ignore[untyped-decorator]  # every open tab polls it, and a whole office can share one address
 def api_status(request: Request, chat_svc: Chat) -> Any:
     require_auth(request)
     app_state = request.app.state

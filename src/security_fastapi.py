@@ -628,6 +628,7 @@ def check_additional_workspace_access(
 # ── Rate limiting ──────────────────────────────────────────────────────────────
 
 from slowapi import Limiter
+from slowapi.middleware import _should_exempt
 from slowapi.util import get_remote_address
 
 # storage_uri is what makes RATELIMIT_STORAGE_URI real: without it slowapi keeps
@@ -639,7 +640,22 @@ limiter = Limiter(
     enabled=config.RATELIMIT_ENABLED,
     storage_uri=config.RATELIMIT_STORAGE_URI,
     default_limits=[config.RATELIMIT_GENERAL],
+    # Every route is counted, so a Redis that is down must not take every route with it.
+    in_memory_fallback_enabled=True,
 )
+
+
+def enforce_general_limit(request: Request) -> None:
+    """Apply RATELIMIT_GENERAL to a route that sets no limit of its own.
+
+    An application-wide dependency, not slowapi's middleware: that one looks the route up
+    in `app.routes`, where FastAPI does not list the routes of an included router, so it
+    finds none and lets every request through. Not `async`: counting is a blocking Redis call,
+    and on the event loop a Redis that hangs would stop the whole application.
+    """
+    endpoint = request.scope["endpoint"]
+    if not _should_exempt(limiter, endpoint):
+        limiter._check_request_limit(request, endpoint, in_middleware=True)
 
 
 # ── CORS ──────────────────────────────────────────────────────────────────────

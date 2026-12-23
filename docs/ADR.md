@@ -594,6 +594,35 @@ process.
 
 ---
 
+## ADR-8 — LocalChat is an MCP server: one read-only tool, inside the application
+
+**Status:** accepted, 2026-12-23.
+
+**Decision.** `POST /mcp` serves the Model Context Protocol from the application itself. It
+offers one tool, `search_documents`, to workspace API keys only.
+
+**Why inside the application.** The three servers removed in the same release ran as separate
+containers. They needed the application's secrets to do its work, held a database password
+they never used, and answered their health checks while no search worked. A route has nothing
+to configure, passes the same guard as every other route, and cannot be healthy while the
+application is not.
+
+**Why keys only.** A key names one workspace. A user session can span several, and an
+administrator's all of them, which is too much to hand to a program that acts on text it reads.
+
+**Why one tool.** Searching is what LocalChat adds to an assistant that has its own model.
+Answering would put a second, smaller model between the documents and the assistant.
+
+**Why the SDK.** It costs eight packages. The protocol dropped its handshake in July 2026, and
+clients of both kinds are in use; following that by hand is more code than the endpoint.
+
+**What this rules out:** a tool that writes, and LocalChat calling its own functions over MCP.
+
+**Revisit when:** a real client needs something a search cannot give it, or clients stop
+accepting a fixed key and require OAuth.
+
+---
+
 ## Recording a new ADR
 
 Add it here when a choice would otherwise be re-argued. State the decision in one sentence,
