@@ -237,7 +237,7 @@ class TestPluginLoaderEdgeCases:
     """Edge cases for PluginLoader discovered from real plugin files."""
 
     def _make_loader(self):
-        from src.tools.plugin_loader import PluginLoader
+        from src.plugins.loader import PluginLoader
         from src.tools.registry import ToolRegistry
 
         registry = ToolRegistry()

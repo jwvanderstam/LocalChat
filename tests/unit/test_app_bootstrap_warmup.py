@@ -222,7 +222,7 @@ class TestLoadPlugins:
 
     def test_skips_when_plugins_disabled(self):
         from src.app_bootstrap import _load_plugins
-        from src.tools import plugin_loader as loader_singleton
+        from src.plugins.loader import plugin_loader as loader_singleton
 
         app = MagicMock()
         with patch("src.app_bootstrap.config") as mock_config:
@@ -234,7 +234,7 @@ class TestLoadPlugins:
 
     def test_loads_plugins_and_logs_tool_names_when_enabled(self):
         from src.app_bootstrap import _load_plugins
-        from src.tools import plugin_loader as loader_singleton
+        from src.plugins.loader import plugin_loader as loader_singleton
 
         app = MagicMock()
         with patch("src.app_bootstrap.config") as mock_config:
@@ -249,7 +249,7 @@ class TestLoadPlugins:
 
     def test_skips_tool_name_lookup_when_zero_plugins_loaded(self):
         from src.app_bootstrap import _load_plugins
-        from src.tools import plugin_loader as loader_singleton
+        from src.plugins.loader import plugin_loader as loader_singleton
 
         app = MagicMock()
         with patch("src.app_bootstrap.config") as mock_config:
@@ -269,7 +269,7 @@ class TestRerankerFinetuneSubscriber:
 
     def _subscribe(self, db, *, enabled=True, available=True, now=1000.0):
         from src.app_bootstrap import _subscribe_reranker_finetune
-        from src.plugins.hooks import HookBus
+        from src.hooks import HookBus
 
         bus = HookBus()
         modules = {"sentence_transformers": MagicMock() if available else None}

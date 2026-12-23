@@ -9,7 +9,7 @@ Backup, restore, and maintenance procedures for a production LocalChat deploymen
 ## Plugin Security
 
 LocalChat supports custom tool plugins loaded from the `plugins/` directory at startup
-(`src/tools/plugin_loader.py`; on by default — `PLUGINS_ENABLED`, `PLUGINS_DIR`). Plugins are plain `.py` files imported with full Python
+(`src/plugins/loader.py`; on by default — `PLUGINS_ENABLED`, `PLUGINS_DIR`). Plugins are plain `.py` files imported with full Python
 interpreter access — they can import any module, open files, make network requests, or
 modify application state.
 

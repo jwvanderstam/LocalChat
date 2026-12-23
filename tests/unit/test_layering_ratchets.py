@@ -37,8 +37,8 @@ APP_STATE_DB_IN_ROUTES = 0
 _PROVIDERS = "_services.py"
 _DB_ACCESS = re.compile(r'app\.state\.db\b|app_state\.db\b|getattr\(app_state, "db"')
 
-#: Direct imports from a route into src.db that the forbidden contract tolerates today.
-IGNORED_ROUTE_TO_DB_IMPORTS = 0
+#: Imports the layer contracts in pyproject.toml tolerate as exceptions.
+IGNORED_IMPORTS = 0
 
 #: Repository methods that touch a row-level-security table on a connection opened with
 #: neither a workspace nor ALL_WORKSPACES, and so depend on migration 0021's transition
@@ -70,12 +70,10 @@ def test_route_modules_reach_the_database_no_more_often_than_recorded():
     )
 
 
-def test_the_contract_tolerates_no_more_route_to_db_imports_than_recorded():
-    contracts = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    forbidden = next(
-        c for c in contracts["tool"]["importlinter"]["contracts"] if c["type"] == "forbidden"
-    )
-    assert len(forbidden.get("ignore_imports", [])) == IGNORED_ROUTE_TO_DB_IMPORTS
+def test_the_contracts_tolerate_no_more_exceptions_than_recorded():
+    config = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    contracts = config["tool"]["importlinter"]["contracts"]
+    assert sum(len(c.get("ignore_imports", [])) for c in contracts) == IGNORED_IMPORTS
 
 
 def _cycles() -> set[frozenset[str]]:

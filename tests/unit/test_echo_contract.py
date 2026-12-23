@@ -20,9 +20,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.plugins.hooks import HOOKS, HookBus
+from src.hooks import HOOKS, HookBus
+from src.plugins.loader import PluginLoader
 from src.tools.executor import ToolExecutor
-from src.tools.plugin_loader import PluginLoader
 from src.tools.registry import ToolRegistry
 from src.utils.caller import RequestCaller, request_caller
 from src.utils.scope import request_scope

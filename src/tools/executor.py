@@ -25,8 +25,8 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 from .. import config
+from ..hooks import Payload, hook_bus
 from ..ollama_client import OllamaClient
-from ..plugins.hooks import Payload, hook_bus
 from ..utils.caller import caller_has_role
 from ..utils.logging_config import get_logger
 from .registry import ToolRegistry

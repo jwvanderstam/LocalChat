@@ -17,10 +17,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src.hooks import HOOKS, HookBus, Scheduler
 from src.plugins import ManifestError, read_manifest
-from src.plugins.hooks import HOOKS, HookBus, Scheduler
+from src.plugins.loader import PluginLoader
 from src.tools.executor import ToolExecutor
-from src.tools.plugin_loader import PluginLoader
 from src.tools.registry import ToolRegistry
 from src.utils.caller import RequestCaller, request_caller
 
