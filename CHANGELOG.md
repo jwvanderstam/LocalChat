@@ -77,6 +77,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
+- **Refusals and failures are answered in one place.** Every route returned its own refusals, and
+  most caught every exception to answer a 500. Now a refusal is raised and one handler answers it,
+  so a route cannot go on after one. Status codes are unchanged. A failure now always reads
+  "Internal server error"; some routes said "Failed to ...". An uncaught one also carries the
+  security headers, which it did not before.
 - **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
   services and the database (ADR-7). It found retrieval and the tools importing the plugin
   package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the

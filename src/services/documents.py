@@ -1,6 +1,6 @@
 """Documents and their chunks: the use cases behind ``document_routes`` (ADR-7).
 
-Who may act is decided before a method here is called, by the route's ``deny()`` or
+Who may act is decided before a method here is called, by the route's ``authorise()`` or
 ``require_admin_dep``; every method that reads or retires a workspace's documents takes
 the ``Scope`` that guard authorised, and nothing here widens it. Upload and ingest go
 through ``DocumentProcessor``.

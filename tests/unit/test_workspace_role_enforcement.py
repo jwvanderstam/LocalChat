@@ -14,10 +14,10 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 WS = "11111111-1111-1111-1111-111111111111"
 DEFAULT_WS = "00000000-0000-0000-0000-0000000000ff"
@@ -47,7 +47,7 @@ def _client(router, prefix: str, member_role: str | None, global_role: str = "us
     # returns against the total, and a MagicMock is neither a list nor a number.
     state.db.conversations.list_page.return_value = []
     state.db.conversations.count.return_value = 0
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

@@ -11,12 +11,12 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.db.workspaces import WorkspacesRepository
 from src.routes_fastapi.workspace_routes import router
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 OWNER = "44444444-4444-4444-4444-444444444444"
 
@@ -94,7 +94,7 @@ def _client():
     state.db.workspaces.create.return_value = "ws-new"
     state.db.workspaces.get.return_value = {"id": "ws-new", "name": "Acme"}
     state.db.tokens.is_revoked.return_value = False  # require_auth now runs on this route
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     return TestClient(app, raise_server_exceptions=True)

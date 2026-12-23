@@ -12,12 +12,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
 from src.routes_fastapi import web_routes
 from src.services import admin_stats
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -37,7 +37,7 @@ def _render(monkeypatch: pytest.MonkeyPatch, *, db_role: str, headers: dict[str,
     monkeypatch.setattr(web_routes, "_templates", lambda _request: _Templates())
     monkeypatch.setattr(admin_stats, "gather_admin_stats", lambda _state: STATS)
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(web_routes.router)
     app.state = authenticated_state(role=db_role)
     app.state.docs_service.get_fragment_body.return_value = ""
@@ -80,7 +80,7 @@ def _render_page(monkeypatch: pytest.MonkeyPatch, *, db_role: str, headers: dict
         return stats
 
     monkeypatch.setattr(admin_stats, "gather_admin_stats", _gather)
-    app = FastAPI()
+    app = route_app()
     app.include_router(web_routes.router)
     app.state = authenticated_state(role=db_role)
     app.state.docs_service.get_fragment_body.return_value = ""

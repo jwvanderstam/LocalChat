@@ -1,7 +1,7 @@
 """Workspaces, their members and their API keys: the use cases behind ``workspace_routes``.
 
 Who may act on a workspace is decided before a method here is called, by the
-route's ``deny()`` — the one guard every workspace-scoped router shares, which also
+route's ``authorise()`` — the one guard every workspace-scoped router shares, which also
 admits workspace API keys. What lives here is what depends on the caller beyond that
 yes or no: which workspaces they are shown, who owns a workspace they create, and whose
 name goes on a retirement or a revocation (ADR-7).

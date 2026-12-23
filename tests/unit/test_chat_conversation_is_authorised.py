@@ -12,9 +12,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -30,7 +30,7 @@ def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
     state = authenticated_state(member_role="viewer", workspaces=[{"id": OWN}])
     state.db.conversations.document_filter.return_value = document_filter
     state.doc_processor.retrieve_context.return_value = []
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=False)

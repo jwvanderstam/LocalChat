@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from src.db.workspace_keys import generate_api_key
 from src.security_fastapi import check_additional_workspace_access
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -91,7 +92,7 @@ class TestTheCheck:
 def _chat_client(state: MagicMock) -> tuple[FastAPI, TestClient]:
     from src.routes_fastapi.api_routes import router
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     state.doc_processor.retrieve_context.return_value = []

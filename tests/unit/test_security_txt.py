@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.routes_fastapi import web_routes
+from tests.utils.app import route_app
 
 pytestmark = pytest.mark.unit
 
@@ -23,7 +23,7 @@ _STATIC = Path(__file__).resolve().parents[2] / "static"
 
 @pytest.fixture
 def body() -> str:
-    app = FastAPI()
+    app = route_app()
     app.include_router(web_routes.router)
     app.state.static_folder = str(_STATIC)
     response = TestClient(app).get("/.well-known/security.txt")

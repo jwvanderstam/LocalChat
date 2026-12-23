@@ -11,11 +11,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.routes_fastapi.auth_routes import router
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 WS = "11111111-1111-1111-1111-111111111111"
 USER = "33333333-3333-3333-3333-333333333333"
@@ -35,7 +35,7 @@ def _client(member_role: str | None, global_role: str = "user"):
     # second check this route makes then refuses it as no workspace id.
     state.db.members.for_user.return_value = []
     state.db.users.get_by_id.return_value = {"id": USER, "username": "jo", "role": global_role}
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

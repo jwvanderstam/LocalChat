@@ -1,6 +1,6 @@
 """Long-term memories: the use cases behind ``longterm_memory_routes`` (ADR-7).
 
-Who may act is decided before a method here is called, by the route's ``deny()``; every
+Who may act is decided before a method here is called, by the route's ``authorise()``; every
 method takes the ``Scope`` that guard authorised. Retrieval of memories for a chat is
 ``src/memory/retriever.py``'s, which reads through the same repository.
 """

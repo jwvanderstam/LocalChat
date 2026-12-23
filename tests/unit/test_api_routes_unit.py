@@ -37,12 +37,12 @@ def _parse_sse(raw: bytes) -> list[dict]:
 
 def _make_chat_app(active_model="llama3.2", db_ok=True, ollama_ok=True, chunks=None):
     """Minimal FastAPI app wired for api_routes tests."""
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from src.routes_fastapi.api_routes import router
+    from tests.utils.app import route_app
 
-    test_app = FastAPI()
+    test_app = route_app()
     test_app.include_router(router, prefix="/api")
 
     test_app.state.startup_status = {"database": db_ok, "ollama": ollama_ok, "ready": db_ok and ollama_ok}

@@ -28,12 +28,12 @@ def _make_app(
     unextracted=None,
     delete_count=3,
 ):
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from src.routes_fastapi.longterm_memory_routes import router
+    from tests.utils.app import route_app
 
-    test_app = FastAPI()
+    test_app = route_app()
     test_app.include_router(router, prefix="/api/memory")
 
     mock_db = MagicMock()

@@ -16,7 +16,7 @@ no route, or the counts are wrong. Add the row in the same PR as the route.
 |---|---|---|
 | `public` | No credentials required. Every entry is deliberate — see [the list](#routes-you-can-reach-without-signing-in). | none |
 | `authenticated` | Any logged-in user. Used where no workspace context exists yet. | `require_auth` |
-| `ws:viewer` / `ws:editor` / `ws:owner` | Membership of the active workspace, at that level or higher. | `check_workspace_access` via `_authz.deny()` |
+| `ws:viewer` / `ws:editor` / `ws:owner` | Membership of the active workspace, at that level or higher. | `check_workspace_access` via `_authz.authorise()` |
 | **`admin`** | Global `users.role = 'admin'`. Node-wide operations. | `require_admin_dep` |
 
 > **Two connector rows carry a condition the level column cannot express.** Creating a
