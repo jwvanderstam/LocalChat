@@ -23,7 +23,7 @@ class ServiceError(Exception):
 
 @contextmanager
 def purge_refusals(what: str) -> Iterator[None]:
-    """A purge of a missing row is a 404; of a live one, a 409 (R-9)."""
+    """A purge of a missing row is a 404; of a live one, a 409."""
     try:
         yield
     except NotRetiredError as exc:

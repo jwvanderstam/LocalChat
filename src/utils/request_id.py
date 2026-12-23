@@ -10,7 +10,7 @@ import logging
 import time
 import uuid
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -30,7 +30,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     to the 'access' logger after each request completes.
     """
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         incoming = request.headers.get(_HEADER, "")
         request_id = incoming if incoming and len(incoming) <= 128 else str(uuid.uuid4())
         token = request_id_var.set(request_id)

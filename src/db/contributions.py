@@ -1,4 +1,4 @@
-"""GKB-2 — the contribution TPs: copy a workspace's documents into the global tier, and
+"""The contribution TPs: copy a workspace's documents into the global tier, and
 archive them out of it again.
 
 Both run on an unscoped connection, and that is deliberate rather than an omission. Row-
@@ -25,7 +25,7 @@ _LIVE_CONTRIBUTION = (
 
 
 class ContributionsRepository:
-    """GKB-2's transformations on the global tier: contribute, archive, list."""
+    """The transformations on the global tier: contribute, archive, list."""
 
     def __init__(self, db: DatabaseConnection) -> None:
         self._db = db

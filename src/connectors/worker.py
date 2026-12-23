@@ -9,7 +9,7 @@ Lifecycle:
     SyncWorker.stop()    — signal the thread to exit gracefully
 
 Per-connector sync cycle:
-    1. Remove every connector whose creator has lost access (CONN-1).
+    1. Remove every connector whose creator has lost access.
     2. Call connector.poll() to get DocumentEvents since last run.
     3. For ADDED / MODIFIED: fetch bytes → write to a tmp folder → call
        doc_processor.ingest_document() (re-uses the same pipeline as

@@ -1,8 +1,6 @@
 """Admin statistics for the settings page: documents, caches, health, system, metrics.
 
-Moved out of ``settings_routes`` (QP-5): it reads the database and every subsystem, which
-is a service's job, not a route module's. Each part degrades on its own, so the page
-renders with what could be determined.
+Each part degrades on its own, so the page renders with what could be determined.
 """
 
 from __future__ import annotations

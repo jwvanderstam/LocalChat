@@ -1,7 +1,7 @@
-"""The global knowledge tier: the use cases behind ``gkb_routes`` (GKB-2, QP-4, ADR-7).
+"""The global knowledge tier: the use cases behind ``gkb_routes`` (ADR-7).
 
 Contributing needs a global admin and withdrawing a workspace owner; both are decided by
-the route before a method here is called (decided 2026-10-19, the reasoning of D3).
+the route before a method here is called.
 """
 
 from __future__ import annotations

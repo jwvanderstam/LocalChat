@@ -87,8 +87,7 @@ def delete_all_memories(request: Request, memories_svc: Memories) -> Any:
     """Retire every memory in the caller's own workspace. Reversible.
 
     ``owner``, not ``editor``: clearing a whole workspace's memory is a different
-    decision from retiring one memory. It used to retire every user's memories in
-    every workspace (C2).
+    decision from retiring one memory.
     """
     denied = _deny(request, None, "owner")
     if denied:

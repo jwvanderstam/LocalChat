@@ -71,9 +71,8 @@ class DocumentsRepository:
 
         logger.debug(f"Inserting document: {filename}")
 
-        # Deliberately not encrypted (SEC-4). This column was field-encrypted and
-        # never decrypted — nothing reads it back — while the same text sits in
-        # plain text in document_chunks.chunk_text, which is what retrieval
+        # Deliberately not encrypted: nothing reads this column back, and the same text
+        # sits in plain text in document_chunks.chunk_text, which is what retrieval
         # actually reads. chunk_text cannot be encrypted either: chunk_tsv is
         # GENERATED ALWAYS AS to_tsvector(chunk_text), so encrypting it removes
         # the lexical arm of hybrid search. Document text at rest is protected by
@@ -433,9 +432,8 @@ class DocumentsRepository:
         if not self._db.is_connected:
             raise DatabaseUnavailableError(_ERR_NOT_CONNECTED)
         # Any content word, not every word. plainto_tsquery ANDs every token, and the
-        # 'simple' configuration keeps stop words, so a question matched only a chunk that
-        # held all of "how do i restore the database from a backup" — the lexical arm
-        # fired on 1 of the 20 eval questions and hybrid search was semantic-only.
+        # 'simple' configuration keeps stop words, so a question would match only a chunk
+        # holding all of "how do i restore the database from a backup".
         # ts_rank_cd still rewards a chunk for matching more of the terms, and closer.
         terms = content_terms(query or "")
         if not terms:
@@ -534,8 +532,8 @@ class DocumentsRepository:
     def chunk_by_id(self, chunk_id: int, *, scope: Scope) -> dict[str, Any] | None:
         """Return a chunk, or None when no live chunk with that id exists in scope.
 
-        Chunk ids are sequential integers, so an unscoped lookup here let anyone walk
-        the whole corpus one id at a time (C2).
+        Chunk ids are sequential integers, so an unscoped lookup would let anyone walk
+        the whole corpus one id at a time.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot get chunk: Database is not connected")
@@ -615,8 +613,8 @@ class DocumentsRepository:
                 cursor.execute(f"""
                     SELECT d.id, d.filename, d.created_at, COUNT(dc.id) AS chunk_count,
                            d.metadata -> 'injection_flags',
-                           -- GKB-2: a live contribution is keyed on (filename, source
-                           -- project), so that is the link back. 0019's read policy is
+                           -- A live contribution is keyed on (filename, source
+                           -- project), so that is the link back. Migration 0019's read policy is
                            -- what lets a scoped transaction see the global row at all.
                            EXISTS (
                                SELECT 1 FROM documents g
@@ -638,7 +636,7 @@ class DocumentsRepository:
                         'filename': row[1],
                         'created_at': row[2].isoformat() if row[2] else None,
                         'chunk_count': row[3],
-                        # GR-1c; absent on a document ingested before the scan existed.
+                        # Absent on a document ingested before the scan existed.
                         'injection_flags': row[4] or [],
                         'shared_globally': bool(row[5]),
                     }
@@ -754,8 +752,8 @@ class DocumentsRepository:
         """Case-insensitive text search over chunk content (for debugging).
 
         Not the live search path. Scoped, and restricted to live documents:
-        unscoped it returned the text of every chunk in the installation,
-        retired documents included (C2).
+        unscoped it would return the text of every chunk in the
+        installation, retired documents included.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot search chunks by text: Database is not connected")
@@ -790,10 +788,7 @@ class DocumentsRepository:
         """Soft-delete every live document in *scope*. Returns how many were retired.
 
         The reversible half of the retire/destroy split: rows stay, ``deleted_at`` is
-        set, and citations still resolve. This replaced a ``DELETE FROM documents``
-        carrying no scope at all (C1) — which wiped every workspace in the
-        installation and broke the Clark-Wilson rule that a delete TP never destroys
-        a CDI.
+        set, and citations still resolve.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot delete documents: Database is not connected")

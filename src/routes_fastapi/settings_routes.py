@@ -21,7 +21,7 @@ router = APIRouter()
 
 Feedback = Annotated[FeedbackService, Depends(feedback_service)]
 
-_RAG_LIMITS: dict[str, dict] = {
+_RAG_LIMITS: dict[str, dict[str, Any]] = {
     "TOP_K_RESULTS":       {"min": 10,   "max": 50,   "type": int,   "default": 30},
     "RERANK_TOP_K":        {"min": 4,    "max": 20,   "type": int,   "default": 12},
     "DIVERSITY_THRESHOLD": {"min": 0.50, "max": 0.90, "type": float, "default": 0.70},
@@ -30,7 +30,7 @@ _RAG_LIMITS: dict[str, dict] = {
 
 
 @router.get("/health")
-@limiter.exempt  # a probe refused with a 429 reads as an application that is down
+@limiter.exempt  # type: ignore[untyped-decorator]  # a probe refused with a 429 reads as an application that is down
 def health_check(request: Request) -> Any:
     from ..monitoring import compute_health_status
     status, status_code, checks = compute_health_status(request.app.state)
@@ -86,7 +86,7 @@ def rag_params_get(request: Request, _admin: Annotated[str, Depends(require_admi
 async def rag_params_set(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await request.json() if await request.body() else {}
     errors: list[str] = []
-    updates: dict = {}
+    updates: dict[str, Any] = {}
 
     for key, raw in body.items():
         if key not in _RAG_LIMITS:
@@ -132,7 +132,7 @@ async def logs_tail(
 
     The path is never taken from the request: it is always ``config.LOG_FILE``, so
     there is no parameter for a caller to point somewhere else. Reading runs in the
-    threadpool because the file is on disk and this handler is async (PERF-1).
+    threadpool because the file is on disk and this handler is async.
     """
     from ..services.logs import read_log_tail
 
@@ -146,7 +146,7 @@ def reranker_status(
 ) -> Any:
     from ..rag.reranker import get_reranker
     reranker = get_reranker()
-    versions: list[dict] = []
+    versions: list[dict[str, Any]] = []
     if request.app.state.startup_status.get("database"):
         versions = feedback.reranker_versions()
     return {

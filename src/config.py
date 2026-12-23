@@ -113,8 +113,7 @@ else:
 # CORS settings
 CORS_ENABLED: bool = os.environ.get('CORS_ENABLED', 'False').lower() == 'true'
 # Origins must carry a scheme: a browser's Origin header is always
-# "scheme://host[:port]", so a bare "localhost" matches nothing and the default
-# silently allowed no cross-origin request at all (audit M8). Entries without one
+# "scheme://host[:port]", so a bare "localhost" matches nothing. Entries without one
 # are rejected at boot rather than quietly ignored.
 CORS_ORIGINS: list[str] = [
     o.strip()
@@ -140,7 +139,7 @@ _WEAK_PLACEHOLDERS: frozenset[str] = frozenset({
 # budget; the database admin it seeds inherits it.
 ADMIN_PASSWORD_MIN_LENGTH: int = 16
 
-# The floor for a password a user chooses for themselves (audit S7's figure).
+# The floor for a password a user chooses for themselves.
 USER_PASSWORD_MIN_LENGTH: int = 12
 
 
@@ -173,7 +172,7 @@ def _is_fernet_key(key: str) -> bool:
     """True when *key* builds a Fernet, the same test ``utils.encryption`` applies.
 
     Checked here rather than by importing the encryption module, which reads its key
-    from this one: that import was half of a module cycle (QP-3).
+    from this one.
     """
     try:
         from cryptography.fernet import Fernet
@@ -190,7 +189,7 @@ def validate_secrets() -> None:
     In every APP_ENV: no known placeholder for SECRET_KEY, JWT_SECRET_KEY or
     ADMIN_PASSWORD, and a set ADMIN_PASSWORD of at least ADMIN_PASSWORD_MIN_LENGTH.
     A placeholder copied from .env.example is a published value, and a host that
-    forgot APP_ENV is no less reachable for it (audit S1). An unset secret stays
+    forgot APP_ENV is no less reachable for it. An unset secret stays
     allowed outside production: it is generated, never guessable.
 
     In production also: minimum 32-char length for SECRET_KEY / JWT_SECRET_KEY,
@@ -269,11 +268,11 @@ if not _PG_PASSWORD_RAW:
     raise ValueError("PG_PASSWORD must be set in .env file!")
 PG_PASSWORD: str = _PG_PASSWORD_RAW
 
-# The application's own login, separate from PG_USER (audit S2, ADR-5). PG_USER owns the
+# The application's own login, separate from PG_USER (ADR-5). PG_USER owns the
 # schema: it creates tables, runs migrations and manages roles, at boot only. With this
 # set, the boot then creates or updates the role `localchat_app` with this password and
-# every request runs as it: not a superuser, no DDL, no COPY ... PROGRAM. Empty keeps the
-# single identity of earlier releases and logs a warning; the shipped compose requires it.
+# every request runs as it: not a superuser, no DDL, no COPY ... PROGRAM. Empty runs
+# every request as PG_USER and logs a warning; the shipped compose requires it.
 PG_APP_PASSWORD: str = os.environ.get('PG_APP_PASSWORD', '')
 
 PG_DB: str = str(os.environ.get('PG_DB', 'rag_db'))
@@ -319,7 +318,7 @@ OLLAMA_EMBEDDING_MODEL: str = os.environ.get('OLLAMA_EMBEDDING_MODEL', '')
 
 # Chunking - OPTIMIZED (prevents repetition)
 CHUNK_SIZE: int = int(os.environ.get("CHUNK_SIZE", "1200"))       # Large chunks for context
-CHUNK_OVERLAP: int = int(os.environ.get("CHUNK_OVERLAP", "150"))  # 12.5% overlap - industry standard (was 300/25%)
+CHUNK_OVERLAP: int = int(os.environ.get("CHUNK_OVERLAP", "150"))  # 12.5% overlap - industry standard
 CHUNK_SEPARATORS: list[str] = [
     '\n\n\n',      # Major section breaks
     '\n\n',        # Paragraph breaks (primary)
@@ -340,7 +339,7 @@ KEEP_TABLES_INTACT: bool = True    # Always try to keep tables together
 
 # Retrieval Configuration - OPTIMIZED FOR SYNTHESIS
 TOP_K_RESULTS: int = int(os.environ.get("TOP_K_RESULTS", "30"))  # Wider candidate pool for reranker
-MIN_SIMILARITY_THRESHOLD: float = 0.30       # Slightly higher for quality (was 0.25)
+MIN_SIMILARITY_THRESHOLD: float = 0.30       # Slightly higher for quality
 
 # Floor on the cross-encoder's own judgement, applied after reranking.
 #
@@ -359,11 +358,11 @@ RERANK_MIN_SCORE: float = float(os.environ.get('RERANK_MIN_SCORE', '-5.0'))
 # with no sources and no explanation.
 RERANK_LOW_RELEVANCE_LIMIT: int = int(os.environ.get('RERANK_LOW_RELEVANCE_LIMIT', '3'))
 RERANK_RESULTS: bool = True                  # Always re-rank for precision
-RERANK_TOP_K: int = int(os.environ.get("RERANK_TOP_K", "12"))   # 12 chunks cover multi-chapter docs (was 4)
-# How many candidates the cross-encoder scores before RERANK_TOP_K are kept. It used to score
-# only RERANK_TOP_K, chosen by the hybrid blend, which never ranks as well as the
-# cross-encoder: on the P2-3 corpus 36 put the answer in the context for 67 of 105
-# questions against 57 (2026-11-21), for more CPU time per question.
+RERANK_TOP_K: int = int(os.environ.get("RERANK_TOP_K", "12"))   # 12 chunks cover multi-chapter docs
+# How many candidates the cross-encoder scores before RERANK_TOP_K are kept. The
+# hybrid blend that picks them ranks less well than the cross-encoder, so more candidates
+# put the answer in the context more often (67 of 105 questions with 36, against 57 with
+# 12), for more CPU time per question.
 RERANK_CANDIDATES: int = int(os.environ.get("RERANK_CANDIDATES", "36"))
 
 # Hybrid Search Configuration
@@ -372,7 +371,7 @@ SEMANTIC_WEIGHT: float = float(os.environ.get("SEMANTIC_WEIGHT", "0.70"))  # Sem
 # Diversity filtering
 ENABLE_DIVERSITY_FILTER: bool = True         # Remove near-duplicate chunks
 DIVERSITY_THRESHOLD: float = 0.70            # Jaccard similarity threshold — 0.70 avoids pruning
-                                             # domain docs that share terminology across chapters (was 0.50 — too aggressive)
+                                             # domain docs that share terminology across chapters
 
 # Processing Configuration
 MAX_WORKERS: int = 8                         # Parallel processing threads
@@ -432,7 +431,7 @@ def plugin_setting(plugin: str, key: str) -> str | None:
     """The raw value of a plugin's declared setting, ``PLUGIN_<PLUGIN>_<KEY>``, or None.
 
     A plugin declares its keys and defaults in ``PLUGIN_CONFIG`` and never reads the
-    environment itself; the loader asks here and types the value (PC-1). The names are
+    environment itself; the loader asks here and types the value. The names are
     built from the manifest, so they are documented as a family in CONFIGURATION.md
     rather than one by one.
     """
@@ -465,7 +464,7 @@ MAX_CONTEXT_LENGTH: int = int(os.environ.get("MAX_CONTEXT_LENGTH", str(OLLAMA_NU
 # Application version (override with APP_VERSION env var for CI-stamped builds).
 # Bump on release, together with docker-compose.yml's default and the row in
 # docs/CONFIGURATION.md — tests/unit/test_app_version_is_consistent.py holds the
-# three together, because they had already drifted to 1.0.0, 0.5.0 and 1.0.0.
+# three together.
 APP_VERSION: str = os.environ.get('APP_VERSION', '3.9.0')
 
 # Supported file types
@@ -494,13 +493,13 @@ VISION_DESCRIBE_PROMPT: str = (
 # Uploads
 UPLOAD_FOLDER: str = 'uploads'
 # Prefix for the per-upload staging directory. Each upload gets its own so two of
-# the same filename cannot collide (audit H4); the prefix is what lets the startup
+# the same filename cannot collide; the prefix is what lets the startup
 # sweep tell an orphaned one from a directory an operator put there deliberately.
 UPLOAD_STAGING_PREFIX: str = 'upload-'
 MAX_CONTENT_LENGTH: int = int(os.environ.get('MAX_CONTENT_LENGTH', str(16 * 1024 * 1024)))  # Default: 16MB
 
 # An Office file is a zip, and MAX_CONTENT_LENGTH bounds only the compressed bytes.
-# These bound what it unpacks to before a loader opens it (audit S5). Ordinary Office
+# These bound what it unpacks to before a loader opens it. Ordinary Office
 # XML compresses about 10-30x; a zip bomb reaches 1000x and more.
 OOXML_MAX_UNCOMPRESSED_BYTES: int = 200 * 1024 * 1024
 OOXML_MAX_COMPRESSION_RATIO: int = 200
@@ -508,7 +507,7 @@ OOXML_MAX_COMPRESSION_RATIO: int = 200
 # Directories the local_folder connector may be pointed at. Empty — the default —
 # disables that connector type outright, which is the safe default: without an
 # allowlist any workspace owner could create a connector on any path the server
-# process can read, and have its contents ingested and answered from (audit C4).
+# process can read, and have its contents ingested and answered from.
 # Each entry is an absolute path; a connector's path must resolve inside one of
 # them, symlinks followed.
 CONNECTOR_LOCAL_ROOTS: list[str] = [
@@ -520,7 +519,7 @@ CONNECTOR_LOCAL_ROOTS: list[str] = [
 # metrics collector, the rate limiter's counters, the revocation cache, the
 # Alembic runner, connector polling and the reranker's scheduler are all
 # in-process with no cross-process coordination, so at two workers they diverge
-# silently rather than failing (ADR-1, audit M7).
+# silently rather than failing (ADR-1).
 UVICORN_WORKERS: int = int(os.environ.get('UVICORN_WORKERS', '1'))
 
 # Abort startup when DB is unavailable — prevent silent degraded-mode starts in prod
@@ -551,7 +550,7 @@ LOG_SYSLOG_ADDRESS: str = os.environ.get('LOG_SYSLOG_ADDRESS', '')
 LOG_SYSLOG_PROTOCOL: str = os.environ.get('LOG_SYSLOG_PROTOCOL', 'udp')
 
 # Floor for libraries that log about their own internals (httpx, huggingface,
-# markdown, ...). They were the bulk of the log file: noise that crowds out the
+# markdown, ...). Unfiltered they are the bulk of the log file: noise that crowds out the
 # application's own records inside a bounded rotation, and that never passes through
 # this project's log sanitiser. Set to DEBUG to get it back while diagnosing one.
 LOG_THIRD_PARTY_LEVEL: str = os.environ.get('LOG_THIRD_PARTY_LEVEL', 'WARNING')
@@ -617,7 +616,7 @@ if not METRICS_TOKEN:
     )
 
 # ============================================================================
-# GPU / MODEL-FIT CONFIGURATION (MM-1)
+# GPU / MODEL-FIT CONFIGURATION
 # ============================================================================
 # GPU_BACKEND selects the hardware probe: auto | nvidia | amd | apple | cpu
 # MODEL_VRAM_HEADROOM_MB is added to the on-disk model size to estimate runtime VRAM.
@@ -647,7 +646,7 @@ class AppState:
         if self.state_file is not None and os.path.exists(self.state_file):
             try:
                 with open(self.state_file) as f:
-                    state = json.load(f)
+                    state: dict[str, Any] = json.load(f)
                     logger.debug(f"Loaded state from {self.state_file}")
                     return state
             except Exception:
