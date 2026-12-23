@@ -394,7 +394,8 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
 @router.get("/plugins")
 def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     try:
-        from ..tools import plugin_loader, tool_registry
+        from ..plugins.loader import plugin_loader
+        from ..tools import tool_registry
         plugins = plugin_loader.list_plugins()
         builtin_tools = [
             {"name": s.name, "description": s.description}
@@ -416,7 +417,7 @@ def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_
 @router.post("/plugins/reload")
 def reload_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     try:
-        from ..tools import plugin_loader
+        from ..plugins.loader import plugin_loader
         if not config.PLUGINS_ENABLED:
             return JSONResponse({"success": False, "message": "Plugin system is disabled"}, status_code=400)
         count = plugin_loader.reload_all()

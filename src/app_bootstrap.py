@@ -223,7 +223,7 @@ def _load_plugins(app: Any) -> None:
         logger.info("[PLUGINS] Plugin loading disabled (PLUGINS_ENABLED=false)")
         return
 
-    from .tools import plugin_loader
+    from .plugins.loader import plugin_loader
 
     plugins_dir = Path(config.PLUGINS_DIR)
     if not plugins_dir.is_absolute():
@@ -238,7 +238,7 @@ def _load_plugins(app: Any) -> None:
 
 def _start_scheduler(app: Any, db: Any) -> None:
     """Start the core scheduler, with the weekly reranker fine-tune as its first subscriber."""
-    from .plugins.hooks import Scheduler, hook_bus
+    from .hooks import Scheduler, hook_bus
 
     _subscribe_reranker_finetune(db, hook_bus)
     scheduler = Scheduler(hook_bus, config.SCHEDULER_TICK_SECONDS)

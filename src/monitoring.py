@@ -10,7 +10,6 @@ Features:
 - MetricsMiddleware: ASGI middleware that records HTTP request timing and counts
 - Detailed health checks (database, Ollama, embedding cache)
 - Performance tracking decorators (``@timed``, ``@counted``)
-- Optional Bearer-token authentication for scrape endpoints (``METRICS_TOKEN``)
 - Thread-safe ``MetricsCollector`` with per-key label support
 - ``app_uptime_seconds`` gauge always present in Prometheus output
 
@@ -258,34 +257,6 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         })
         response.headers["X-Request-Duration"] = f"{duration:.3f}s"
         return response
-
-
-def _check_metrics_auth(req: Request) -> bool:
-    """Return True if the request is authorised to read metrics.
-
-    Two legitimate callers, and they authenticate differently. A scraper presents
-    METRICS_TOKEN as a bearer token. The admin dashboard is a browser holding an
-    httpOnly session cookie, and cannot present that token — shipping it to the
-    page would publish the very secret it is. So the token cannot be required of both.
-    """
-    from . import config
-    if not config.METRICS_TOKEN:
-        return True
-
-    auth = req.headers.get("authorization", "")
-    if auth.startswith("Bearer ") and auth[7:] == config.METRICS_TOKEN:
-        return True
-
-    # An authenticated administrator already sees everything on this page. Asked of
-    # resolve_principal, not the token: the JWT's role claim outlives a demotion and
-    # does not see revocation.
-    try:
-        from .security_fastapi import resolve_principal
-
-        return resolve_principal(req).is_admin
-    except Exception as e:  # noqa: BLE001 — fail closed — an unverifiable session is not an authorised one whatever went wrong
-        logger.debug("[Metrics] Could not establish an administrator: %s", e)
-        return False
 
 
 def _status(healthy: bool) -> str:

@@ -122,6 +122,14 @@ forbidden_modules = ["src.db"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "Routes above services above the database layer"
+name = "Each layer imports only the layers below it"
 type = "layers"
-layers = ["src.routes_fastapi", "src.services", "src.db"]
+# "|" separates packages of one layer that may not import each other either.
+layers = [
+    "src.routes_fastapi",
+    "src.services",
+    "src.plugins",
+    "src.tools | src.connectors",
+    "src.rag | src.memory",
+    "src.db",
+]

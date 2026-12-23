@@ -68,6 +68,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
+- **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
+  services and the database (ADR-7). It found retrieval and the tools importing the plugin
+  package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the
+  plugin loader `src/plugins/loader.py`, and the metrics guard sits with the other route guards.
 - **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
   `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
   are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
