@@ -447,3 +447,150 @@ class TestQuickCalibrationSheet:
         with pytest.raises(SystemExit, match="--cases"):
             ev.cmd_calibrate(types.SimpleNamespace(
                 results=results, score=None, out=tmp_path / "s.json", cases=None, n=1, seed=7, dims="correct"))
+
+
+class TestAJudgeOutsideThisMachine:
+    RESULT = {
+        "id": 1, "question": "Q-MARKER", "reference_answer": "R-MARKER", "answer": "A-MARKER",
+        "context": "CONTEXT-MARKER", "source": "SOURCE-MARKER", "rank": 1, "proof_in_context": True,
+        "correct": 0.0, "faithful": 1.0,
+    }
+    ARGS = ["--judge-url", "https://judge.example/v1/", "--judge-model", "big"]
+
+    def _rejudge(self, monkeypatch, tmp_path, key, args=ARGS, reply='{"correct": "yes", "reason": "ok"}'):
+        """Run the real command line; returns every request that left, and the written run."""
+        import json
+
+        sent = []
+
+        class Reply:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"choices": [{"message": {"content": reply}}]}
+
+        def fake_post(url, **kwargs):
+            sent.append((url, kwargs))
+            return Reply()
+
+        monkeypatch.setattr("httpx.post", fake_post)
+        monkeypatch.setattr(ev.getpass, "getpass", lambda prompt: key)
+        results, cases, out = (tmp_path / n for n in ("results.json", "cases.yaml", "out.json"))
+        results.write_text(json.dumps({
+            "run": {"answer_model": "m"}, "results": [self.RESULT, {**self.RESULT, "id": 2}]}))
+        cases.write_text(json.dumps({"cases": [
+            {"id": 1, "status": "accepted", "question": "Q-MARKER", "reference_answer": "R-MARKER"},
+            {"id": 2, "status": "rejected", "question": "Q-MARKER", "reference_answer": "R-MARKER"},
+        ]}))
+        monkeypatch.setattr(sys, "argv", [
+            "eval_answers.py", "rejudge", "--results", str(results), "--cases", str(cases),
+            "--out", str(out), *args])
+        try:
+            ev.main()
+        finally:
+            self.sent = sent
+        return json.loads(out.read_text())
+
+    def test_it_receives_the_accepted_cases_question_reference_and_answer_and_no_passage(
+        self, monkeypatch, tmp_path
+    ):
+        self._rejudge(monkeypatch, tmp_path, "secret")
+        [(url, request)] = self.sent
+        assert url == "https://judge.example/v1/chat/completions"
+        assert request["headers"] == {"Authorization": "Bearer secret"}
+        [message] = request["json"]["messages"]
+        assert all(m in message["content"] for m in ("Q-MARKER", "R-MARKER", "A-MARKER"))
+        assert "CONTEXT-MARKER" not in str(request)
+        assert "SOURCE-MARKER" not in str(request)
+
+    def test_nothing_is_sent_without_a_key(self, monkeypatch, tmp_path, capsys):
+        with pytest.raises(SystemExit, match="nothing was sent"):
+            self._rejudge(monkeypatch, tmp_path, "")
+        assert self.sent == []
+        shown = capsys.readouterr().out
+        assert "1 answers would go to big at judge.example" in shown
+        assert "A-MARKER" in shown
+
+    def test_the_run_names_the_host_and_claims_no_faithfulness(self, monkeypatch, tmp_path):
+        run = self._rejudge(monkeypatch, tmp_path, "secret")
+        assert run["run"]["judge_model"] == "big at judge.example"
+        assert run["summary"]["answer_correct"] == 1.0
+        assert "faithfulness" not in run["summary"]
+        assert run["results"][0]["faithful"] is None
+
+    def test_the_key_is_not_written_down(self, monkeypatch, tmp_path, capsys):
+        self._rejudge(monkeypatch, tmp_path, "secret")
+        assert all("secret" not in p.read_text() for p in tmp_path.iterdir())
+        assert "secret" not in capsys.readouterr().out
+
+    def test_a_prompt_that_sends_the_passages_is_refused(self, monkeypatch, tmp_path):
+        with pytest.raises(SystemExit, match="v3 only"):
+            self._rejudge(monkeypatch, tmp_path, "secret", [*self.ARGS, "--judge-prompt", "v2"])
+        assert self.sent == []
+
+    def test_an_unencrypted_address_is_refused(self, monkeypatch, tmp_path, capsys):
+        with pytest.raises(SystemExit):
+            self._rejudge(monkeypatch, tmp_path, "secret", ["--judge-url", "http://judge.example/v1"])
+        assert self.sent == []
+        assert "not an https:// address" in capsys.readouterr().err
+
+
+class TestOllamaModelsRunHere:
+    @pytest.mark.parametrize("name", ["gemma4:cloud", "gpt-oss:120b-cloud", "Gemma4:Cloud"])
+    def test_a_tag_ollama_forwards_to_its_own_servers_is_refused(self, name):
+        with pytest.raises(ev.argparse.ArgumentTypeError, match="Ollama's servers"):
+            ev.local_model(name)
+
+    @pytest.mark.parametrize("name", ["mistral", "qwen2.5:14b", "cloudy:7b"])
+    def test_a_local_model_is_accepted(self, name):
+        assert ev.local_model(name) == name
+
+    def test_the_shipped_ollama_refuses_to_forward(self):
+        import yaml
+
+        compose = yaml.safe_load((ev.REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+        assert compose["services"]["ollama"]["environment"]["OLLAMA_NO_CLOUD"] == 1
+
+
+def test_a_draft_is_json_because_the_review_page_opens_nothing_else(monkeypatch, tmp_path):
+    import json
+    import types
+
+    from src.rag.processor import doc_processor
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "contract.txt").write_text("x")
+    passage = "The notice period is ninety days. " * 12
+    monkeypatch.setattr(doc_processor, "_load_document_chunks", lambda *a: (True, "", [{"text": passage}]))
+    monkeypatch.setattr(ev, "ask_json", lambda model, prompt: {
+        "question": "How long is the notice period?", "answer": "Ninety days.",
+        "quote": "notice period is ninety days"})
+    out = tmp_path / "cases.json"
+    ev.cmd_draft(types.SimpleNamespace(corpus=corpus, out=out, seed=7, per_file=3, n=1, model="m"))
+    [case] = json.loads(out.read_text(encoding="utf-8"))["cases"]
+    assert (case["status"], case["source"], case["proof"]) == (
+        "pending", "contract.txt", "notice period is ninety days")
+
+
+def test_a_question_that_cannot_be_embedded_is_a_failed_case_not_a_missed_passage(monkeypatch, tmp_path):
+    import json
+
+    from src.db import db
+
+    cases, out = tmp_path / "cases.json", tmp_path / "run.json"
+    cases.write_text(json.dumps({"cases": [{
+        "id": 1, "status": "accepted", "question": "q", "reference_answer": "r", "source": "s", "proof": "p"}]}))
+    monkeypatch.setattr(db, "initialize", lambda: (True, ""))
+    # The real retriever, with an Ollama that has no embedding model to offer.
+    monkeypatch.setattr(
+        "src.rag.retrieval.ollama_client.get_embedding_model", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", [
+        "eval_answers.py", "run", "--corpus", str(tmp_path), "--cases", str(cases),
+        "--out", str(out), "--retrieval-only"])
+    with pytest.raises(SystemExit, match="1 case"):
+        ev.main()
+    written = json.loads(out.read_text())
+    assert [f["id"] for f in written["run"]["failed"]] == [1]
+    assert written["results"] == []

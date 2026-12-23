@@ -10,6 +10,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Added
 
+- **A stronger judge for the answer evaluation, only when you ask for it.**
+  `eval_answers.py rejudge --judge-url` lets a model on an OpenAI-compatible service grade
+  whether answers are correct. It shows what it would send and sends nothing until you type the
+  key. The documents and the retrieved passages stay on the machine.
+- **[Measure and improve answers](docs/ANSWER_QUALITY.md),** a guide to the evaluation.
 - **Other AI assistants can search a workspace, over MCP.** `POST /mcp` offers one read-only
   tool, `search_documents`, to any Model Context Protocol client that holds a workspace API
   key. It runs inside the application, on the existing retrieval and permissions: no extra
@@ -31,6 +36,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Security
 
+- **Ollama's cloud models are switched off in the Docker setup** (`OLLAMA_NO_CLOUD`). With an
+  Ollama account signed in, a model tagged `cloud` sent the question and its passages to
+  Ollama's servers. If you use one, remove that line from `docker-compose.yml`.
 - **A failed migration stops the start.** The error was logged and the app served whatever
   schema was there. Row-level security is created and forced by migrations, so a failed
   upgrade could leave workspaces without it while everything looked healthy. A database
@@ -87,6 +95,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
+- **`eval_answers.py run` records a failure when the embedding model does not answer.** It
+  counted the question as a passage that search had missed.
 - **Keyword search returns the same passages for the same question.** Many passages score
   equally, and which of them were kept could change when an unrelated document was added.
 - **Chat says so when your documents could not be searched.** With the embedding model down,

@@ -111,6 +111,8 @@ services:
       # frees VRAM after a period of inactivity instead of pinning forever (-1).
       OLLAMA_MAX_LOADED_MODELS: 2
       OLLAMA_KEEP_ALIVE: 10m
+      # Ollama forwards a model tagged `cloud` to its own servers; here it refuses.
+      OLLAMA_NO_CLOUD: 1
     # Containers reach this as http://ollama:11434 over the backend network and
     # do not need the port published. It is published for the host-run dev path
     # (`python app.py`), which otherwise cannot reach the stack's Ollama — `db`
