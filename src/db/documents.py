@@ -116,12 +116,16 @@ class DocumentsRepository:
         language: str | None = None,
         conn: psycopg.Connection | None = None,
         *,
+        source_id: str | None,
         scope: Scope,
     ) -> None:
         """Update an existing document's content in place — used when re-ingesting
         a changed file under the same filename. The document id is preserved so
         citations that reference it stay valid; only the chunks underneath are
         replaced (see ``soft_delete_chunks_for_document``).
+
+        ``source_id`` is the connector the new content came from; None makes the document
+        an upload, which no connector may replace or retire.
 
         Pass ``conn`` to run as part of a caller-owned transaction.
         """
@@ -130,8 +134,9 @@ class DocumentsRepository:
         def _update(cursor: Any) -> None:
             cursor.execute(
                 "UPDATE documents SET content = %s, metadata = %s, content_hash = %s,"
-                " doc_type = %s, chunker_version = %s, language = %s WHERE id = %s",
-                (content, Jsonb(metadata or {}), content_hash, doc_type, chunker_version, language, doc_id),
+                " doc_type = %s, chunker_version = %s, language = %s, source_id = %s WHERE id = %s",
+                (content, Jsonb(metadata or {}), content_hash, doc_type, chunker_version, language,
+                 source_id, doc_id),
             )
 
         if conn is not None:

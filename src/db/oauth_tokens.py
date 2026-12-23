@@ -61,6 +61,37 @@ class OAuthTokensRepository:
                     ),
                 )
 
+    def refresh(
+        self,
+        user_id: str,
+        provider: str,
+        access_token: str,
+        refresh_token: str | None,
+        expires_at: datetime,
+        scopes: list[str],
+    ) -> None:
+        """Replace a stored token; a token removed meanwhile is not written back."""
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot store token: DB not connected")
+        with self._db.get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE oauth_tokens
+                       SET access_token = %s, refresh_token = %s, expires_at = %s,
+                           scopes = %s, updated_at = NOW()
+                     WHERE user_id = %s AND provider = %s
+                    """,
+                    (
+                        _encrypt(access_token),
+                        _encrypt(refresh_token),
+                        expires_at,
+                        scopes,
+                        user_id,
+                        provider,
+                    ),
+                )
+
     def get(self, user_id: str, provider: str) -> dict[str, Any] | None:
         """Return decrypted token dict or None."""
         if not self._db.is_connected:

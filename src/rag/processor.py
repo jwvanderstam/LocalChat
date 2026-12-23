@@ -498,6 +498,7 @@ class DocumentProcessor:
                         doc_type=doc_type_str,
                         chunker_version=chunker_version,
                         language=language,
+                        source_id=source_id,
                         conn=conn,
                         scope=scope,
                     )

@@ -76,7 +76,7 @@ def _refresh_google_token(user_id: str, refresh_token: str, db: Database) -> str
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
 
     # Google does not rotate refresh tokens on every refresh
-    db.oauth_tokens.upsert(
+    db.oauth_tokens.refresh(
         user_id=user_id,
         provider='google',
         access_token=access_token,

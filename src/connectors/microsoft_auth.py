@@ -80,7 +80,7 @@ def _refresh_token(user_id: str, refresh_token: str, db: Database) -> str:
     expires_in = int(data.get('expires_in', 3600))
     expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
 
-    db.oauth_tokens.upsert(
+    db.oauth_tokens.refresh(
         user_id=user_id,
         provider='microsoft',
         access_token=access_token,

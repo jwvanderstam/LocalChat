@@ -18,6 +18,34 @@ from .connection import DatabaseConnection, DatabaseUnavailableError, require_re
 
 logger = get_logger(__name__)
 
+# Which connector types spend which provider's OAuth token.
+_TYPES_BY_PROVIDER = {"google": ["google_drive"], "microsoft": ["onedrive", "sharepoint"]}
+
+# A creator keeps a connector with a live account that is a global admin's or a member's of
+# the connector's workspace (CONN-1). A deactivated account can come back, so ``interval``
+# pauses its connectors instead.
+_CREATOR_LOST_ACCESS = """
+    c.deleted_at IS NULL AND c.created_by IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM users u
+        LEFT JOIN workspace_members wm
+               ON wm.user_id = u.id AND wm.workspace_id = c.workspace_id
+        WHERE u.id = c.created_by AND u.deleted_at IS NULL
+          AND (u.role = 'admin' OR wm.user_id IS NOT NULL)
+    )
+"""
+
+_WORKSPACE = "d.workspace_id"
+
+# The documents a connector answers for: its own, and those of a connector that is gone.
+# A document without ``source_item`` is known by its name.
+_OWN_OR_ORPHANED = """
+    d.deleted_at IS NULL AND (d.source_id = %s OR (d.source_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM connectors c WHERE c.id::text = d.source_id AND c.deleted_at IS NULL)))
+"""
+_SAME_ITEM = """
+    (d.metadata ->> 'source_item' = %s OR (d.metadata ->> 'source_item' IS NULL AND d.filename = %s))
+"""
+
 
 class ConnectorsRepository:
     """Connectors, their sync log, and the documents a sync removes."""
@@ -181,17 +209,62 @@ class ConnectorsRepository:
     # ------------------------------------------------------------------
 
     def interval(self, connector_id: str) -> int | None:
-        """Return the sync_interval for a connector (seconds)."""
+        """The connector's sync interval in seconds, or None when it may not sync now.
+
+        None for a connector that is gone, whose workspace is retired or whose creator is
+        deactivated: the last two can be undone, so the connector waits.
+        """
         if not self._db.is_connected:
             return None
         with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT sync_interval FROM connectors WHERE id = %s",
+                    """
+                    SELECT c.sync_interval FROM connectors c
+                    LEFT JOIN workspaces w ON w.id = c.workspace_id
+                    LEFT JOIN users u ON u.id = c.created_by
+                    WHERE c.id = %s AND c.deleted_at IS NULL AND w.deleted_at IS NULL
+                      AND u.is_active IS NOT FALSE
+                    """,
                     (connector_id,),
                 )
                 row = cur.fetchone()
         return int(row[0]) if row else None
+
+    def remove_abandoned(self) -> list[str]:
+        """Delete every live connector whose creator lost access; return their ids.
+
+        A connector publishes on its creator's authority, so it goes with the account or
+        the membership (CONN-1). Its sync log cascades. Its documents stay and keep its id,
+        by which ``find_document`` knows them when the connection is made again. A
+        connector older than ``created_by`` names nobody to check.
+        """
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot check connector creators: DB not connected")
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
+            with conn.cursor() as cur:
+                # Locked first and checked again in the DELETE, whose snapshot is newer: access
+                # given back while this waited for a row must save the connector.
+                cur.execute(
+                    f"SELECT c.id FROM connectors c WHERE {_CREATOR_LOST_ACCESS} FOR UPDATE"  # nosec B608  # constant fragment
+                )
+                candidates = [row[0] for row in cur.fetchall()]
+                if not candidates:
+                    return []
+                cur.execute(
+                    f"DELETE FROM connectors c WHERE c.id = ANY(%s) AND {_CREATOR_LOST_ACCESS} "  # nosec B608  # constant fragment
+                    "RETURNING c.id, c.created_by, c.connector_type",
+                    (candidates,),
+                )
+                rows = cur.fetchall()
+                for _, created_by, connector_type in rows:
+                    _remove_unspent_tokens(cur, created_by, connector_type)
+                conn.commit()
+        for connector_id, created_by, _ in rows:
+            logger.warning(
+                f"[Connectors] Removed connector {connector_id}: its creator {created_by} lost access"
+            )
+        return [str(row[0]) for row in rows]
 
     def set_sync_status(
         self,
@@ -288,24 +361,79 @@ class ConnectorsRepository:
             for r in rows
         ]
 
-    def retire_document_by_filename(
-        self, filename: str, *, source_id: str, deleted_by: str | None, scope: Scope
+    def find_document(
+        self, connector_id: str, source_item: str, name: str, *, scope: Scope
+    ) -> str | None:
+        """The filename of the live document this source item was synced into, or None.
+
+        Finds the connector's own documents and those of one that is gone, never an upload
+        or a document of another live connector.
+        """
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot look up a synced document: DB not connected")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
+        with self._db.get_connection(scope=scope) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT d.filename FROM documents d WHERE {_OWN_OR_ORPHANED} AND {_SAME_ITEM}"  # nosec B608  # constant fragments
+                    + scope_sql
+                    + " ORDER BY d.metadata ->> 'source_item' NULLS LAST, d.source_id = %s DESC LIMIT 1",
+                    (connector_id, source_item, name, *scope_params, connector_id),
+                )
+                row = cur.fetchone()
+        return str(row[0]) if row else None
+
+    def rename_document(self, connector_id: str, name: str, new_name: str, *, scope: Scope) -> None:
+        """Rename a synced document whose file was renamed at the source."""
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot rename a synced document: DB not connected")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
+        with self._db.get_connection(scope=scope) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE documents d SET filename = %s "
+                    f"WHERE d.filename = %s AND {_OWN_OR_ORPHANED}" + scope_sql,  # nosec B608  # constant fragment
+                    (new_name, name, connector_id, *scope_params),
+                )
+                conn.commit()
+
+    def claim_document(
+        self, doc_id: int, connector_id: str, source_item: str, *, scope: Scope
+    ) -> None:
+        """Record which connector and source item a synced document belongs to."""
+        if not self._db.is_connected:
+            raise DatabaseUnavailableError("Cannot claim a synced document: DB not connected")
+        from psycopg.types.json import Jsonb
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
+        with self._db.get_connection(scope=scope) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE documents d SET source_id = %s, "
+                    "metadata = COALESCE(d.metadata, '{}'::jsonb) || %s "
+                    f"WHERE d.id = %s AND {_OWN_OR_ORPHANED}" + scope_sql,  # nosec B608  # constant fragments
+                    (connector_id, Jsonb({"source_item": source_item}), doc_id, connector_id,
+                     *scope_params),
+                )
+                conn.commit()
+
+    def retire_document(
+        self, source_item: str, name: str, *, source_id: str, deleted_by: str | None, scope: Scope
     ) -> bool:
-        """Soft-delete the document one connector ingested under *filename* in *scope*.
+        """Soft-delete the document one connector synced from *source_item* in *scope*.
 
         Matching on the filename alone retired that name in every workspace and in the
         global tier (QP-9 review, R-2); the connector's own id and workspace bound it.
         """
         if not self._db.is_connected:
             return False
-        scope_sql, scope_params = scope_predicate(scope, "workspace_id")
+        scope_sql, scope_params = scope_predicate(scope, _WORKSPACE)
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "UPDATE documents SET deleted_at = NOW(), deleted_by = %s "
-                    "WHERE filename = %s AND source_id = %s AND deleted_at IS NULL"
-                    + scope_sql,  # nosec B608  # scope_predicate fragment: literal column, value is %s
-                    (deleted_by, filename, source_id, *scope_params),
+                    "UPDATE documents d SET deleted_at = NOW(), deleted_by = %s "
+                    f"WHERE d.source_id = %s AND d.deleted_at IS NULL AND {_SAME_ITEM}"  # nosec B608  # constant fragment
+                    + scope_sql,
+                    (deleted_by, source_id, source_item, name, *scope_params),
                 )
                 deleted = cur.rowcount > 0
                 conn.commit()
@@ -315,6 +443,29 @@ class ConnectorsRepository:
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
+
+def _remove_unspent_tokens(cur: Any, user_id: Any, connector_type: str) -> None:  # Any: psycopg cursor and UUID
+    """Delete the token a removed connector spent, unless another connector still does.
+
+    A retired account keeps none.
+    """
+    cur.execute(
+        "DELETE FROM oauth_tokens t USING users u WHERE t.user_id = %s AND u.id = t.user_id "
+        "AND u.deleted_at IS NOT NULL",
+        (user_id,),
+    )
+    for provider, types in _TYPES_BY_PROVIDER.items():
+        if connector_type in types:
+            cur.execute(
+                """
+                DELETE FROM oauth_tokens t WHERE t.user_id = %s AND t.provider = %s
+                  AND NOT EXISTS (
+                      SELECT 1 FROM connectors c WHERE c.created_by = t.user_id
+                         AND c.connector_type = ANY(%s) AND c.deleted_at IS NULL)
+                """,
+                (user_id, provider, types),
+            )
+
 
 def _row_to_connector(row: tuple[Any, ...]) -> dict[str, Any]:
     return {

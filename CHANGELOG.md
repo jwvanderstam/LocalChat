@@ -48,6 +48,15 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   after a sign-out or a password change.
 - **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
   so an installation set to `require` ran its schema upgrade over whatever the server offered.
+- **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
+  a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
+  was retired. Each sync now checks first. A connector whose creator is retired or no
+  longer a member is deleted, with its sync log and the OAuth token it used, unless another
+  connector of theirs needs that token; a retired account keeps none. Deactivating an account
+  only pauses its connectors until it is active again. The application log records a removal,
+  and the documents stay. A global admin needs no membership. To resume, an owner creates the connector again: it takes over each of those documents when it
+  next syncs the file, instead of importing it twice. Google Drive reports only changes made
+  after connecting, so there a document is taken over when its file next changes.
 
 ### Changed
 
@@ -88,6 +97,19 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   slow connection an early click did nothing and the session stayed open. It is a plain form
   now. A browser also loses its session cookie when the server cannot revoke the session;
   before, it landed on the login page still signed in.
+- **A synced document keeps its own name.** Connectors stored every file under a random
+  temporary name (`tmpab12cd.docx`), so each change added another document and a deletion at
+  the source removed none. Documents already stored under such a name are not renamed; retire
+  them by hand after the next sync. A file whose name another document in the workspace
+  already has, such as an upload or a file in another folder, is stored beside it as
+  `name (1a2b3c4d).docx` and never replaces it. A file renamed at the source renames its
+  document. Uploading over a synced document makes it an upload, which no sync touches.
+- **A local folder that cannot be read no longer empties the workspace.** An unreadable folder
+  looked like an empty one, so every document from it was retired. The sync now fails and is
+  tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
+  subfolder keeps its documents while the rest syncs.
+- **One failing connector no longer stops the others.** An unexpected error in a sync ended
+  the worker until the next restart.
 
 ## [3.9.0] — 2026-12-03
 

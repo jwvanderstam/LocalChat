@@ -73,7 +73,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/db/workspace_keys.py` | `WorkspaceKeysRepository` — workspace API keys: create/resolve/list (per workspace, or per creator)/revoke; sha256-hashed, prefix-indexed; held as `Database.api_keys` |
 | `src/db/workspaces.py` | `WorkspacesRepository` (workspace CRUD with doc/conversation counts) and `WorkspaceMembersRepository` (memberships; refuses the last owner inside its own transaction); held as `Database.workspaces` and `Database.members` |
 | `src/db/contributions.py` | `ContributionsRepository` (`Database.contributions`) — the contribution transactions, on an unscoped connection: copy a workspace's documents and chunks into the global tier (upsert per filename + source project), archive them, list them with provenance |
-| `src/db/connectors.py` | `ConnectorsRepository` — connector CRUD, sync log, `retire_document_by_filename`; held as `Database.connectors` |
+| `src/db/connectors.py` | `ConnectorsRepository` — connector CRUD, sync log, `remove_abandoned`, and which document a source item was synced into (`find_document`, `rename_document`, `claim_document`, `retire_document`); held as `Database.connectors` |
 | `src/db/users.py` | `UsersRepository` — the `users` table's SQL: create, read, update, retire, purge. No rules; held as `Database.users` |
 | `src/db/oauth_tokens.py` | `OAuthTokensRepository` — Fernet-encrypted OAuth token storage; held as `Database.oauth_tokens` |
 | `src/db/tokens.py` | `RevokedTokensRepository` — the JWT revocation deny-list (`revoked_tokens` table); held as `Database.tokens` |
@@ -150,6 +150,8 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `tests/integration/test_set_local_scope_mechanism.py` | P2-1b's precondition, made executable — a transaction-local scope plus RLS returns zero rows when unset, does not survive `COMMIT`, and is not inherited by the next transaction; the properties `hnsw.ef_search` lacks |
 | `tests/integration/test_list_params_survive_vector_adapters.py` | A `list[str]` query parameter reaches Postgres intact: the document filename filter, `source_ids`, and a bare `= ANY(%s)` |
 | `tests/integration/test_connector_delete_scope.py` | The real `SyncWorker` against Postgres: an attacker's connector deleting a filename retires nothing outside its workspace, the owning connector still retires what it ingested, and naming another workspace's connector id changes nothing there |
+| `tests/integration/test_connector_stops_when_creator_leaves.py` | The real `SyncWorker` against Postgres: a creator removed from the workspace or retired ends the sync and deletes the connector, its sync log and the token it used unless another connector needs it, while its documents stay; a refresh does not write a deleted token back; access given back while the delete waits saves the connector; one in a retired workspace or of a deactivated creator pauses; a disabled connector goes too; an admin without a membership and a connector with no recorded creator keep syncing |
+| `tests/integration/test_connector_can_be_recreated.py` | The real `SyncWorker` and `DocumentProcessor` against Postgres: a synced document carries its own name and a change updates it; a connection made again takes over the documents that stayed, imports none twice and can delete them; an upload, another live connector's document or a file of the same name in another folder is never replaced, nor is an upload made over a synced document; a file renamed at the source renames its document |
 | `docs/OPERATIONS.md` | Backup/restore/maintenance runbook |
 | `docs/ROADMAP.md` | What is open, what is parked and what would reopen it, and the accepted debt |
 | `docs/history/ROADMAP_V3.md` | The v3 plan as it was worked, up to v3.9.0: every ticket with its outcome; ticket ids in the code point here |
@@ -198,7 +200,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/docs/service.py` | `DocsService` — loads a fixed catalogue of repo markdown files (`CLAUDE.md`, `.claude/rules/*.md`, `docs/*.md`, `README.md`, `SECURITY.md`), splits into heading-keyed fragments, renders to HTML; backs the `/docs` viewer and `templates/settings.html`'s per-parameter help text |
 | **Connectors** | |
 | `src/connectors/base.py` | `BaseConnector` ABC + `DocumentSource`, `DocumentEvent`, `EventType` |
-| `src/connectors/local_folder.py` | Stat-based folder watcher; `resolve_allowed_root()` confines it to `CONNECTOR_LOCAL_ROOTS` (empty disables the type) |
+| `src/connectors/local_folder.py` | Stat-based folder watcher; `resolve_allowed_root()` confines it to `CONNECTOR_LOCAL_ROOTS` (empty disables the type); a folder that cannot be read, or an emptied mount point, fails the poll, and an unreadable subfolder keeps its files |
 | `src/connectors/webhook.py` | Receives push events via HTTP POST |
 | `src/connectors/sharepoint_connector.py` | SharePoint connector — Graph API delta queries |
 | `src/connectors/onedrive_connector.py` | OneDrive connector — Graph API delta queries |

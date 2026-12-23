@@ -124,6 +124,9 @@ Hard-deleting a CDI while other data still holds its ID breaks IVPs — citation
 - A "delete" TP sets `deleted_at`; it never issues `DELETE FROM` on a CDI.
 - All SELECT queries on CDIs filter `WHERE deleted_at IS NULL`.
 - A hard purge is a *separate, explicitly authorized TP* with a precondition: the row is retired, and no active references exist. It is never the default operation.
+- One exception, decided 2026-12-22: a connector whose creator lost access is deleted outright by
+  `ConnectorsRepository.remove_abandoned()`. Its documents keep its id, so that the same
+  connection made again recognises them.
 
 **Audit trail** — state changes on CDIs must be traceable: who changed what, when. `deleted_at` + `deleted_by` is the minimum required.
 

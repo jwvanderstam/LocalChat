@@ -44,6 +44,8 @@ REASONS: dict[str, str] = {
     "src/connectors/worker.py:SyncWorker._reingest_loop":
         "the worker re-ingests stale documents of every workspace, each into its own",
     "src/db/connectors.py:ConnectorsRepository.interval": _SYNC_WORKER,
+    "src/db/connectors.py:ConnectorsRepository.remove_abandoned":
+        "called only by the SyncWorker; it takes no id, and only a lost access selects a row",
     "src/db/connectors.py:ConnectorsRepository.set_sync_status": _SYNC_WORKER,
     "src/db/documents.py:DocumentsRepository.mark_ingested":
         "SyncWorker bookkeeping, by the id of the document it has just re-ingested",

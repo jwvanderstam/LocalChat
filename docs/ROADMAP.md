@@ -88,9 +88,8 @@ standing pipe from a personal account into a shared workspace.
 - The user selects a folder, never the whole drive, under the narrowest OAuth scope that
   allows it.
 - The dialog says who can read the result: every member of the workspace, and global admins.
-- When the creator loses membership or is retired, syncing stops. Ingested documents stay,
-  and their source is marked retired. **Not built:** the sync worker does not check the
-  creator's membership or account.
+- When the creator loses membership or is retired, the connector and the token it used are
+  deleted. Ingested documents stay. A deactivated creator only pauses it.
 
 ## Known accepted debt
 
