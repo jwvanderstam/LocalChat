@@ -63,6 +63,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
   breaking; the full CI set passed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
+- **Current documents describe only today.** The roadmap lists open, parked and accepted items
+  in about 130 lines instead of 2,340; the v3 plan is kept whole in
+  `docs/history/ROADMAP_V3.md`. `SECURITY.md` lists only risks that still apply, and resolved
+  ones and past findings are in `docs/history/SECURITY_REGISTER.md`. Three residual risks that
+  were only noted beside resolved findings are now items 13, 15 and 16.
 
 ### Fixed
 

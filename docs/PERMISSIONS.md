@@ -1,48 +1,14 @@
 # Route Permission Matrix
 
-**Generated from the route table on 2026-08-05 (RBAC-2).** Every row is the guard actually
-present in the handler, read from source — not an intention. Regenerate after changing any
-route; drift between this file and the code is the failure mode it exists to prevent.
+Every row is the guard actually present in the handler, not an intention. A test,
+`tests/unit/test_permissions_doc_matches_routes.py`, fails when a route has no row, a row has
+no route, or the counts are wrong. Add the row in the same PR as the route.
 
-> **Re-derived 2026-08-27, and it had drifted by eight routes.** The table listed 98 rows,
-> the distribution claimed 102, and the code had 111. Nothing listed here was stale — the
-> gap was entirely routes added *after* the generation date and never appended:
->
-> | Added route | Level | Shipped in |
-> |---|---|---|
-> | `GET`/`POST` `/workspaces/{id}/keys`, `DELETE` `/workspaces/{id}/keys/{key_id}` | ws:owner | workspace API keys |
-> | `GET`/`POST` `/users/{id}/workspaces`, `DELETE` `/users/{id}/workspaces/{ws_id}` | **admin** | AUTH-2 |
-> | `POST` `/auth/login`, `GET` `/login` | public | AUTH-1 |
->
-> Six of the eight govern credentials or membership — creating and revoking a workspace API
-> key, and granting or revoking a user's access to a workspace — which is the part of the
-> surface a permission matrix exists to cover. The two public ones were already named in the
-> allowlist prose below; only the table and the count missed them, which is why the
-> allowlist said 18 while listing 20.
->
-> The instruction above ("regenerate after changing any route") is the thing that did not
-> happen, three times, over three weeks. It is discipline, and discipline is what
-> `PERMISSIONS.md` exists because nobody has. **The counts and rows are now verified
-> mechanically** — 112 `@router` decorators across `src/routes_fastapi/`, 112 rows here,
-> zero missing and zero stale.
+> **When no workspace is named.** A request that sends no `X-Workspace-ID` resolves to the
+> caller's own first workspace, and only then to the global default.
 
-> **Corrected 2026-08-07.** This file listed `GET /api/settings/stats` as `admin`. It had no
-> guard at all and served admin statistics to anyone. The generator's 14-line window had
-> caught the `require_admin_dep` of the *following* route. Found by TQ-1a's introspection,
-> which walks the live route table instead of reading source — the reason that check exists.
->
-> **Fallback when no workspace is named (2026-08-07).** A request that sends no
-> `X-Workspace-ID` resolves to *the caller's own first workspace*, and only then to the
-> global default. Falling straight to the default refused everything to a user who was a
-> member of some other workspace — on a fresh login, with no hint that switching was
-> required, so granting them access looked like it had not worked.
->
-> **Known limitation of the generator.** It detects guards declared in the handler —
-> `require_admin_dep`, `require_auth`, and `check_workspace_access` via `_authz.deny()`. It does
-> **not** see authorisation performed inside a called helper. One route pair does exactly that:
-> `/metrics` and `/metrics.json` authorise through `_check_metrics_auth()` and were
-> initially listed here as plain `public`. Corrected below. Treat `public` as "no *declared*
-> guard", and check the handler body before concluding a route is open.
+> **`public` means "no declared guard".** `/metrics` and `/metrics.json` authorise inside a
+> helper, `_check_metrics_auth()`. Read the handler before concluding that a route is open.
 
 ## The levels
 
@@ -87,10 +53,6 @@ Global `admin` short-circuits every workspace check, so an admin passes all `ws:
 | ws:editor | 11 |
 | authenticated | 9 |
 | **Total** | **116** |
-
-Before RBAC-2, **49 of these 102 had no check at all** — including `POST /api/models/pull`,
-`DELETE /api/models/delete` and `POST /api/plugins/reload`, none of which did an internal
-check either.
 
 ## The public allowlist
 

@@ -79,7 +79,7 @@ Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 
 **Config** (`src/config.py`): every parameter loads from `.env` there, and nowhere else
 calls `os.getenv`. Read the defaults from that file or from
-[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) — they were duplicated here and drifted.
+[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) — do not repeat them here.
 
 ---
 
@@ -147,11 +147,11 @@ LocalChat supports plugins (LLM tools, connectors, background work) that extend 
 - No core table holds a foreign key into a plugin table. No core module imports a plugin module. No core test depends on a plugin being present.
 - When a plugin needs something the core does not expose, add a **general** capability to the catalogue — named for what it does, not for who asked. Test: *would this capability be reasonable if the requesting plugin vanished?* If not, it is a leak.
 
-**The IVP: the plugin-absent CI gate** — *built 2026-10-23 (PC-4), required since 2026-10-30*
+**The IVP: the plugin-absent CI gate**
 
-The enforcing procedure is a CI job, `core-without-plugins`, that verifies architectural integrity: the core builds, lints, and passes its full test suite **with the `plugins/` directory and all private plugin code absent.** If that job goes red, a plugin dependency has leaked into the core.
+The required CI job `core-without-plugins` verifies architectural integrity: it deletes everything in `plugins/` but its README, then runs `ruff` and the fast suite. If it goes red, a plugin dependency has leaked into the core.
 
-> **It exists since 2026-10-23** (PC-4, built with QP-3): it deletes everything in `plugins/` but its README, then runs `ruff` and the fast suite. It has been a required check since 2026-10-30 (see Pull Requests). The manifest and the services catalogue were built on 2026-11-11 (PC-1, `src/plugins/`), with `PLUGIN_MIN_ROLE` enforced by the core; `storage` and `llm.complete` wait for a consumer. The hook bus and the core scheduler were built on 2026-11-13 (PC-2, `src/plugins/hooks.py`), with `on_route_mount` deferred until a consumer needs it. The `_echo` reference plugin was built on 2026-11-15 (PC-3) as a test fixture, `tests/fixtures/plugins/_echo.py`, and replaced `plugins/example_plugin.py`. What ships is described in [`plugins/README.md`](plugins/README.md). See the status banner in [.claude/rules/plugins.md](.claude/rules/plugins.md).
+What a plugin can use today, and what waits for a consumer, is listed in [.claude/rules/plugins.md](.claude/rules/plugins.md). How to write one is in [`plugins/README.md`](plugins/README.md).
 
 Full rules -> [.claude/rules/plugins.md](.claude/rules/plugins.md)
 
@@ -189,9 +189,7 @@ would not describe the image CI and Docker actually build.
 
 `--no-strip-extras` is not optional: without it `psycopg[binary]` compiles down to a
 bare `psycopg`, and the image installs a psycopg with no libpq behind it. There are no
-hashes, deliberately — `--generate-hashes` made one compile run past thirty minutes and
-pull 30 GB, and a lock that expensive to regenerate is one nobody regenerates. The
-reasoning is recorded in `requirements.in`'s own header.
+hashes, deliberately; the reasoning is in `requirements.in`'s own header.
 
 The production image installs `requirements.txt` only. Test tooling lives in
 `requirements-dev.in` and never reaches it.
@@ -216,50 +214,26 @@ and requires nine checks to pass before anything merges: `unit-tests`,
 A PR with red or missing checks cannot be merged — this is enforced, not a
 convention.
 
-`docker-smoke` joined the set on 2026-08-19, once #287 had given it a run on the
-default branch — a check cannot be referenced by the ruleset before it has reported
-there at least once. It catches the one failure invisible to every other job: an
-image that builds and publishes cleanly and then will not start. It earned the place
-immediately: on 2026-08-24 it was the only check to fail a Dependabot bump that would
-have shipped an image dying with exit 139 (`onnxruntime` 1.29.0 again — see
-LESSONS_LEARNED Ch. 17).
+What the less obvious ones catch, and how to read them when they are red:
 
-`perf-canary` joined on 2026-08-24, under the same precondition and only after a
-track record. It watches a `/api/health` probe while concurrent SSE streams run —
-the one metric that sees a blocked event loop, since time-to-first-token is
-dominated by the queue at the model. It was held out of the set deliberately while
-its budget was a guess; eleven runs put the worst probe between 201 ms and 293 ms, a
-1.5x spread, so the 1000 ms ceiling sits at 3.4x headroom over anything observed and
-well under the ~1.4 s a regression would show. A timing-sensitive job *can* flake,
-which is why the ceiling is set from the distribution rather than from ambition —
-and why raising it to clear a red run is explicitly forbidden in
-`tests/perf/test_concurrency_canary.py`.
+- **`docker-smoke`** boots the image. It is the only check that sees an image which builds
+  cleanly and then will not start, such as a wheel that segfaults on the hardened base.
+- **`perf-canary`** probes `/api/health` while concurrent SSE streams run, which is the one
+  metric that sees a blocked event loop. The 1000 ms ceiling is about 3.4 times the slowest
+  probe observed. Never raise it to clear a red run.
+- **`security-smoke`** boots `docker-compose.yml` and `docker-compose.nginx.yml` together,
+  then attacks them over the wire. It boots the whole stack, so it has the most room to
+  flake: read the probe output first, and never relax a probe to clear a run.
+- **`e2e`** runs in a real browser. Read a red run before rerunning it.
+- **`retrieval-gate`** compares exactly against `tests/eval/baseline.json`, and its corpus is
+  `docs/`. A PR that changes retrieval or edits `docs/` may have to update the baseline in the
+  same PR. Take the new values from the gate's own CI output, because a local run on another
+  platform or Python version can rank a question differently.
 
-`security-smoke` joined on 2026-09-26, the same day P2-2a merged (#396) — under the
-same precondition (a run on the default branch first, which `8e3e32b` gave it) but,
-unlike the two above, **without** waiting for a track record. That was a deliberate
-call: the ticket's own advice was to wait for P2-2b, on the grounds that one green run
-is not a track record and that requiring two-thirds of P2-2 locks in a partial gate.
-The maintainer overrode it. What the job buys is the one thing no other check sees —
-the shipped `docker-compose.yml` and `docker-compose.nginx.yml` booted *together* and
-then attacked over the wire.
+A check can join the ruleset only after it has reported on the default branch once.
 
-It is also the one required check that boots the whole stack and drives it through
-TLS, so it has the most flake surface of the set. If it goes red, read the probe output
-before assuming a regression — and do not relax a probe to clear a run, the same rule
-`perf-canary` carries.
-
-`e2e`, `retrieval-gate` and `core-without-plugins` joined on 2026-10-30 (QP-7), after more
-than 20 consecutive green runs each on `main`. `e2e` was held out until then because a
-browser flake blocks every merge; read a red run before rerunning it. `retrieval-gate`
-compares exactly against `tests/eval/baseline.json`, and its corpus is `docs/`, so a PR
-that changes retrieval or edits `docs/` may have to update the baseline in the same PR. Take
-the new values from the gate's own CI output: a local run on another platform or Python
-version can rank one question differently (2026-10-30: 0.70 locally, 0.75 in CI).
-
-Verify the set by reading it back through the API, not from the settings UI — see
-LESSONS_LEARNED Ch. 11 on a ruleset that rendered as correct in the form that
-created it:
+Verify the set by reading it back through the API, not from the settings UI, which can show
+a ruleset as correct when it is not:
 
 ```bash
 gh api repos/jwvanderstam/LocalChat/rulesets/14700924 --jq '[.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | "\(.context) \(.integration_id)"]'
@@ -273,10 +247,8 @@ merge), `SonarCloud Scan` (reports `skipping` on some PRs, and a required
 check that never runs blocks the PR forever), and `restore-proof` (it proves the
 backup recipe in `OPERATIONS.md`, which a code change rarely touches).
 
-**The ruleset targets the default branch only.** It once targeted `~ALL`, which
-made `required_status_checks` reject the push of any *new* branch — a fresh
-branch has no checks yet. Scope branch-protection rules to `main`; feature
-branches stay free.
+**The ruleset targets the default branch only.** Keep it that way: applied to every branch,
+`required_status_checks` rejects the push of any new one, which has no checks yet.
 
 **Merging is a human decision.** Repository auto-merge is off on purpose. Green
 checks mean the tests passed, not that the change is right — a PR whose only
@@ -290,8 +262,7 @@ affect them. Wait, or ask.
 `pull_request: branches: [main]`, so a PR based on a feature branch — a stacked
 PR — reports *no required checks* and still shows `MERGEABLE / CLEAN`. That is
 not a green build; it is the absence of one. Retarget to `main` and wait for a
-real run before merging. Four stacked PRs sat "clean" and untested this way in
-August 2026.
+real run before merging.
 
 **Retarget child PRs before merging their base.** Merging with
 `--delete-branch` deletes the base branch, and GitHub *closes* any PR still
@@ -306,57 +277,18 @@ upstream).
 - Updates are **grouped** (`.github/dependabot.yml`): `minor`+`patch` collapse
   into one PR per ecosystem, and `github/codeql-action*` moves as a set.
   Majors stay ungrouped — those need a human.
-- **Grouping only reaches pinned dependencies — which is why `requirements.txt` is
-  now fully pinned.** An `update-types` group has to classify a bump as minor or
-  patch, which needs a resolvable current version; a `>=` requirement has none, so
-  those dependencies each got their own PR. The config was always right; its reach
-  was the problem. On 2026-08-17 one night produced *seven* separate pip PRs, every
-  one a `>=` requirement, alongside one correctly grouped Actions PR whose versions
-  are pinned. The file was 26 ranged to 16 pinned — roughly 60% outside grouping.
-  - **Resolved by pinning the file (2026-08-17), reversing the advice this note
-    first carried.** It said not to pin, on the grounds that it would repeat
-    LESSONS_LEARNED Ch. 11. That conflated two different things: Ch. 11 was a
-    *lock file of transitive pins that neither Docker nor CI installed*, so
-    nothing ever validated it. `requirements.txt` is installed by both, on every
-    run — pinning it is checked continuously by the thing that consumes it.
-  - Pinning was a **freeze, not an upgrade**: `>=` already resolved to the newest
-    version on every install, so the pins record what was being installed anyway.
-    Three packages (`pydantic`, `ddgs`, `python-dotenv`) had been running ahead of
-    their stated floor with no PR ever saying so. That is the other half of the
-    reason to pin — a range does not just group badly, it hides what you run.
-  - The pins came from an actual resolution (`pip install` then `pip freeze` in a
-    clean `python:3.12-slim`), not from copying version numbers out of PR titles,
-    so the set is consistent by construction. Re-pin the same way; `pip check`
-    afterwards is the confirmation.
-  - **Confirmed working 2026-08-24.** The predicted check — one `minor-and-patch`
-    pip PR instead of seven — came back exactly as written: #305 carried four pip
-    dependencies in a single PR, #307 carried four Actions updates in another, and
-    #306 (`sentence-transformers` 5.7.0 -> 6.0.0) stayed ungrouped because a major
-    needs a human. Pinning `requirements.txt` was the fix; the config was always
-    right. #307 also moved all three `codeql-action` steps together, which is the
-    set-moves-together rule below being satisfied by grouping rather than by
-    remembering to do it.
-- **A set that must be correct together must move together.** Three
-  `codeql-action` steps split across three PRs each produced a workflow on
-  mixed versions that failed every run. If a change is only correct as a whole,
-  it is one PR.
-- **The locks are `pip-compile` output, and Dependabot understands them.** That
-  is the whole reason the tool is `pip-compile` and not `uv`: GitHub's supported
-  Python ecosystems are `pip`, `pipenv`, `pip-compile` and `poetry`. Adopting
-  `uv.lock` would have stopped Dependabot managing dependencies at all — no
-  grouped updates, no security bumps, no drift report — which is Chapter 11's
-  failure with a nicer tool on the front of it.
-  - Chapter 11 removed a *hand-maintained* `requirements.lock.txt` that neither
-    Docker nor CI installed, so nothing ever validated it. These locks are the
-    files both install, on every run. That is the difference, and it is the
-    whole difference.
-  - Dependabot bumps the pin in the `.in` file and recompiles the lock. It never
-    edits a lock in isolation, which is the specific thing that broke last time.
-  - `unit-tests` re-checks that every `==` pin in an `.in` file appears at the
-    same version in its lock. It does not re-resolve — that takes twenty minutes
-    and downloads torch — so it catches the realistic drift (a human edited the
-    `.in` and did not recompile) rather than a stale transitive, which Dependabot
-    owns.
+- **Pin every dependency.** Grouping only reaches pinned ones: Dependabot must know the
+  current version to call a bump minor or patch, and a `>=` requirement has none. A range
+  also hides what you run.
+- **Take pins from a resolution**, never from version numbers in PR titles: compile as
+  described under Quality Gates, then run `pip check`.
+- **A set that must be correct together must move together.** If a change is only correct as a
+  whole, such as the three `codeql-action` steps, it is one PR.
+- **The locks are `pip-compile` output, which Dependabot maintains:** it bumps the pin in the
+  `.in` file and recompiles the lock. Never edit a lock in isolation.
+- `unit-tests` checks that every `==` pin in an `.in` file appears at the same version in its
+  lock. It does not re-resolve, so it catches an `.in` edited without recompiling, not a stale
+  transitive.
 - `refs/heads/dependabot/**` is excluded from force-push protection; a rebase
   *is* a force-push, so without the exclusion Dependabot cannot update its own
   PRs.
@@ -368,8 +300,8 @@ upstream).
 
 ## Anti-patterns & Gotchas
 
-- **Never put SQL outside `src/db/`** — raw queries in routes have caused subtle transaction bugs.
-- **Every database call names its scope** — a workspace, or `ALL_WORKSPACES` for an installation-wide path. Row-level security is forced (migration `0023`), so a query that names neither gets no rows. `ALL_WORKSPACES` is the risky one: both High findings of the QP-9 review were on such paths.
+- **Never put SQL outside `src/db/`** — raw queries in routes cause subtle transaction bugs.
+- **Every database call names its scope** — a workspace, or `ALL_WORKSPACES` for an installation-wide path. Row-level security is forced (migration `0023`), so a query that names neither gets no rows. `ALL_WORKSPACES` is the risky one: use it only where every caller may see every workspace.
 - **Never import `src/app.py`** — it doesn't exist. Use `create_app()` from `src/app_fastapi.py`.
 - **SSE generators must handle disconnect** — wrap `async def _generate()` in `try/finally`; FastAPI silently drops broken generators.
 - **Register `/clear` before `/{id: int}` routes** — FastAPI matches path patterns in order; a literal `/clear` after `/{id}` is shadowed and returns 422.
@@ -383,7 +315,7 @@ upstream).
 
 Before treating any session as "done", run `git session-status` (alias defined in this repo; see Commands). It surfaces three things that silently break across multi-tool work (Claude Code, chat, Copilot, agents):
 
-- **Branches with commits not in `main`.** Pushing to an already-merged branch lands the commit *nowhere* — there is no open PR to carry it. This is the trap that orphaned MM-2 once. The check flags it.
+- **Branches with commits not in `main`.** Pushing to an already-merged branch lands the commit *nowhere* — there is no open PR to carry it. The check flags it.
 - **Sync drift** between local and remote `main`.
 - **Open PRs** still awaiting merge.
 

@@ -218,11 +218,8 @@ which follows `APP_ENV`:
 | `production` | INFO | ~3 MB/day | about a week |
 | anything else | DEBUG | ~30 MB/day | **under a day** |
 
-Those figures were measured on 2026-08-21, and the tenfold gap was third-party DEBUG
-chatter — the `markdown` library alone emitted ~1275 records per boot. Since 2026-08-22
-(#301) the noisiest libraries are held at `LOG_THIRD_PARTY_LEVEL` (default `WARNING`)
-whatever `APP_ENV` says, so the gap is now mostly application DEBUG and smaller than the
-table shows. The container image pins `APP_ENV=production`; the DEBUG row applies to a
+The figures are rough, and the DEBUG row is an upper bound: the noisiest libraries are held at
+`LOG_THIRD_PARTY_LEVEL` (default `WARNING`) whatever `APP_ENV` says. The container image pins `APP_ENV=production`; the DEBUG row applies to a
 host run or an override.
 
 Measure your own rate rather than trusting the table — the sizes and timestamps give it

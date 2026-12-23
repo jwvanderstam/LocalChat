@@ -66,6 +66,8 @@ _CATALOGUE: list[tuple[str, str]] = [
     ("rules-python", ".claude/rules/python.md"),
     ("rules-testing", ".claude/rules/testing.md"),
     ("docs-roadmap", "docs/ROADMAP.md"),
+    ("docs-roadmap-v3", "docs/history/ROADMAP_V3.md"),
+    ("docs-security-register", "docs/history/SECURITY_REGISTER.md"),
     ("docs-roadmap-log", "docs/history/ROADMAP_LOG.md"),
     ("docs-production-plan", "docs/history/PRODUCTION_PLAN.md"),
     ("docs-auth-plan", "docs/history/AUTH_PLAN.md"),

@@ -1,7 +1,7 @@
 # Lessons Learned
 
 Why LocalChat's architecture and process are the way they are, in the order it was learned.
-Built from `git log` and [`docs/ROADMAP.md`](../ROADMAP.md); each chapter cites the commits
+Built from `git log` and [the v3 roadmap](ROADMAP_V3.md); each chapter cites the commits
 or PRs it rests on. `git log` is the changelog; this is the reasoning.
 
 Chapter length is not weight. The early chapters were reconstructed from commit history; the

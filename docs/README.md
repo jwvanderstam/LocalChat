@@ -59,8 +59,10 @@ and are not updated when the code moves on.
 |---|---|
 | [Architecture decisions](ADR.md) | What was decided, and what would reopen it |
 | [Lessons learned](history/LESSONS_LEARNED.md) | How the design got here, chronologically |
-| [Roadmap](ROADMAP.md) | What is planned and in what order |
+| [Roadmap](ROADMAP.md) | What is open, what is parked, and which debt is accepted |
 | [Changelog](../CHANGELOG.md) | What each release changed, and why |
+| [Roadmap v3](history/ROADMAP_V3.md) | What each past ticket set out to do, and what came of it |
+| [Security register](history/SECURITY_REGISTER.md) | What past security reviews found, and where each fix landed |
 | [Roadmap log](history/ROADMAP_LOG.md) | How the plan changed: sprints completed, work re-ordered |
 | [Production plan](history/PRODUCTION_PLAN.md) | The August 2026 hardening plan and its eight exit criteria, all met on 2026-08-31 |
 | [Authentication plan](history/AUTH_PLAN.md) | How local login, OIDC and the bypasses fit together |
