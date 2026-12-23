@@ -101,17 +101,20 @@ class ConnectorsService:
         require_admin: Callable[[], None],
     ) -> dict[str, Any] | None:
         """Apply *fields* and return the connector; None when *scope* has no such connector."""
-        if "config" in fields:
-            # A config change is a fresh configuration decision, so it faces the same
-            # two checks creation does. Without this, an owner could repoint a
-            # local_folder connector an admin had created.
+        if "config" in fields or fields.get("enabled"):
             existing = self._db.connectors.get(connector_id, scope=scope)
             if existing is None:
                 return None
             connector_type = existing["connector_type"]
-            if connector_type in ADMIN_ONLY_TYPES:
-                require_admin()
-            self._validate(connector_type, fields["config"])
+            # Before the write: a row may outlive its type, and enabling it would save.
+            self._class_of(connector_type)
+            if "config" in fields:
+                # A config change is a fresh configuration decision, so it faces the same
+                # two checks creation does. Without this, an owner could repoint a
+                # local_folder connector an admin had created.
+                if connector_type in ADMIN_ONLY_TYPES:
+                    require_admin()
+                self._validate(connector_type, fields["config"])
         if not self._db.connectors.update(connector_id, scope=scope, **fields):
             return None
         if "config" in fields or "enabled" in fields:
@@ -146,11 +149,15 @@ class ConnectorsService:
             return None
         return self._db.connectors.sync_history(connector_id, limit=limit)
 
-    def _validate(self, connector_type: str, config: dict[str, Any]) -> BaseConnector:
-        """The connector *config* builds, or a refusal unless its own class accepts it."""
+    def _class_of(self, connector_type: str) -> type[BaseConnector]:
         cls = self._registry.get_class(connector_type)
         if cls is None:
             raise ServiceError(400, f"Unknown connector_type. Available: {self._registry.available_types()}")
+        return cls
+
+    def _validate(self, connector_type: str, config: dict[str, Any]) -> BaseConnector:
+        """The connector *config* builds, or a refusal unless its own class accepts it."""
+        cls = self._class_of(connector_type)
         try:
             instance = cls(config)
             errors = instance.validate_config()

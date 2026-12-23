@@ -145,6 +145,8 @@ exactly like one that is still true.
   least 16 characters, and is compared with `hmac.compare_digest`. The fetch goes through
   `safe_fetch` (item 9), so it is capped and
   cannot be pointed at an internal address.
+- **Tokens of the removed cloud connectors** stay in the unused `oauth_tokens` table, encrypted
+  only where `ENCRYPTION_KEY` was set, until an administrator runs `DELETE FROM oauth_tokens`.
 - **Re-review trigger**: any new connector type whose configuration names something outside
   the workspace — a path, a host, a credential — belongs in `ADMIN_ONLY_TYPES` and in this
   list, and the question to answer first is what a workspace owner could reach with it.

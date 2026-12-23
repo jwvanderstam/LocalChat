@@ -127,6 +127,22 @@ class TestUpdate:
         db.connectors.get.return_value = None
         assert service.update("c1", {"config": {}}, SCOPE, require_admin=MagicMock()) is None
 
+    def test_enabling_a_type_that_no_longer_exists_is_refused_before_the_write(self):
+        service, db, registry = _service()
+        registry.get_class.return_value = None
+        db.connectors.get.return_value = {"connector_type": "google_drive", "enabled": False, "config": {}}
+        with pytest.raises(ServiceError) as refused:
+            service.update("c1", {"enabled": True}, SCOPE, require_admin=MagicMock())
+        assert refused.value.status_code == 400
+        db.connectors.update.assert_not_called()
+
+    def test_disabling_a_type_that_no_longer_exists_still_works(self):
+        service, db, registry = _service()
+        registry.get_class.return_value = None
+        row = {"connector_type": "google_drive", "enabled": False, "config": {}}
+        db.connectors.get.return_value = row
+        assert service.update("c1", {"enabled": False}, SCOPE, require_admin=MagicMock()) == row
+
     def test_disabling_removes_it_from_the_registry(self):
         service, db, registry = _service()
         db.connectors.update.return_value = True
