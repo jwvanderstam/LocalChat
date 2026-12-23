@@ -85,6 +85,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **Chat says so when your documents could not be searched.** With the embedding model down,
+  retrieval returned an empty list, so the chat answered from the model alone and told it no
+  documents matched. The question is now refused, with the reason and the choice to turn RAG
+  off. An API client gets a 503 with that message where it got an ungrounded answer.
 - **Right answers on a host that just booted.** For the first 30 seconds after a boot the GPU
   list was empty, and for the first 5 the health check called a working database down.
 - **`RATELIMIT_GENERAL` works.** Routes without a limit of their own had none at all, although

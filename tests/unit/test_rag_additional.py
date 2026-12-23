@@ -8,7 +8,6 @@ Additional tests for RAG functionality
 Author: LocalChat Team
 Created: January 2025
 """
-from src.utils.scope import ALL_WORKSPACES
 
 
 class TestTextChunking:
@@ -96,20 +95,6 @@ class TestIngestion:
         success, msg, doc_id = doc_processor.ingest_document("missing.txt")
         assert success is False
         assert isinstance(msg, str)
-
-
-class TestRetrieval:
-    """Test context retrieval."""
-
-    def test_retrieve_with_empty_query(self):
-        """Test retrieval with empty query."""
-        from src.rag import doc_processor
-
-        try:
-            result = doc_processor.retrieve_context("", scope=ALL_WORKSPACES)
-            assert isinstance(result, (str, list))
-        except (ValueError, TypeError):
-            pass  # Acceptable to reject
 
 
 class TestModuleImports:

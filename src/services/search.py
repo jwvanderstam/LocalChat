@@ -29,7 +29,7 @@ class SearchService:
     def passages(self, query: str, scope: Scope) -> str:
         """The passages that match *query*, each fenced and naming its source."""
         try:
-            results = self._processor.retrieve_context(sanitize_query(query), scope=scope, strict=True)
+            results = self._processor.retrieve_context(sanitize_query(query), scope=scope)
         except EmbeddingGenerationError as exc:
             raise ServiceError(
                 503, "Search is unavailable: the embedding model did not answer"

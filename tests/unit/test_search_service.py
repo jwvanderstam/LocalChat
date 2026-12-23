@@ -40,7 +40,7 @@ def test_the_search_runs_in_the_authorised_scope_on_the_cleaned_query():
 
     service.passages("  two   words ", "ws-1")
 
-    processor.retrieve_context.assert_called_once_with("two words", scope="ws-1", strict=True)
+    processor.retrieve_context.assert_called_once_with("two words", scope="ws-1")
 
 
 def test_only_weak_passages_are_announced_as_weak():
@@ -76,8 +76,3 @@ def test_a_search_that_could_not_run_is_not_reported_as_empty(model):
         SearchService(_failing_retriever(model)).passages("q", "ws-1")
 
     assert refused.value.status_code == 503
-
-
-@pytest.mark.parametrize("model", [None, "embedder"])
-def test_chat_still_gets_an_empty_list_when_the_query_cannot_be_embedded(model):
-    assert _failing_retriever(model).retrieve_context("q", scope="ws-1") == []

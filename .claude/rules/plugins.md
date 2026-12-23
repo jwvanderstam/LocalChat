@@ -31,7 +31,7 @@ with a stable method surface and never imports the core module behind it.
 
 | Service | Surface the plugin gets | Behind it (plugin never touches) |
 |---------|------------------------|----------------------------------|
-| `retrieval` | `retrieve(query, knowledge_scope, top_k)` -> ranked chunks. `knowledge_scope` is `local`/`global`/`hybrid`, capped by `PLUGIN_SCOPE`; a workspace API key gets `local` only. **No workspace argument:** it searches the workspace the request was authorised for, because a parameter would let a plugin choose its target | `src/rag/retrieval.py`, pgvector, reranker |
+| `retrieval` | `retrieve(query, knowledge_scope, top_k)` -> ranked chunks; raises when the query cannot be embedded. `knowledge_scope` is `local`/`global`/`hybrid`, capped by `PLUGIN_SCOPE`; a workspace API key gets `local` only. **No workspace argument:** it searches the workspace the request was authorised for, because a parameter would let a plugin choose its target | `src/rag/retrieval.py`, pgvector, reranker |
 | `llm` | `embed(text)`. `complete(prompt, ...)` is deferred: tools run synchronously inside the chat stream, so a completion from one needs that changed first | `src/ollama_client.py`, warm-up |
 | `storage` | *Deferred until a consumer needs it.* A namespaced handle for the plugin's own tables; optional Clark-Wilson soft-delete helpers. Open: who migrates those tables, and whether RLS applies | `src/db/connection.py` pool, psycopg3 |
 | `config` | Validated access to the plugin's declared keys + defaults, from `PLUGIN_<PLUGIN>_<KEY>` | `src/config.py` (`plugin_setting`), `.env` loading |
