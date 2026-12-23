@@ -93,7 +93,8 @@ exactly like one that is still true.
   **not** cover document text. `document_chunks.chunk_text` — the column retrieval reads and
   feeds to the model — is stored in plain text, as is `documents.content`.
 - **Why this is accepted**: it cannot be fixed at the field level. `chunk_tsv` is
-  `GENERATED ALWAYS AS (to_tsvector('simple', chunk_text)) STORED` (`src/db/connection.py`), so
+  `GENERATED ALWAYS AS (to_tsvector('simple', chunk_text)) STORED`
+  (`migrations/versions/0012_hybrid_search_tsvector.py`), so
   encrypting `chunk_text` removes the lexical arm of hybrid search entirely — the ciphertext
   tokenises to nothing. Encryption and full-text search over the same column are mutually
   exclusive without a searchable-encryption scheme this project has no reason to carry.

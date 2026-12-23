@@ -91,7 +91,7 @@ was the first. Going back is two `FROM` lines.
 **Accepted 2026-09-03, withdrawn 2026-11-30.**
 
 LocalChat could once send a question that the local model declined to a cloud endpoint. That
-conflicts with its premise that nothing leaves the machine, so the feature is gone, and there is
+conflicts with its premise that text leaves the machine only by your choice, so the feature is gone, and there is
 nothing left to decide about how to reach a provider.
 
 **What still holds.** A cloud model, if one is ever reconsidered, is reached with a small HTTP
