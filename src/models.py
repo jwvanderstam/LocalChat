@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -10,9 +10,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    RootModel,
     StrictBool,
     StrictInt,
     StrictStr,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -30,6 +32,10 @@ def _canonical_uuid(value: str) -> str:
 #: A path id addressing a row keyed by UUID. Refused at the boundary with a 422, as an
 #: ``int`` id already is: unchecked, Postgres refused it and the route answered 500.
 UuidId = Annotated[str, AfterValidator(_canonical_uuid)]
+
+
+#: Text a caller must give: surrounding whitespace dropped, and refused when nothing is left.
+RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 def is_uuid_id(value: object) -> bool:
@@ -393,3 +399,133 @@ class FeedbackRequest(BaseModel):
     feedback_type: StrictStr = "answer_quality"
     correct_doc_ids: list[StrictStr] | None = None
     source_chunk_ids: list[StrictInt] | None = None
+
+
+class CreateAnnotationRequest(BaseModel):
+    """Body of POST /api/annotations."""
+
+    chunk_id: StrictInt
+    text: RequiredText
+    conversation_id: UuidId | None = None
+
+    @field_validator("conversation_id", mode="before")
+    @classmethod
+    def blank_is_none(cls, v: object) -> object:
+        return None if v == "" else v
+
+
+class CreateConnectorRequest(BaseModel):
+    """Body of POST /api/connectors. The type and its config are checked by the service."""
+
+    connector_type: str = ""
+    display_name: str | None = None
+    # Any: each connector type has its own settings, which its class validates.
+    config: dict[str, Any] | None = None
+    sync_interval: int = Field(default=900, ge=1)
+
+
+class UpdateConnectorRequest(BaseModel):
+    """Body of PUT /api/connectors/{id}. Only the fields sent, and not null, are changed."""
+
+    display_name: str | None = None
+    config: dict[str, Any] | None = None  # Any: see CreateConnectorRequest
+    enabled: bool | None = None
+    sync_interval: int | None = Field(default=None, ge=1)
+
+
+class WebhookEventRequest(BaseModel):
+    """Body of a webhook delivery. The connector says which fields its event type needs."""
+
+    event_type: str | None = None
+    source_id: str | None = None
+    filename: str | None = None
+    content_type: str | None = None
+    fetch_url: str | None = None
+    metadata: dict[str, Any] | None = None  # Any: the sender's own, stored as it came
+
+
+class RetrievalTestRequest(BaseModel):
+    """Body of POST /api/documents/test."""
+
+    query: RequiredText = Field(..., max_length=1000)
+
+
+class SearchTextRequest(BaseModel):
+    """Body of POST /api/documents/search-text."""
+
+    search_text: RequiredText
+    limit: int = Field(default=10, ge=1)
+
+
+class ExtractMemoriesRequest(BaseModel):
+    """Body of POST /api/memory/extract."""
+
+    limit: int = Field(default=10, ge=1)
+
+
+class CreateConversationRequest(BaseModel):
+    """Body of POST /api/conversations."""
+
+    title: str = ""
+
+
+class RenameConversationRequest(BaseModel):
+    """Body of PATCH /api/conversations/{id}."""
+
+    title: RequiredText
+
+
+class DocumentFilterRequest(BaseModel):
+    """Body of PUT /api/conversations/{id}/documents."""
+
+    filenames: list[str]
+
+
+class RagSettingsRequest(RootModel[dict[str, float]]):
+    """Body of POST /api/settings/rag: a number per parameter."""
+
+
+class CreateWorkspaceRequest(BaseModel):
+    """Body of POST /api/workspaces."""
+
+    name: RequiredText
+    description: str | None = None
+    system_prompt: str | None = None
+    model_class: str | None = None
+
+
+class UpdateWorkspaceRequest(BaseModel):
+    """Body of PUT /api/workspaces/{id}. Only the fields sent, and not null, are changed."""
+
+    name: RequiredText | None = None
+    description: str | None = None
+    system_prompt: str | None = None
+    model_class: str | None = None
+
+
+class SwitchWorkspaceRequest(BaseModel):
+    """Body of POST /api/workspaces/switch. The guard checks the id."""
+
+    workspace_id: RequiredText
+
+
+class UpdateMemberRequest(BaseModel):
+    """Body of PUT /api/workspaces/{id}/members/{user_id}."""
+
+    role: Literal["viewer", "editor", "owner"]
+
+
+class AddMemberRequest(BaseModel):
+    """Body of POST /api/workspaces/{id}/members."""
+
+    user_id: UuidId
+    role: Literal["viewer", "editor", "owner"] = "viewer"
+
+
+class CreateWorkspaceKeyRequest(BaseModel):
+    """Body of POST /api/workspaces/{id}/keys."""
+
+    name: RequiredText
+    # owner is deliberately not offered: a key that can hand out further keys turns
+    # one leaked credential into permanent control of the workspace.
+    role: Literal["viewer", "editor"] = "viewer"

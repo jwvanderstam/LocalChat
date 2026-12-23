@@ -10,11 +10,13 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import config
+from ..models import RagSettingsRequest
 from ..security_fastapi import limiter, require_admin_dep
 from ..services.admin_stats import gather_admin_stats
 from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
 from ._authz import may_read_metrics
+from ._body import read_body
 from ._services import feedback_service
 
 logger = get_logger(__name__)
@@ -85,24 +87,21 @@ def rag_params_get(request: Request, _admin: Annotated[str, Depends(require_admi
 
 @router.post("/settings/rag")
 async def rag_params_set(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    body = await request.json() if await request.body() else {}
+    body = await read_body(request, RagSettingsRequest)
+    if isinstance(body, JSONResponse):
+        return body
     errors: list[str] = []
-    updates: dict[str, Any] = {}
+    updates: dict[str, float] = {}
 
-    for key, raw in body.items():
+    for key, raw in body.root.items():
         if key not in _RAG_LIMITS:
             errors.append(f"Unknown parameter: {key!r}")
             continue
         meta = _RAG_LIMITS[key]
-        try:
-            value = meta["type"](raw)
-        except (TypeError, ValueError):
-            errors.append(f"{key}: cannot convert {raw!r} to {meta['type'].__name__}")
+        if not (meta["min"] <= raw <= meta["max"]):
+            errors.append(f"{key}: {raw} out of range [{meta['min']}, {meta['max']}]")
             continue
-        if not (meta["min"] <= value <= meta["max"]):
-            errors.append(f"{key}: {value} out of range [{meta['min']}, {meta['max']}]")
-            continue
-        updates[key] = value
+        updates[key] = meta["type"](raw)
 
     if errors:
         return JSONResponse({"success": False, "errors": errors}, status_code=400)

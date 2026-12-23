@@ -6,7 +6,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 
 from ..models import ContributionRequest, UuidId
 from ..security_fastapi import require_admin_dep
@@ -15,6 +14,7 @@ from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ._authz import deny as _deny
 from ._authz import require_caller
+from ._body import read_body
 from ._services import contributions_service
 
 logger = get_logger(__name__)
@@ -35,16 +35,15 @@ async def contribute(
     # Admin, not ws:owner: any user can create a workspace and own it, so an owner-only
     # guard would let anyone publish into the tier every workspace reads.
     # An admin passes the owner check anyway.
-    data = await request.json() if await request.body() else {}
+    body = await read_body(
+        request,
+        ContributionRequest,
+        {"document_ids": "document_ids must be a list of 1 to 100 document ids"},
+    )
+    if isinstance(body, JSONResponse):
+        return body
     try:
-        payload = ContributionRequest(**data)
-    except (ValidationError, TypeError):
-        return JSONResponse(
-            {"success": False, "message": "document_ids must be a list of 1 to 100 document ids"},
-            status_code=400,
-        )
-    try:
-        contributed = contributions.contribute(workspace_id, payload.document_ids, admin_id)
+        contributed = contributions.contribute(workspace_id, body.document_ids, admin_id)
         return {"success": True, "contributed": contributed}
     except ServiceError as exc:
         return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)

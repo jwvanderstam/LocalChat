@@ -99,6 +99,13 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **A malformed request body is refused, not a server error.** Broken JSON answered 500 on 25
+  routes, login included, and a list or a value of the wrong type did on 14. Each now gets a 400
+  whose `message` names the field. For an API client, refusals from the feedback and conversation
+  routes carry `success` and `message` instead of `error`; `limit` and `sync_interval` must be at
+  least 1, and a member's `user_id` a UUID; a workspace cannot be renamed to nothing; and an
+  update ignores a field sent as `null`. A webhook secret with a letter outside ASCII, which
+  also answered 500, is now compared like any other.
 - **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
 - **`eval_answers.py run` records a failure when the embedding model does not answer.** It
   counted the question as a passage that search had missed.

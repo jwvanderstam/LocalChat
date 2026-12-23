@@ -316,8 +316,8 @@ class TestFeedbackBodyIsTyped:
         app, client = _make_fastapi_app()
         resp = client.post("/api/feedback", json=body)
         field = next(k for k in body if k != "rating")
-        assert (resp.status_code, resp.json(), app.state.db.conversations.method_calls,
-                app.state.db.feedback.insert.called) == (400, {"error": f"{field} is invalid"}, [], False)
+        assert (resp.status_code, resp.json()["message"].split(":")[0], app.state.db.conversations.method_calls,
+                app.state.db.feedback.insert.called) == (400, field, [], False)
 
     def test_well_formed_ids_reach_the_insert(self):
         """The control: a model refusing every body would pass the test above."""

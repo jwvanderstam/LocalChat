@@ -18,16 +18,18 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as _StarletteUploadFile
 
 from .. import config
+from ..models import RetrievalTestRequest, SearchTextRequest
 from ..security_fastapi import get_current_user_id, limiter, require_admin_dep
 from ..services.documents import DocumentsService
 from ..services.errors import ServiceError
 from ..utils.file_validation import validate_file_content
 from ..utils.logging_config import get_logger
 from ..utils.logging_config import sanitize_log_value as _slv
-from ..utils.sanitization import sanitize_filename, validate_path
+from ..utils.sanitization import sanitize_filename, sanitize_query, validate_path
 from ..utils.scope import Scope
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import deny as _deny
+from ._body import read_body
 from ._services import documents_service
 
 if TYPE_CHECKING:
@@ -279,18 +281,10 @@ async def api_test_retrieval(request: Request) -> Any:
     denied = _deny(request, None, "viewer")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    query = data.get("query", "").strip()
-    if not query:
-        return JSONResponse({"success": False, "message": "Query required"}, status_code=400)
-    if len(query) > 1000:
-        return JSONResponse({"success": False, "message": "Query too long"}, status_code=400)
-
-    try:
-        from ..utils.sanitization import sanitize_query
-        query = sanitize_query(query)
-    except ImportError:
-        pass
+    body = await read_body(request, RetrievalTestRequest)
+    if isinstance(body, JSONResponse):
+        return body
+    query = sanitize_query(body.query)
 
     try:
         doc_processor = request.app.state.doc_processor
@@ -333,14 +327,12 @@ async def api_search_text(request: Request, documents: Documents) -> Any:
     denied = _deny(request, None, "viewer")
     if denied:
         return denied
-    data = await request.json() if await request.body() else {}
-    search_text = data.get("search_text", "").strip()
-    limit = data.get("limit", 10)
-    if not search_text:
-        return JSONResponse({"success": False, "message": "search_text required"}, status_code=400)
+    body = await read_body(request, SearchTextRequest)
+    if isinstance(body, JSONResponse):
+        return body
     try:
-        results = documents.search_text(search_text, limit, get_scope(request))
-        return {"success": True, "search_text": search_text, "count": len(results), "results": results}
+        results = documents.search_text(body.search_text, body.limit, get_scope(request))
+        return {"success": True, "search_text": body.search_text, "count": len(results), "results": results}
     except Exception:
         logger.exception("Error searching text")
         return JSONResponse({"success": False, "message": "Search failed"}, status_code=500)
