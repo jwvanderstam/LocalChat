@@ -40,7 +40,6 @@ def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
         cfg.app_state.get_active_model.return_value = "llama3.2"
         for c in (cfg, chat_cfg):
             c.WEB_SEARCH_ENABLED = False
-            c.MCP_ENABLED = False
             c.QUERY_PLANNER_ENABLED = False
             c.LONG_TERM_MEMORY_ENABLED = False
         resp = client.post(

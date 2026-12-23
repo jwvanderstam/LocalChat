@@ -47,7 +47,7 @@ real model does is the evaluation scripts' job, not the suite's: `scripts/eval_r
 
 ### End-to-end, through a browser
 
-`tests/e2e/` drives eight paths in Chromium: the golden path — sign in, upload, ask, cited
+`tests/e2e/` drives ten paths in Chromium: the golden path — sign in, upload, ask, cited
 answer — and QP-7's access paths around it (sign-out, workspace switching, user creation, a
 viewer, a workspace API key; see `.claude/rules/testing.md`). It starts its own LocalChat, so nothing needs to be running first except PostgreSQL:
 
@@ -95,9 +95,7 @@ than the settings UI. It is a ruleset, not a branch protection rule.
 Every other job except `repo-hygiene` starts only after `unit-tests` passes, saving CI
 minutes when the unit tests already fail.
 
-`e2e` was held out of the required set until 2026-10-30, because a browser flake blocks
-every merge; it joined after more than 20 consecutive green runs on `main`. Read a red run
-before rerunning it.
+Read a red `e2e` run before rerunning it.
 
 ## Writing new integration tests
 

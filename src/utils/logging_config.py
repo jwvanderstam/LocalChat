@@ -315,6 +315,7 @@ def _build_syslog_handler(address: str, protocol: str) -> logging.Handler:
 _NOISY_THIRD_PARTY = (
     "httpx",
     "httpcore",
+    "mcp",
     "huggingface_hub",
     "sentence_transformers",
     "urllib3",

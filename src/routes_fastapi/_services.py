@@ -17,6 +17,7 @@ from ..services.conversations import ConversationsService
 from ..services.documents import DocumentsService
 from ..services.feedback import FeedbackService
 from ..services.memories import MemoriesService
+from ..services.search import SearchService
 from ..services.users import UsersService
 from ..services.workspaces import WorkspacesService
 
@@ -56,6 +57,10 @@ def memories_service(request: Request) -> MemoriesService:
 
 def oauth_accounts_service(request: Request) -> OAuthAccountsService:
     return OAuthAccountsService(request.app.state.db)
+
+
+def search_service(request: Request) -> SearchService:
+    return SearchService(request.app.state.doc_processor)
 
 
 def users_service(request: Request) -> UsersService:

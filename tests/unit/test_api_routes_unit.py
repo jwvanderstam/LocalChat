@@ -84,7 +84,6 @@ def _config_patch(active_model="llama3.2"):
              patch("src.services.chat.config") as chat_cfg:
             cfg.app_state.get_active_model.return_value = active_model
             cfg.WEB_SEARCH_ENABLED = False
-            cfg.MCP_ENABLED = False
             cfg.QUERY_PLANNER_ENABLED = False
             cfg.LONG_TERM_MEMORY_ENABLED = False
             cfg.TOOL_CALLING_ENABLED = False
@@ -93,7 +92,6 @@ def _config_patch(active_model="llama3.2"):
             cfg.DEFAULT_TEMPERATURE = 0.7
             # chat.py reads from its own config reference
             chat_cfg.WEB_SEARCH_ENABLED = False
-            chat_cfg.MCP_ENABLED = False
             chat_cfg.QUERY_PLANNER_ENABLED = False
             chat_cfg.LONG_TERM_MEMORY_ENABLED = False
             chat_cfg.TOOL_CALLING_ENABLED = False
@@ -335,7 +333,6 @@ class TestApiStatus:
             with patch("src.services.chat.check_ollama_live", return_value=True):
                 with patch("src.routes_fastapi.api_routes.config") as cfg:
                     cfg.app_state.get_active_model.return_value = active_model
-                    cfg.MCP_ENABLED = False
                     cfg.LONG_TERM_MEMORY_ENABLED = False
                     resp = client.get("/api/status")
         return resp

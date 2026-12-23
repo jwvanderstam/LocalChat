@@ -72,6 +72,8 @@ on the `Authorization` header.
 **You do not send `X-Workspace-ID`.** The key already names its workspace, and that
 value wins over anything the client sends — see below.
 
+The same key lets an AI assistant search the workspace over [MCP](MCP.md).
+
 ## What a key can and cannot do
 
 | | |
@@ -109,8 +111,8 @@ Clark-Wilson soft-delete, so the audit trail survives the credential.
 the practical way to spot a key nothing uses any more.
 
 A key keeps working when its creator changes their password. Settings → Account then lists
-the live keys they created, so they can revoke any they do not recognise. Revoking needs ownership of the workspace;
-without it, ask an owner or an admin.
+the live keys they created, so they can revoke any they do not recognise. Revoking needs
+ownership of the workspace; without it, ask an owner or an admin.
 
 ## Wiring an n8n → Discord bridge
 

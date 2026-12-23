@@ -44,15 +44,13 @@ def _admin_dsn() -> dict[str, Any]:
 _PROBE = """
 import json
 import psycopg
-from src.app_bootstrap import _drop_to_app_identity, _run_alembic_migrations
+from src.app_bootstrap import _drop_to_app_identity
 from src.db import Database
 from src.utils.scope import ALL_WORKSPACES
 
 db = Database()
 ok, msg = db.initialize()
 assert ok, msg
-_run_alembic_migrations()
-db.ensure_scoped_role()
 _drop_to_app_identity(db)
 
 out = {}

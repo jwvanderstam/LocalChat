@@ -218,11 +218,8 @@ which follows `APP_ENV`:
 | `production` | INFO | ~3 MB/day | about a week |
 | anything else | DEBUG | ~30 MB/day | **under a day** |
 
-Those figures were measured on 2026-08-21, and the tenfold gap was third-party DEBUG
-chatter — the `markdown` library alone emitted ~1275 records per boot. Since 2026-08-22
-(#301) the noisiest libraries are held at `LOG_THIRD_PARTY_LEVEL` (default `WARNING`)
-whatever `APP_ENV` says, so the gap is now mostly application DEBUG and smaller than the
-table shows. The container image pins `APP_ENV=production`; the DEBUG row applies to a
+The figures are rough, and the DEBUG row is an upper bound: the noisiest libraries are held at
+`LOG_THIRD_PARTY_LEVEL` (default `WARNING`) whatever `APP_ENV` says. The container image pins `APP_ENV=production`; the DEBUG row applies to a
 host run or an override.
 
 Measure your own rate rather than trusting the table — the sizes and timestamps give it
@@ -300,7 +297,6 @@ All values are `.env` overrides (see `.env.example`), sized by default for a
 | `app` | `3g` | 8 |
 | `db` | `2g` | 4 |
 | `redis` | `512m` | 2 |
-| `mcp-*` | `512m` | 2 |
 
 Limits are ceilings, not allocations — a container only uses what it needs.
 
@@ -418,9 +414,6 @@ flag; a superuser owner, as in the shipped compose, bypasses them as Postgres al
 set its password, as it already does for `localchat_scoped`. The boot refuses a
 `localchat_app` that exists with superuser, `BYPASSRLS`, `CREATEROLE` or `CREATEDB`, instead
 of serving requests as it.
-
-**Not covered yet:** the MCP servers (`--profile mcp`, off by default) still connect as
-`PG_USER`.
 
 ## Routine Maintenance
 
