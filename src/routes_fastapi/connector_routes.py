@@ -88,7 +88,7 @@ def get_connector(connector_id: UuidId, request: Request, connectors: Connectors
     authorise(request, None, "owner")
     connector = connectors.get(connector_id, get_scope(request))
     if connector is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "connector": connector}
 
 
@@ -98,12 +98,12 @@ async def update_connector(connector_id: UuidId, request: Request, connectors: C
     body = await read_body(request, UpdateConnectorRequest)
     fields = body.model_dump(exclude_none=True)
     if not fields:
-        return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
+        raise ServiceError(400, "No valid fields provided")
     connector = connectors.update(
         connector_id, fields, get_scope(request), require_admin=_admin_check(request)
     )
     if connector is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "connector": connector}
 
 
@@ -115,15 +115,10 @@ def purge_connector(
 ) -> Any:
     purged = connectors.purge(connector_id)
     if not purged:
-        return JSONResponse(
-            {
-                "success": False,
-                "message": (
-                    "Connector cannot be purged: it has active synced documents. "
-                    "Soft-delete those documents first."
-                ),
-            },
-            status_code=409,
+        raise ServiceError(
+            409,
+            "Connector cannot be purged: it has active synced documents. "
+            "Soft-delete those documents first.",
         )
     return {"success": True}
 
@@ -132,7 +127,7 @@ def purge_connector(
 def delete_connector(connector_id: UuidId, request: Request, connectors: Connectors) -> Any:
     authorise(request, None, "owner")
     if not connectors.retire(connector_id, get_current_user_id(request), get_scope(request)):
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True}
 
 
@@ -142,14 +137,14 @@ def trigger_sync(connector_id: UuidId, request: Request, connectors: Connectors)
     # The registry holds every workspace's connectors, so it cannot answer whose this
     # one is.
     if connectors.get(connector_id, get_scope(request)) is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     connector_instance = request.app.state.connector_registry.get(connector_id)
     if connector_instance is None:
-        return JSONResponse({"success": False, "message": "Connector not found or not loaded"}, status_code=404)
+        raise ServiceError(404, "Connector not found or not loaded")
 
     sync_worker = getattr(request.app.state, "sync_worker", None)
     if sync_worker is None:
-        return JSONResponse({"success": False, "message": "Sync worker not running"}, status_code=503)
+        raise ServiceError(503, "Sync worker not running")
 
     def _run() -> None:
         sync_worker._sync_one(connector_instance)
@@ -166,7 +161,7 @@ def sync_history(
     limit = min(limit, 100)
     history = connectors.sync_history(connector_id, limit, get_scope(request))
     if history is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "history": history}
 
 
@@ -178,10 +173,10 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
     # One answer for every refusal before the secret is proven: a missing connector, one
     # of another type, and a wrong secret all read as 403, so an anonymous caller cannot
     # learn which ids exist or which of them are webhooks.
-    forbidden = JSONResponse({"success": False, "message": "Forbidden"}, status_code=403)
+    forbidden = ServiceError(403, "Forbidden")
     connector = connectors.get(connector_id, ALL_WORKSPACES)
     if connector is None or connector.get("connector_type") != "webhook":
-        return forbidden
+        raise forbidden
 
     # Mandatory, not "checked when present". This endpoint is public — it has to be,
     # since the caller is an external system with no session — so the secret is the
@@ -194,21 +189,21 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
             "[Webhook] Connector has no secret configured; refusing the delivery. "
             "Set one on the connector."
         )
-        return forbidden
+        raise forbidden
     # Bytes, because compare_digest raises on text outside ASCII. Starlette decodes headers
     # as latin-1, so encoding back gives the bytes that were sent.
     provided = request.headers.get("X-LocalChat-Secret", "").encode("latin-1")
     if not hmac.compare_digest(provided, secret.encode()):
         logger.warning("[Webhook] Bad secret for connector")
-        return forbidden
+        raise forbidden
 
     instance = request.app.state.connector_registry.get(connector_id)
     if instance is None:
-        return JSONResponse({"success": False, "message": "Connector not active"}, status_code=503)
+        raise ServiceError(503, "Connector not active")
 
     body = await read_body(request, WebhookEventRequest)
     errors = instance.push_event(body.model_dump(exclude_none=True))
     if errors:
-        return JSONResponse({"success": False, "message": "; ".join(errors)}, status_code=400)
+        raise ServiceError(400, "; ".join(errors))
 
     return {"success": True, "message": "Event queued"}

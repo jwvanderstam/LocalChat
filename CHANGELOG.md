@@ -79,7 +79,7 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 - **Search understands Dutch much better: the embedding model is now Qwen3** (`qwen3-embedding:0.6b`,
   was `nomic-embed-text`). On 120 questions about public Dutch documents the passage with the
-  answer reached the model 33 times instead of 9; on 144 English questions, 97 instead of 88.
+  answer reached the model 32 times instead of 9; on 144 English questions, 95 instead of 88.
   Every stored vector now names the model that made it, and search compares only vectors of the
   same model. After a change of model, stored documents and memories are embedded again in the
   background, with the progress in the status bar. LocalChat no longer uses another installed
@@ -90,8 +90,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Refusals and failures are answered in one place.** Every route returned its own refusals, and
   most caught every exception to answer a 500. Now a refusal is raised and one handler answers it,
   so a route cannot go on after one. Status codes are unchanged. A failure now always reads
-  "Internal server error"; some routes said "Failed to ...". An uncaught one also carries the
-  security headers, which it did not before.
+  "Internal server error"; some routes said "Failed to ...". Outside chat, the reason is always in
+  `message`; conversations, ratings and `/api/metrics.json` had it in `error`, which is gone. An uncaught one also carries the security headers, which it did not before.
+  A chunked body over the limit is answered with a 413; it used to be a 500.
 - **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
   services and the database (ADR-7). It found retrieval and the tools importing the plugin
   package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the

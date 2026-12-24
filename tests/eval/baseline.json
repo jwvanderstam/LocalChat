@@ -3,7 +3,7 @@
   "metrics": {
     "recall@1": 0.65,
     "recall@5": 1.0,
-    "mrr": 0.816667
+    "mrr": 0.825
   },
   "settings": {
     "TOP_K_RESULTS": 30,

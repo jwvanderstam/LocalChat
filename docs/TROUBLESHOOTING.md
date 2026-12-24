@@ -1,8 +1,5 @@
 # Troubleshooting Guide
 
-> Verified against the code and `docker-compose.yml` at `a04da4d` on 2026-11-10. Entries that
-> record an incident (a date, a run, a build) are dated observations, not re-checked.
-
 Common issues and their solutions when running LocalChat.
 
 ---

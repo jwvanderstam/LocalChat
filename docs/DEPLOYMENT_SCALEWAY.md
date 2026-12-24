@@ -201,7 +201,7 @@ model is pulled through LocalChat.
 
 ```bash
 bash scripts/scaleway/deploy_embeddings.sh
-python scripts/scaleway/verify_deployment.py <endpoint> --pull-model nomic-embed-text
+python scripts/scaleway/verify_deployment.py <endpoint> --pull-model qwen3-embedding:0.6b
 ```
 
 `verify_deployment.py` signs in, uploads a document and finds it again with a question that
@@ -215,7 +215,7 @@ EMB_INSTANCE_NAME=localchat-gpu EMB_TYPE=L4-1-24G \
 EMB_IMAGE=ubuntu_noble_gpu_os_13_nvidia bash scripts/scaleway/deploy_embeddings.sh
 ```
 
-Pull `nomic-embed-text` and a chat model such as `llama3.1:8b` through LocalChat, and make the
+Pull `qwen3-embedding:0.6b` and a chat model such as `llama3.1:8b` through LocalChat, and make the
 chat model active on the Models page. It is good enough when the first word comes within five
 seconds and the answer uses the document. Then delete the CPU machine.
 

@@ -76,7 +76,7 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/connectors/` | Document sources: local folder, webhook |
 | `src/cache/` | Multi-backend caching with TTLs |
 
-Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
+Module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 
 **Config** (`src/config.py`): every parameter loads from `.env` there, and nowhere else
 calls `os.getenv`. Read the defaults from that file or from
@@ -104,7 +104,7 @@ Full rules across 5 files in `.claude/rules/` (the plugin rules are under "Plugi
 - FastAPI routes: use `TestClient` from `fastapi.testclient` with a minimal mounted app.
 
 **File map** → [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
-- Full module index. Update it in the same commit when adding or removing a file.
+- Module index for `src/`, `static/js/` and `scripts/`. Update it in the same commit when adding or removing one.
 
 ---
 

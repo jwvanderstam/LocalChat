@@ -1,7 +1,5 @@
 # Workspace API Keys — a workspace as a chatbot endpoint
 
-> Verified against the code at `ff034d1` on 2026-10-03.
-
 A workspace can be addressed programmatically by a key scoped to that workspace: a
 Discord bridge through n8n, a Slack app, a scheduled report, a CLI. The key is the
 principal — **not a user account borrowed by a machine**.

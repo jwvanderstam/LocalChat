@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from .. import config
 from ..models import ModelDeleteRequest, ModelPullRequest, ModelRequest
 from ..security_fastapi import limiter, require_admin_dep
+from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import sanitize_model_name
 from ._body import read_body
@@ -116,7 +117,7 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
 
     success, models = request.app.state.ollama_client.list_models()
     if not success:
-        return JSONResponse({"success": False, "message": "Failed to list models"}, status_code=503)
+        raise ServiceError(503, "Failed to list models")
 
     model_names = [m["name"] for m in models]
     resolved = _resolve_model_name(model_name, model_names)
@@ -153,10 +154,7 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
             logger.warning("Could not unload previous model %s: %s", previous, exc)
 
     if not saved:
-        return JSONResponse(
-            {"success": False, "message": f"{resolved} is active but could not be saved: a restart undoes it"},
-            status_code=500,
-        )
+        raise ServiceError(500, f"{resolved} is active but could not be saved: a restart undoes it")
     return {"success": True, "model": resolved, "unloaded": unloaded}
 
 
@@ -193,7 +191,7 @@ async def delete_model(request: Request, _admin: Annotated[str, Depends(require_
 
     success, message = request.app.state.ollama_client.delete_model(model_name)
     if not success:
-        return JSONResponse({"success": False, "message": f"Failed to delete model: {message}"}, status_code=400)
+        raise ServiceError(400, f"Failed to delete model: {message}")
     return {"success": True, "message": message}
 
 
@@ -205,7 +203,7 @@ async def unload_model(request: Request, _admin: Annotated[str, Depends(require_
 
     success, message = request.app.state.ollama_client.unload_model(model_name)
     if not success:
-        return JSONResponse({"success": False, "message": f"Failed to unload model: {message}"}, status_code=400)
+        raise ServiceError(400, f"Failed to unload model: {message}")
     return {"success": True, "message": message}
 
 

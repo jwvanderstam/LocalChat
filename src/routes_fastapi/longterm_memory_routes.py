@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
 
 from .. import config
 from ..models import ExtractMemoriesRequest, UuidId
 from ..security_fastapi import get_current_user_id
+from ..services.errors import ServiceError
 from ..services.memories import MemoriesService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
@@ -42,11 +42,11 @@ async def extract_memories(request: Request, memories_svc: Memories) -> Any:
     app = request.app
 
     if not app.state.startup_status.get("database", False):
-        return JSONResponse({"success": False, "message": "Database not available"}, status_code=503)
+        raise ServiceError(503, "Database not available")
 
     active_model = config.app_state.get_active_model()
     if not active_model:
-        return JSONResponse({"success": False, "message": "No active model"}, status_code=400)
+        raise ServiceError(400, "No active model")
 
     counts = await memories_svc.extract(
         limit, get_scope(request), active_model, app.state.ollama_client
@@ -59,7 +59,7 @@ def delete_memory(memory_id: UuidId, request: Request, memories_svc: Memories) -
     authorise(request, None, "editor")
     deleted = memories_svc.retire(memory_id, get_current_user_id(request), get_scope(request))
     if not deleted:
-        return JSONResponse({"success": False, "message": "Memory not found"}, status_code=404)
+        raise ServiceError(404, "Memory not found")
     return {"success": True}
 
 
