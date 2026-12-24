@@ -107,10 +107,11 @@ def _config_patch(active_model="llama3.2"):
 
 class TestParseChatRequest:
     def _parse(self, data):
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
         with patch("src.services.chat.config") as cfg:
             cfg.WEB_SEARCH_ENABLED = True
-            return parse_chat_request(data)
+            return parse_chat_request(ChatRequest.model_validate(data))
 
     def test_valid_minimal_request(self):
         result = self._parse({"message": "hello"})
@@ -122,10 +123,11 @@ class TestParseChatRequest:
         assert result["use_rag"] is False
 
     def test_enhance_disabled_when_web_search_disabled(self):
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
         with patch("src.services.chat.config") as cfg:
             cfg.WEB_SEARCH_ENABLED = False
-            result = parse_chat_request({"message": "q", "enhance": True})
+            result = parse_chat_request(ChatRequest.model_validate({"message": "q", "enhance": True}))
         assert result["enhance"] is False
 
     def test_model_override_passed_through(self):

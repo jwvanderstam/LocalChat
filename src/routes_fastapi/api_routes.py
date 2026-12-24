@@ -7,11 +7,11 @@ from collections.abc import AsyncGenerator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import ValidationError
+from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from .. import config, exceptions
+from ..models import ChatRequest
 from ..security_fastapi import (
     check_knowledge_scope_access,
     check_workspace_access,
@@ -20,6 +20,7 @@ from ..security_fastapi import (
     require_auth,
 )
 from ..services import chat
+from ..services.errors import ServiceError
 from ..utils.caller import RequestCaller, bind_request_caller, reset_request_caller
 from ..utils.logging_config import get_logger
 from ..utils.scope import (
@@ -29,14 +30,13 @@ from ..utils.scope import (
 )
 from ..utils.workspace import get_caller, get_scope, get_workspace_id
 from ._authz import authorise, authorise_additional
+from ._body import read_body
 from ._services import chat_service
 
 router = APIRouter()
 
 Chat = Annotated[chat.ChatService, Depends(chat_service)]
 logger = get_logger(__name__)
-
-_ERR_INVALID_JSON = "Request body must be valid JSON"
 
 # The fences format_context_for_llm and format_web_context put around retrieved text
 # mean something only if the model is told what they mean. This reduces the risk of an
@@ -274,111 +274,81 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
     return response
 
 
-def _json_object(body: bytes) -> dict[str, Any] | None:
-    """The body as a JSON object, or None when it is empty, not JSON, or not an object."""
-    if not body:
-        return None
-    try:
-        data = json.loads(body)
-    except (ValueError, RecursionError):  # not JSON, not UTF-8, or nested past the parser
-        return None
-    return data if isinstance(data, dict) else None
-
-
 @router.post("/chat")
 @limiter.limit(config.RATELIMIT_CHAT)
 async def api_chat(request: Request, chat_svc: Chat) -> Any:
     authorise(request, None, "viewer")
-    try:
-        data = _json_object(await request.body())
-        if data is None:
-            return JSONResponse({"error": "BadRequest", "success": False, "message": _ERR_INVALID_JSON}, status_code=400)
+    fields = chat.parse_chat_request(await read_body(request, ChatRequest))
 
-        try:
-            fields = chat.parse_chat_request(data)
-        except ImportError:
-            logger.exception("Failed to import required modules")
-            return JSONResponse({"success": False, "message": "Server configuration error"}, status_code=500)
+    # The guard above authorised the request's own workspace only. These reach
+    # document and memory retrieval, so each must be authorised the same way.
+    authorise_additional(request, fields["additional_workspace_ids"], "viewer")
+    tier_denial = check_knowledge_scope_access(request, fields["knowledge_scope"])
+    if tier_denial:
+        raise ServiceError(*tier_denial)
+    # Refused before retrieval, as another workspace's object is everywhere else: the
+    # turn would be appended to that conversation, and memory extraction then reads
+    # it as that workspace's user speaking.
+    if fields["conversation_id"] and not await run_in_threadpool(
+        chat_svc.conversation_visible, fields["conversation_id"], get_scope(request)
+    ):
+        raise ServiceError(404, "Conversation not found")
 
-        # The guard above authorised the request's own workspace only. These reach
-        # document and memory retrieval, so each must be authorised the same way.
-        authorise_additional(request, fields["additional_workspace_ids"], "viewer")
-        tier_denial = check_knowledge_scope_access(request, fields["knowledge_scope"])
-        if tier_denial:
-            code, message = tier_denial
-            return JSONResponse({"success": False, "message": message}, status_code=code)
-        # Refused before retrieval, as another workspace's object is everywhere else: the
-        # turn would be appended to that conversation, and memory extraction then reads
-        # it as that workspace's user speaking.
-        if fields["conversation_id"] and not await run_in_threadpool(
-            chat_svc.conversation_visible, fields["conversation_id"], get_scope(request)
-        ):
-            return JSONResponse({"success": False, "message": "Conversation not found"}, status_code=404)
+    active_model = config.app_state.get_active_model()
+    if not active_model:
+        raise ServiceError(400, "No active model set. Please select a model first.")
 
-        active_model = config.app_state.get_active_model()
-        if not active_model:
-            return JSONResponse({"error": "NoModelConfigured", "message": "No active model set. Please select a model first."}, status_code=400)
+    logger.info(
+        "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, %d characters",
+        fields["use_rag"], fields["enhance"], len(fields["message"]),
+    )
 
-        logger.info(
-            "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, %d characters",
-            fields["use_rag"], fields["enhance"], len(fields["message"]),
-        )
+    app_state = request.app.state
+    # scope for what the request may read; workspace_id for where its messages
+    # are written. They differ only for an admin who named no workspace.
+    scope = get_scope(request)
+    workspace_id = get_workspace_id(request)
+    plan, memory_context = await chat_svc.plan_and_memory(fields, active_model, scope)
 
-        app_state = request.app.state
-        # scope for what the request may read; workspace_id for where its messages
-        # are written. They differ only for an admin who named no workspace.
-        scope = get_scope(request)
-        workspace_id = get_workspace_id(request)
-        plan, memory_context = await chat_svc.plan_and_memory(fields, active_model, scope)
+    messages = [{"role": m.get("role", "user"), "content": m.get("content", "")} for m in fields["chat_history"]]
 
-        messages = [{"role": m.get("role", "user"), "content": m.get("content", "")} for m in fields["chat_history"]]
+    chunks_retrieved_ref = [0]
+    # Sync psycopg, a sync httpx embedding call and cross-encoder inference. Called
+    # inline in an async route it holds the event loop for the whole retrieval, so
+    # one slow query stalls every other request — including SSE streams mid-flight.
+    # Per ADR-2 the threadpool is the final answer here, not a stopgap.
+    local_ctx, web_ctx, sources = await run_in_threadpool(
+        chat_svc.contexts,
+        fields, chunks_retrieved_ref,
+        plan=plan, scope=scope,
+        additional_workspace_ids=fields.get("additional_workspace_ids") or None,
+        source_ids=fields.get("active_source_ids") or None,
+    )
 
-        chunks_retrieved_ref = [0]
-        # Sync psycopg, a sync httpx embedding call and cross-encoder inference. Called
-        # inline in an async route it holds the event loop for the whole retrieval, so
-        # one slow query stalls every other request — including SSE streams mid-flight.
-        # Per ADR-2 the threadpool is the final answer here, not a stopgap.
-        local_ctx, web_ctx, sources = await run_in_threadpool(
-            chat_svc.contexts,
-            fields, chunks_retrieved_ref,
-            plan=plan, scope=scope,
-            additional_workspace_ids=fields.get("additional_workspace_ids") or None,
-            source_ids=fields.get("active_source_ids") or None,
-        )
+    active_model, routed_rationale = chat.apply_model_override(fields, active_model)
+    messages, final_message = _build_context_prompt(
+        fields["message"], local_ctx, web_ctx, messages, fields["use_rag"], fields["enhance"],
+        memory_context=memory_context,
+    )
+    messages.append(_build_user_message(final_message, fields["images"]))
 
-        active_model, routed_rationale = chat.apply_model_override(fields, active_model)
-        messages, final_message = _build_context_prompt(
-            fields["message"], local_ctx, web_ctx, messages, fields["use_rag"], fields["enhance"],
-            memory_context=memory_context,
-        )
-        messages.append(_build_user_message(final_message, fields["images"]))
+    conversation_id, _msg_id = await run_in_threadpool(
+        chat.persist_user_message,
+        app_state, fields["conversation_id"], fields["message"],
+        plan=plan, workspace_id=workspace_id, scope=scope,
+    )
 
-        conversation_id, _msg_id = await run_in_threadpool(
-            chat.persist_user_message,
-            app_state, fields["conversation_id"], fields["message"],
-            plan=plan, workspace_id=workspace_id, scope=scope,
-        )
+    tool_executor = None if (local_ctx or web_ctx) else chat.get_tool_executor(app_state)
 
-        tool_executor = None if (local_ctx or web_ctx) else chat.get_tool_executor(app_state)
-
-        return StreamingResponse(
-            _generate_sse(
-                plan, tool_executor, active_model, app_state, messages, fields,
-                sources, conversation_id, routed_rationale,
-                scope, get_caller(request),
-            ),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    except ValidationError as exc:
-        # include_context=False drops the originating ValueError object, which is not
-        # JSON-serialisable: rendering it would raise TypeError inside this handler and
-        # answer 500 instead of 422. include_url drops a docs link of no use here.
-        details = exc.errors(include_context=False, include_url=False)
-        return JSONResponse({"error": "ValidationError", "success": False, "message": "Invalid request", "details": details}, status_code=422)
-    except exceptions.LocalChatException as exc:
-        return JSONResponse({"success": False, "message": exc.message}, status_code=500)
+    return StreamingResponse(
+        _generate_sse(
+            plan, tool_executor, active_model, app_state, messages, fields,
+            sources, conversation_id, routed_rationale,
+            scope, get_caller(request),
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/plugins")
@@ -404,6 +374,6 @@ def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_
 def reload_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     from ..plugins.loader import plugin_loader
     if not config.PLUGINS_ENABLED:
-        return JSONResponse({"success": False, "message": "Plugin system is disabled"}, status_code=400)
+        raise ServiceError(400, "Plugin system is disabled")
     count = plugin_loader.reload_all()
     return {"success": True, "reloaded": count, "plugins": plugin_loader.list_plugins()}

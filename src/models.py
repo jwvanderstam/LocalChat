@@ -78,9 +78,8 @@ class DocumentSearch(BaseModel):
 
 class ChatRequest(BaseModel):
 
-    message: str = Field(
+    message: RequiredText = Field(
         ...,
-        min_length=1,
         max_length=5000,
         description="User's chat message"
     )
@@ -147,15 +146,8 @@ class ChatRequest(BaseModel):
         # Canonical only: ``uuid.UUID`` also accepts ``urn:uuid:`` and braced forms,
         # which Postgres refuses, and chat answered 500.
         if v is not None and not is_uuid_id(v):
-            raise ValueError('conversation_id must be a valid UUID')
+            raise ValueError('must be a valid UUID')
         return v
-
-    @field_validator('message')
-    @classmethod
-    def message_not_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError('Message cannot be empty or whitespace only')
-        return v.strip()
 
     @field_validator('history')
     @classmethod

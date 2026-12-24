@@ -91,11 +91,14 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   `OLLAMA_EMBEDDING_MODEL` from an `.env` that still names the old model. See
   [DEPLOYMENT](docs/DEPLOYMENT.md#upgrading-to-the-qwen3-embedding-model).
 - **Refusals and failures are answered in one place.** Every route returned its own refusals, and
-  most caught every exception to answer a 500. Now a refusal is raised and one handler answers it,
-  so a route cannot go on after one. Status codes are unchanged. A failure now always reads
-  "Internal server error"; some routes said "Failed to ...". Outside chat, the reason is always in
-  `message`; conversations, ratings and `/api/metrics.json` had it in `error`, which is gone. An uncaught one also carries the security headers, which it did not before.
-  A chunked body over the limit is answered with a 413; it used to be a 500.
+  most caught every exception to answer a 500. Now a refusal is raised and one handler answers
+  it, so a route cannot go on after one. The reason is always in `message`; conversations,
+  ratings and `/api/metrics.json` had it in `error`, which is gone. Status codes are unchanged
+  but for one: chat answers a refused field with a 400 whose `message` names the field, as every
+  route does, where it sent a 422 with `error` and `details`. A failure now always reads
+  "Internal server error"; some routes said "Failed to ...". An uncaught one also carries the
+  security headers, which it did not before. A chunked body over the limit is answered with a
+  413; it used to be a 500.
 - **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
   services and the database (ADR-7). It found retrieval and the tools importing the plugin
   package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the

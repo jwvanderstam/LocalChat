@@ -8,6 +8,7 @@ from typing import Any
 from starlette.concurrency import run_in_threadpool
 
 from .. import config, exceptions
+from ..models import ChatRequest
 from ..rag.retrieval import KnowledgeScope, RetrievalResult
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
@@ -44,10 +45,8 @@ def has_web_search_intent(message: str) -> bool:
     return any(phrase in lower for phrase in _WEB_INTENT_PHRASES)
 
 
-def parse_chat_request(data: dict[str, Any]) -> dict[str, Any]:
-    from ..models import ChatRequest
+def parse_chat_request(req: ChatRequest) -> dict[str, Any]:
     from ..utils.sanitization import sanitize_query
-    req = ChatRequest(**data)
     message = sanitize_query(req.message)
     enhance = (req.enhance or has_web_search_intent(message)) and config.WEB_SEARCH_ENABLED
     if enhance and not req.enhance:
@@ -255,7 +254,7 @@ def retrieve_contexts(
         except Exception as exc:
             # The exception's own text can quote the database, so it stays in the log.
             logger.exception("[RAG] Retrieval failed")
-            raise exceptions.SearchError("Your documents could not be searched.") from exc
+            raise ServiceError(500, "Your documents could not be searched.") from exc
 
     if fields["enhance"]:
         try:
