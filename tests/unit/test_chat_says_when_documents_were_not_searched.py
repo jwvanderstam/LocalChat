@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.exceptions import EmbeddingGenerationError, SearchError
+from src.exceptions import EmbeddingGenerationError
 from src.rag.cache import embedding_cache
 from src.rag.planner import QueryPlan
 from src.rag.retrieval import RetrievalResult, Retriever
@@ -70,10 +70,10 @@ def test_a_database_error_reaches_the_caller_without_its_text(plan):
     processor = MagicMock()
     processor.retrieve_context.side_effect = RuntimeError('relation "document_chunks" is locked')
 
-    with pytest.raises(SearchError) as refused:
+    with pytest.raises(ServiceError) as refused:
         chat.retrieve_contexts(FIELDS, processor, MagicMock(), [0], plan=plan, scope="ws-1")
 
-    assert refused.value.message == "Your documents could not be searched."
+    assert (refused.value.status_code, refused.value.message) == (500, "Your documents could not be searched.")
 
 
 def test_the_chat_route_returns_the_reason_and_generates_nothing():

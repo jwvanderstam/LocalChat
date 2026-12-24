@@ -81,8 +81,8 @@ def chat_service():
             patch("src.services.chat.retrieve_plan_and_memory", _fake_plan_and_memory), \
             patch("src.config.app_state") as app_state:
         app_state.get_active_model.return_value = "test-model"
-        svc.parse_chat_request.side_effect = lambda data: {
-            "message": data["message"], "use_rag": True, "enhance": False,
+        svc.parse_chat_request.side_effect = lambda req: {
+            "message": req.message, "use_rag": True, "enhance": False,
             "chat_history": [], "conversation_id": None, "images": None,
             "temperature": 0.7, "model_override": None,
             "additional_workspace_ids": None, "active_source_ids": None,

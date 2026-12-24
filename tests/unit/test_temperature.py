@@ -268,40 +268,46 @@ class TestParseChatRequest:
 
     def test_temperature_included_with_default(self):
         from src import config
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
-        fields = parse_chat_request({'message': 'hi', 'use_rag': False})
+        fields = parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'use_rag': False}))
         assert 'temperature' in fields
         assert fields['temperature'] == pytest.approx(config.DEFAULT_TEMPERATURE)
 
     def test_temperature_included_when_provided(self):
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
-        fields = parse_chat_request({'message': 'hi', 'use_rag': False, 'temperature': 1.2})
+        fields = parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'use_rag': False, 'temperature': 1.2}))
         assert fields['temperature'] == pytest.approx(1.2)
 
     def test_temperature_zero_passes_through(self):
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
-        fields = parse_chat_request({'message': 'hi', 'temperature': 0.0})
+        fields = parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'temperature': 0.0}))
         assert fields['temperature'] == pytest.approx(0.0)
 
     def test_temperature_boundary_max_passes_through(self):
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
-        fields = parse_chat_request({'message': 'hi', 'temperature': 2.0})
+        fields = parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'temperature': 2.0}))
         assert fields['temperature'] == pytest.approx(2.0)
 
     def test_temperature_out_of_range_raises(self):
         """Out-of-range temperature must bubble up as a validation error."""
         from pydantic import ValidationError
 
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
         with pytest.raises(ValidationError):
-            parse_chat_request({'message': 'hi', 'temperature': 3.0})
+            parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'temperature': 3.0}))
 
     def test_temperature_negative_raises(self):
         from pydantic import ValidationError
 
+        from src.models import ChatRequest
         from src.services.chat import parse_chat_request
         with pytest.raises(ValidationError):
-            parse_chat_request({'message': 'hi', 'temperature': -1.0})
+            parse_chat_request(ChatRequest.model_validate({'message': 'hi', 'temperature': -1.0}))
 
 
 # ============================================================================

@@ -16,6 +16,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import psycopg
 import pytest
@@ -47,9 +48,9 @@ def _alembic(command: str, dbname: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.fixture(scope="module")
-def migrated_database() -> Iterator[str]:
-    """An empty database of its own, taken to head by Alembic alone."""
+@contextmanager
+def _database_at(revision: str) -> Iterator[str]:
+    """An empty database of its own, taken to *revision* by Alembic alone."""
     dbname = f"tq5b_{uuid.uuid4().hex[:10]}"
     try:
         with psycopg.connect(**_admin_dsn(), autocommit=True) as conn:  # type: ignore[arg-type]
@@ -57,12 +58,18 @@ def migrated_database() -> Iterator[str]:
     except psycopg.Error as exc:
         pytest.skip(f"PostgreSQL is not available: {exc}")
     try:
-        result = _alembic("upgrade head", dbname)
+        result = _alembic(f"upgrade {revision}", dbname)
         assert result.returncode == 0, result.stderr
         yield dbname
     finally:
         with psycopg.connect(**_admin_dsn(), autocommit=True) as conn:  # type: ignore[arg-type]
             conn.execute(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)')
+
+
+@pytest.fixture(scope="module")
+def migrated_database() -> Iterator[str]:
+    with _database_at("head") as dbname:
+        yield dbname
 
 
 @pytest.mark.db
@@ -111,13 +118,14 @@ class TestTheUnusedTablesAreDropped:
             rows = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
         return {row[0] for row in rows}
 
-    def test_exactly_three_tables_go_even_when_they_hold_rows(self, migrated_database):
-        assert _alembic("downgrade 0025", migrated_database).returncode == 0
-        before = self._tables(migrated_database)
-        with psycopg.connect(**{**_admin_dsn(), "dbname": migrated_database}) as conn:  # type: ignore[arg-type]
-            conn.execute("INSERT INTO oauth_tokens (provider, access_token) VALUES ('google', 'x')")
-        assert _alembic("upgrade head", migrated_database).returncode == 0
-        assert before - self._tables(migrated_database) == {"oauth_tokens", "entities", "entity_relations"}
+    def test_exactly_three_tables_go_even_when_they_hold_rows(self):
+        """Never migrated past 0025, so a table dropped too many is still there to miss."""
+        with _database_at("0025") as dbname:
+            before = self._tables(dbname)
+            with psycopg.connect(**{**_admin_dsn(), "dbname": dbname}) as conn:  # type: ignore[arg-type]
+                conn.execute("INSERT INTO oauth_tokens (provider, access_token) VALUES ('google', 'x')")
+            assert _alembic("upgrade 0026", dbname).returncode == 0
+            assert before - self._tables(dbname) == {"oauth_tokens", "entities", "entity_relations"}
 
 
 @pytest.mark.db

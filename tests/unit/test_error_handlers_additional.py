@@ -34,15 +34,6 @@ class TestBadRequestHandler:
         data = response.json()
         assert 'error' in data or 'message' in data or 'detail' in data
 
-    def test_bad_request_has_error_field(self, client):
-        """Test bad request has error field."""
-        response = client.post('/api/chat',
-                              content=b"{invalid}",
-                              headers={'Content-Type': 'application/json'})
-
-        data = response.json()
-        assert 'error' in data or 'detail' in data
-
 
 class TestNotFoundHandler:
     """Test 404 Not Found handler."""

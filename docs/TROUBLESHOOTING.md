@@ -42,7 +42,7 @@ Set `DEFAULT_MODEL` and `OLLAMA_EMBEDDING_MODEL` in `.env` to match what you pul
 ### Chat refuses with "No active model set" while upload and retrieval work
 
 **Symptom:** every chat request ends with
-`{"error": "NoModelConfigured", "message": "No active model set. Please select a model first."}`
+`{"success": false, "message": "No active model set. Please select a model first."}`
 while documents ingest fine and retrieval finds them.
 
 **Cause:** only embedding models are installed. Ollama refuses to chat with one, so the

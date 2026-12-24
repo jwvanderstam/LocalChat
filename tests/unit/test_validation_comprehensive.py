@@ -76,7 +76,7 @@ class TestChatRequestValidation:
         with pytest.raises(PydanticValidationError) as exc_info:
             ChatRequest(message="   ")
 
-        assert "cannot be empty" in str(exc_info.value).lower() or "whitespace" in str(exc_info.value).lower()
+        assert [e["type"] for e in exc_info.value.errors()] == ["string_too_short"]
 
     def test_chat_request_invalid_history_format(self):
         """Should reject invalid history format."""

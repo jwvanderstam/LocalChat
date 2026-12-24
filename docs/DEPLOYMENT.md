@@ -198,12 +198,19 @@ git checkout <previous-tag>
 docker compose up -d --build
 ```
 
-Schema migrations are additive (`ADD COLUMN IF NOT EXISTS`), so an older application
-runs against a newer schema and logs a warning that it is newer. **One exception:** a version
-from before migration `0025` does not check which embedding model made a vector. Rolling back
-past it after the documents were embedded again makes search return nonsense without an error;
-restore the backup from before the upgrade instead, which loses whatever was added since. Alembic `downgrade` is **not** part of the supported
-path — see [MIGRATIONS.md](MIGRATIONS.md).
+An older application runs against a newer schema, and logs a warning or an error that it does
+not know the newest migration. Two migrations need care:
+
+- **`0025`, the embedding model.** An older version does not check which model made a vector.
+  Rolling back past it after the documents were embedded again makes search return nonsense
+  without an error; restore the backup from before the upgrade instead, which loses whatever was
+  added since.
+- **`0026`, three unused tables.** Their rows come back only from a backup. v3.9.0 makes the
+  tables again, empty, and the next upgrade leaves them. If someone connected a Google or
+  Microsoft account in between, its sign-in token stays too: run
+  `DROP TABLE entity_relations, entities, oauth_tokens` after upgrading.
+
+Alembic `downgrade` is **not** part of the supported path; see [MIGRATIONS.md](MIGRATIONS.md).
 
 ## The application image
 
