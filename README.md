@@ -129,8 +129,7 @@ If a port is taken (a native Ollama is the usual culprit), move it:
   to one workspace.
 - **Integrity.** Records other data points to are retired, never deleted; purging is a
   separate admin action with preconditions.
-- **Sources and plugins.** Connectors for local folders, SharePoint, OneDrive, Google Drive
-  and webhooks. Plugins add LLM tools and react to events through a manifest, services and
+- **Sources and plugins.** Connectors for local folders and webhooks. Plugins add LLM tools and react to events through a manifest, services and
   hooks; see [plugins/README.md](plugins/README.md).
 
 ## How it works

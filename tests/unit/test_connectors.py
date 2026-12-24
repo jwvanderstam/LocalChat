@@ -60,10 +60,6 @@ class TestLocalFolderConnector:
         c = self._make(str(tmp_path))
         assert c.validate_config() == []
 
-    def test_list_sources_empty_dir(self, tmp_path):
-        c = self._make(str(tmp_path))
-        assert c.list_sources() == []
-
     def test_a_folder_unreadable_for_one_poll_deletes_nothing(self, tmp_path):
         folder, away = tmp_path / "docs", tmp_path / "away"
         folder.mkdir()
@@ -151,7 +147,7 @@ class TestLocalFolderConnector:
     def test_a_file_that_vanishes_during_the_scan_does_not_hide_the_others(self, tmp_path):
         (tmp_path / "a.txt").write_text("a")
         (tmp_path / "gone.txt").symlink_to(tmp_path / "nowhere")
-        assert [s.filename for s in self._make(str(tmp_path)).list_sources()] == ["a.txt"]
+        assert [e.source.filename for e in self._make(str(tmp_path)).poll()] == ["a.txt"]
 
     def test_a_flat_scan_leaves_subfolders_out(self, tmp_path):
         (tmp_path / "a.txt").write_text("a")
@@ -159,20 +155,20 @@ class TestLocalFolderConnector:
         (tmp_path / "sub" / "b.txt").write_text("b")
         found = {
             recursive: sorted(
-                s.filename for s in LocalFolderConnector(
-                    {"path": str(tmp_path), "recursive": recursive}).list_sources()
+                e.source.filename for e in LocalFolderConnector(
+                    {"path": str(tmp_path), "recursive": recursive}).poll()
             )
             for recursive in (True, False)
         }
         assert found == {True: ["a.txt", "b.txt"], False: ["a.txt"]}
 
-    def test_list_sources_finds_supported_file(self, tmp_path):
+    def test_first_poll_finds_supported_file(self, tmp_path):
         f = tmp_path / "doc.txt"
         f.write_text("hello")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
             c = self._make(str(tmp_path))
-            sources = c.list_sources()
+            sources = [e.source for e in c.poll()]
         assert len(sources) == 1
         assert sources[0].filename == "doc.txt"
 
@@ -226,7 +222,7 @@ class TestLocalFolderConnector:
         (tmp_path / "keep.txt").write_text("yes")
         (tmp_path / "skip.pdf").write_bytes(b"%PDF")
         c = self._make(str(tmp_path), extensions=[".txt"])
-        sources = c.list_sources()
+        sources = [e.source for e in c.poll()]
         filenames = [s.filename for s in sources]
         assert "keep.txt" in filenames
         assert "skip.pdf" not in filenames
@@ -246,7 +242,7 @@ class TestLocalFolderConnector:
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
             c = self._make(str(tmp_path), recursive=False)
-            sources = c.list_sources()
+            sources = [e.source for e in c.poll()]
         filenames = [s.filename for s in sources]
         assert "top.txt" in filenames
         assert "deep.txt" not in filenames
@@ -350,9 +346,6 @@ class TestWebhookConnector:
         source = DocumentSource(source_id="x", filename="x.txt")
         with pytest.raises(ValueError, match="fetch_url"):
             c.fetch(source)
-
-    def test_list_sources_returns_empty(self):
-        assert self._make().list_sources() == []
 
 
 # ---------------------------------------------------------------------------

@@ -150,7 +150,7 @@ class TestEndpointsNamedInDocsAreServed:
         assert _endpoints_in("every documented `/api/...` endpoint") == set()
 
     def test_a_trailing_star_is_a_prefix(self, served):
-        assert _is_served("/api/oauth/microsoft/*", served) is True
+        assert _is_served("/api/connectors/*", served) is True
         assert _is_served("/api/no-such-family/*", served) is False
 
     def test_the_scan_reads_an_endpoint_it_must_find(self):

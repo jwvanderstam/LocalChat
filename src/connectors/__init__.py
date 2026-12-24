@@ -3,7 +3,7 @@ Connectors Package
 ==================
 
 Live document connectors that automatically keep the LocalChat knowledge base
-in sync with external sources (local folders, S3, webhooks, etc.).
+in sync with external sources (local folders, webhooks).
 
 Public API:
     ConnectorRegistry  — singleton that manages connector lifecycles

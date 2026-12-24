@@ -75,7 +75,7 @@ count, and a pattern that is not proven says so at its top.
 
 | Item | Why | What reopens it |
 |---|---|---|
-| CONN-2: a user interface for the cloud connectors | Not needed yet. The connector routes work through the API only, and the Google Drive and OneDrive connectors have never been verified end to end | Test cases from the maintainer, or a decision to connect a cloud store |
+| CONN-2: a connector for a cloud store | The Google Drive, OneDrive and SharePoint connectors were removed: they read more than the chosen folder and had never run against a real account | A decision to connect a cloud store, with an account to test against |
 | PR-1: the pricing plugin, in a private repository | No named need. It also needs three capabilities the core does not have: `storage`, `llm.complete` and `on_route_mount` | A named bid or user that needs it |
 | CW-3: an audit log of every state change | `deleted_at` and `deleted_by` cover the integrity rule | A question they cannot answer, such as who changed a document's content, or a deployment where non-repudiation matters |
 | OBS-1b: token counts stored per message | The live counters are enough | A need for consumption history that survives a restart |
@@ -87,6 +87,7 @@ standing pipe from a personal account into a shared workspace.
 - Only a workspace owner creates one.
 - The user selects a folder, never the whole drive, under the narrowest OAuth scope that
   allows it.
+- A failed sync reads as failed, and a file deleted at the source is retired here.
 - The dialog says who can read the result: every member of the workspace, and global admins.
 - When the creator loses membership or is retired, the connector and the token it used are
   deleted. Ingested documents stay. A deactivated creator only pauses it.

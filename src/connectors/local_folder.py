@@ -154,9 +154,6 @@ class LocalFolderConnector(BaseConnector):
     # BaseConnector interface
     # ------------------------------------------------------------------
 
-    def list_sources(self) -> list[DocumentSource]:
-        return [self._build_source(p) for p in self._scan({})]
-
     def poll(self) -> list[DocumentEvent]:
         """Diff current snapshot against the stored one; return change events."""
         previous: _Snapshot = getattr(self, "_snapshot", {})

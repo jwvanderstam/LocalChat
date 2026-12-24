@@ -34,8 +34,6 @@ PUBLIC_ALLOWLIST: dict[str, str] = {
     "/api/auth/login": "the route that establishes a session cannot require one",
     "/api/logout": "self-service; resolves and verifies the caller internally",
     "/api/users/me/password": "self-service; verifies the current password itself",
-    "/api/oauth/microsoft/callback": "the identity provider redirects here with no token",
-    "/api/oauth/google/callback": "same as the Microsoft callback",
     "/api/connectors/{connector_id}/webhook": "external systems post here; authenticity is the webhook's own concern",
     "/api/users/me": "how the frontend discovers whether it is logged in; returns all-null and can_write=false to an anonymous caller or a revoked token, so it reveals nothing",
     "/api/repo-docs": "serves the same markdown that is public in the repository",

@@ -82,7 +82,7 @@ class TestAConnectorOutsideTheScopeIsNotFound:
 
     Both took the id alone: the sync log has no workspace and no row-level security, and
     the registry holds every workspace's connectors, so the owner of any workspace could
-    read another's sync errors and spend its owner's OAuth token on a sync.
+    read another's sync errors and start its syncs.
     """
 
     def test_history_of_a_foreign_connector_is_not_found(self, client, app):
@@ -117,7 +117,7 @@ class TestAConnectorOutsideTheScopeIsNotFound:
 
 
 class TestConnectorOwnerBinding:
-    """BUG-4 — a connector spends its creator's OAuth token, nobody else's."""
+    """A connector belongs to the user who created it, whose name its deletions carry."""
 
     @staticmethod
     def _registry(app) -> MagicMock:
@@ -126,23 +126,10 @@ class TestConnectorOwnerBinding:
         instance.display_name = 'Test'
         cls = MagicMock(return_value=instance)
         registry = MagicMock()
-        registry.available_types.return_value = ['google_drive']
+        registry.available_types.return_value = ['webhook']
         registry.get_class.return_value = cls
         app.state.connector_registry = registry
         return registry
-
-    def test_create_rejects_a_client_supplied_owner(self, client, app):
-        self._registry(app)
-        app.state.db.connectors.create = MagicMock(return_value='new-id')
-
-        resp = client.post(
-            '/api/connectors',
-            json={'connector_type': 'google_drive', 'config': {'user_id': 'someone-else'}},
-        )
-
-        assert resp.status_code == 400
-        assert 'user_id' in resp.json()['message']
-        app.state.db.connectors.create.assert_not_called()
 
     def test_an_admin_naming_no_workspace_is_refused_and_nothing_is_created(self, client, app):
         """A global admin passes the guard without naming a workspace, so the connector
@@ -153,7 +140,7 @@ class TestConnectorOwnerBinding:
 
         resp = client.post(
             '/api/connectors',
-            json={'connector_type': 'google_drive', 'config': {'folder_id': 'f1'}},
+            json={'connector_type': 'webhook', 'config': {'folder_id': 'f1'}},
         )
 
         assert (resp.status_code, resp.json()['message']) == (
@@ -169,7 +156,7 @@ class TestConnectorOwnerBinding:
 
         resp = client.post(
             '/api/connectors',
-            json={'connector_type': 'google_drive', 'config': {'folder_id': 'f1'}},
+            json={'connector_type': 'webhook', 'config': {'folder_id': 'f1'}},
             headers={'X-Workspace-ID': '00000000-0000-4000-8000-000000000105'},
         )
 
@@ -178,23 +165,11 @@ class TestConnectorOwnerBinding:
         assert created_by
         assert registry.add.call_args.kwargs['owner_user_id'] == created_by
 
-    def test_update_rejects_a_client_supplied_owner(self, client, app):
-        app.state.db.connectors.update = MagicMock(return_value=True)
-
-        resp = client.put(
-            '/api/connectors/00000000-0000-4000-8000-000000000101',
-            json={'config': {'user_id': 'someone-else'}},
-        )
-
-        assert resp.status_code == 400
-        assert 'user_id' in resp.json()['message']
-        app.state.db.connectors.update.assert_not_called()
-
     def test_reregistration_after_update_carries_the_stored_owner(self, client, app):
         registry = self._registry(app)
         app.state.db.connectors.update = MagicMock(return_value=True)
         app.state.db.connectors.get = MagicMock(return_value={
-            'id': '00000000-0000-4000-8000-000000000101', 'connector_type': 'google_drive', 'config': {},
+            'id': '00000000-0000-4000-8000-000000000101', 'connector_type': 'webhook', 'config': {},
             'enabled': True, 'workspace_id': '00000000-0000-4000-8000-000000000105', 'created_by': 'creator',
         })
 

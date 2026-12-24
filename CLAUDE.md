@@ -73,7 +73,7 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/tools/` | Function-calling loop, tool registry, built-ins |
 | `src/plugins/` | Plugin loader, manifest and the services a plugin receives |
 | `src/memory/` | Long-term memory extraction + vector retrieval |
-| `src/connectors/` | Document sources: local folder, SharePoint, OneDrive, Google Drive, webhook |
+| `src/connectors/` | Document sources: local folder, webhook |
 | `src/cache/` | Multi-backend caching with TTLs |
 
 Full module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)

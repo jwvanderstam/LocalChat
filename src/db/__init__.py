@@ -24,7 +24,6 @@ from .conversations import ConversationsRepository
 from .documents import DocumentsRepository
 from .feedback import FeedbackRepository
 from .memories import MemoriesRepository
-from .oauth_tokens import OAuthTokensRepository
 from .tokens import RevokedTokensRepository
 from .users import UsersRepository
 from .workspace_keys import WorkspaceKeysRepository
@@ -60,7 +59,6 @@ class Database(DatabaseConnection):
         self.conversations = ConversationsRepository(self)
         self.memories = MemoriesRepository(self)
         self.connectors = ConnectorsRepository(self)
-        self.oauth_tokens = OAuthTokensRepository(self)
         self.feedback = FeedbackRepository(self)
         self.annotations = AnnotationsRepository(self)
         self.contributions = ContributionsRepository(self)
