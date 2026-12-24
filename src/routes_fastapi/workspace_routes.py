@@ -22,13 +22,11 @@ from ..security_fastapi import (
     require_auth,
 )
 from ..services.workspaces import WorkspacesService
-from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import authorise
 from ._body import read_body
 from ._services import workspaces_service
 
-logger = get_logger(__name__)
 router = APIRouter()
 
 _NOT_FOUND = "Workspace not found"
@@ -82,8 +80,6 @@ async def switch_workspace(request: Request, workspaces_svc: Workspaces) -> Any:
     workspace = workspaces_svc.get(workspace_id)
     if workspace is None:
         return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
-    from ..utils.logging_config import sanitize_log_value as _slv
-    logger.info("[Workspaces] Switched to workspace: %s (%s)", _slv(workspace["name"]), _slv(workspace_id))
     return {"success": True, "workspace": workspace}
 
 
