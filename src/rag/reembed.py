@@ -1,8 +1,8 @@
 """Embeds again whatever another embedding model embedded, in the background after a start.
 
 Search reads only vectors of the configured model, so after a change of model (or an upgrade
-from before ``embedding_model`` was recorded) stored text is found by its words alone until
-this has reached it.
+from before ``embedding_model`` was recorded) answers can miss stored text until this has
+reached it: found by its words alone, a passage ranks below those already done.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 _RETRY_SECONDS = 60  # until a model that is missing or not answering is tried again
+_BATCH_SIZE = 32  # small: a batch is saved whole; and a question's own embedding may wait for it
 
 
 class _Embedded[Id](Protocol):
@@ -76,9 +77,11 @@ class Reembedder:
         if not (self._go_through(self._db.documents) and self._go_through(self._db.memories)):
             return False
         failed = self._total - self._done
+        if failed > 0 and self._done:
+            return False  # the model may have been away for a moment, so ask for the rest again
         if failed > 0:
-            # The model answered for the texts around them, so asking again would not help.
-            logger.warning("[Reembed] %d text(s) could not be embedded; words still find them", failed)
+            # The model answers, but in a whole pass it embedded none of these.
+            logger.warning("[Reembed] %d text(s) could not be embedded; only their words find them", failed)
         self._total = 0
         logger.info("[Reembed] Done")
         return True
@@ -87,7 +90,7 @@ class Reembedder:
         """Embed one repository's stale texts; False when stopped or the model does not answer."""
         after: Id | None = None
         while not self._stop.is_set():
-            batch = repository.stale_texts(after, config.BATCH_SIZE)
+            batch = repository.stale_texts(after, _BATCH_SIZE)
             if not batch:
                 return True
             vectors = self._client.generate_embeddings_batch(

@@ -83,9 +83,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   Every stored vector now names the model that made it, and search compares only vectors of the
   same model. After a change of model, stored documents and memories are embedded again in the
   background, with the progress in the status bar. LocalChat no longer uses another installed
-  model when the configured one is missing. **Upgrading:** run
-  `docker compose exec ollama ollama pull qwen3-embedding:0.6b` first, and make a backup: a
-  rollback after the documents are embedded again needs it. See
+  model when the configured one is missing. **Upgrading:**
+  make a backup, run `docker compose exec ollama ollama pull qwen3-embedding:0.6b`, and remove
+  `OLLAMA_EMBEDDING_MODEL` from an `.env` that still names the old model. See
   [DEPLOYMENT](docs/DEPLOYMENT.md#upgrading-to-the-qwen3-embedding-model).
 - **Refusals and failures are answered in one place.** Every route returned its own refusals, and
   most caught every exception to answer a 500. Now a refusal is raised and one handler answers it,

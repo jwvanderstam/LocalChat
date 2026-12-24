@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src import config
+from src.rag import reembed
 from src.rag.reembed import Reembedder
 
 pytestmark = pytest.mark.unit
@@ -57,7 +58,7 @@ def _reembedder(documents: Repository, memories: Repository, client: Client) -> 
 
 @pytest.fixture(autouse=True)
 def batches_of_two(monkeypatch):
-    monkeypatch.setattr(config, "BATCH_SIZE", 2)
+    monkeypatch.setattr(reembed, "_BATCH_SIZE", 2)
 
 
 def test_every_batch_of_documents_and_memories_gets_its_own_vectors():
@@ -73,13 +74,15 @@ def test_every_batch_of_documents_and_memories_gets_its_own_vectors():
     assert reembedder.progress is None
 
 
-def test_a_batch_the_model_refuses_does_not_stop_the_rest():
+def test_texts_the_model_refuses_do_not_stop_the_rest_and_are_given_up_after_a_pass_without_any():
     documents = Repository({1: "bad", 2: "worse", 3: "fine"})
     reembedder = _reembedder(documents, Repository({}), Client(refuses=("bad", "worse")))
 
-    assert reembedder.run_once() is True
-
+    assert reembedder.run_once() is False
     assert documents.vectors == {3: [4.0]}
+
+    assert reembedder.run_once() is True
+    assert set(documents.stale) == {1, 2}
     assert reembedder.progress is None
 
 
@@ -91,6 +94,18 @@ def test_a_model_that_does_not_answer_is_tried_again_and_the_work_stays():
     assert reembedder.progress == 0
 
     client.down = False
+    assert reembedder.run_once() is True
+    assert set(documents.vectors) == {1, 2, 3}
+
+
+def test_texts_missed_by_a_short_failure_are_embedded_in_the_next_pass():
+    documents, client = Repository({1: "a", 2: "bb", 3: "ccc"}), Client(refuses=("a", "bb"))
+    reembedder = _reembedder(documents, Repository({}), client)
+
+    assert reembedder.run_once() is False
+    assert reembedder.progress == 33
+
+    client.refuses = ()
     assert reembedder.run_once() is True
     assert set(documents.vectors) == {1, 2, 3}
 

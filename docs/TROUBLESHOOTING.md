@@ -130,7 +130,7 @@ Or use the official Docker image: `pgvector/pgvector:pg16`.  The `docker-compose
 **Cause:** vectors of two models cannot be compared, so search reads only those of the
 configured model. After an upgrade or a change of `OLLAMA_EMBEDDING_MODEL`, LocalChat embeds
 every stored passage and memory again in the background. Until it reaches a passage, only the
-passage's words find it.
+passage's words find it, and it ranks below those already done.
 
 **Fix:** let it finish; it continues where it was after a restart. If it does not move, the
 configured model is not installed: the log names it, and the Models page installs it.

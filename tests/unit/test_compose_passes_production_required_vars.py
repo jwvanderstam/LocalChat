@@ -66,3 +66,9 @@ def test_hardened_service_passes_every_production_required_variable(service: str
         f"{service} runs the hardened image (APP_ENV=production) but does not pass "
         f"{', '.join(missing)}; src/config.py raises at import and the container crash-loops"
     )
+
+
+def test_the_embedding_model_chosen_in_env_reaches_the_app() -> None:
+    """Without it an installation that keeps its model gets all its vectors replaced."""
+    env = _compose()["services"]["app"]["environment"]
+    assert env["OLLAMA_EMBEDDING_MODEL"] == "${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
