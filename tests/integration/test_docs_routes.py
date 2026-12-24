@@ -28,7 +28,7 @@ class TestGetDoc:
     def test_unknown_slug_returns_404(self, client):
         response = client.get("/api/repo-docs/does-not-exist")
         assert response.status_code == 404
-        assert response.json()["error"] == "DocNotFoundError"
+        assert response.json() == {"success": False, "message": "Unknown doc slug: does-not-exist"}
 
 
 class TestGetFragment:

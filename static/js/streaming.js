@@ -61,8 +61,7 @@ export async function sendMessage() {
             removeLoadingIndicator();
             try {
                 const err = await response.json();
-                let msg = err.message || 'An error occurred';
-                if (err.details && err.details.help) msg += '\n\nHint: ' + err.details.help;
+                const msg = err.message || 'An error occurred';
                 addAssistantMessage('Error: ' + msg, new Date(), false, { error: true });
             } catch (_) {
                 throw new Error(`Server error: ${response.status} ${response.statusText}`);

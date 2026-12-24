@@ -529,3 +529,18 @@ class TestSuggestVisionModel:
         with patch.object(ollama_client, 'get_gpu_info', side_effect=RuntimeError("no driver")):
             model, reason = ollama_client.suggest_vision_model()
         assert model == "moondream:1.8b"
+
+
+async def test_a_model_ollama_does_not_have_tells_the_user_where_to_get_one():
+    from src.exceptions import InvalidModelError
+    from src.ollama_client import OllamaClient
+
+    client = OllamaClient(base_url="http://localhost:11434")
+    client._async_client.post = AsyncMock(return_value=Mock(status_code=404))
+
+    with pytest.raises(InvalidModelError) as refused:
+        await client.generate_chat_completion("gone:7b", [{"role": "user", "content": "hi"}])
+
+    assert refused.value.message == (
+        "Model 'gone:7b' is not available. Go to Model Management to pull or select an installed model."
+    )

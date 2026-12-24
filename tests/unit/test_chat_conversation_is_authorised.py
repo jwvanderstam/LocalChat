@@ -23,7 +23,7 @@ OWN = "11111111-1111-1111-1111-111111111111"
 CONVERSATION = "55555555-5555-5555-5555-555555555555"
 
 
-def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
+def _post(document_filter: list[str] | None, model: str | None = "llama3.2") -> tuple[int, MagicMock]:
     """Chat in OWN naming CONVERSATION, which the database reports as *document_filter*."""
     from src.routes_fastapi.api_routes import router
 
@@ -37,7 +37,7 @@ def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
 
     with patch("src.routes_fastapi.api_routes.config") as cfg, \
          patch("src.services.chat.config") as chat_cfg:
-        cfg.app_state.get_active_model.return_value = "llama3.2"
+        cfg.app_state.get_active_model.return_value = model
         for c in (cfg, chat_cfg):
             c.WEB_SEARCH_ENABLED = False
             c.QUERY_PLANNER_ENABLED = False
@@ -52,6 +52,12 @@ def _post(document_filter: list[str] | None) -> tuple[int, MagicMock]:
 
 def test_a_conversation_outside_the_scope_is_not_found():
     status, _ = _post(document_filter=None)
+    assert status == 404
+
+
+def test_a_missing_model_does_not_hide_that_the_conversation_is_not_found():
+    # Fails on both points: access is answered first, whatever else is wrong.
+    status, _ = _post(document_filter=None, model=None)
     assert status == 404
 
 
