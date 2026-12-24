@@ -14,7 +14,6 @@ from .connection import DatabaseConnection, DatabaseUnavailableError
 
 logger = get_logger(__name__)
 
-_MIN_SIMILARITY_DEFAULT = 0.50
 _DEDUP_THRESHOLD = 0.92
 
 
@@ -174,7 +173,7 @@ class MemoriesRepository:
         self,
         embedding: list[float],
         top_k: int = 5,
-        min_similarity: float = _MIN_SIMILARITY_DEFAULT,
+        min_similarity: float = config.MEMORY_MIN_SIMILARITY,
         additional_workspace_ids: list[str] | None = None,
         *,
         scope: Scope,

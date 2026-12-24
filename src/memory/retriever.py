@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from .. import config
 from ..ollama_client import query_text
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
@@ -34,7 +35,7 @@ class MemoryRetriever:
         ollama_client: OllamaClient,
         db: Database,
         top_k: int = 3,
-        min_similarity: float = 0.55,
+        min_similarity: float = config.MEMORY_MIN_SIMILARITY,
         additional_workspace_ids: list[str] | None = None,
         *,
         scope: Scope,

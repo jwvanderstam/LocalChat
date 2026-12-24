@@ -421,6 +421,11 @@ QUERY_PLANNER_ENABLED: bool = os.environ.get('QUERY_PLANNER_ENABLED', 'True').lo
 # POST /api/memory/extract (or a cron job pointing at that endpoint).
 LONG_TERM_MEMORY_ENABLED: bool = os.environ.get('LONG_TERM_MEMORY_ENABLED', 'False').lower() == 'true'
 
+# How alike a question and a memory must be before the memory is used. It belongs to the
+# embedding model: with qwen3-embedding no question reached 0.55, the limit for
+# nomic-embed-text, with the fact that answers it.
+MEMORY_MIN_SIMILARITY: float = 0.30
+
 # ============================================================================
 # PLUGIN SYSTEM CONFIGURATION
 # ============================================================================
