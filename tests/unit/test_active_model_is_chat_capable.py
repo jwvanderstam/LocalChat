@@ -123,13 +123,13 @@ def test_warns_that_chat_is_unavailable_rather_than_failing_silently():
 
 def _status_payload(active_model):
     """`GET /api/status` with *active_model*, everything else healthy."""
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from src.routes_fastapi.api_routes import router
+    from tests.utils.app import route_app
     from tests.utils.auth import auth_headers, authorise_db
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state.startup_status = {"database": True, "ollama": True, "ready": True}
     app.state.db = authorise_db(MagicMock())

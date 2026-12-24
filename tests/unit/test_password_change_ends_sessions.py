@@ -16,13 +16,13 @@ from unittest.mock import MagicMock
 
 import jwt
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src import config
 from src.security_fastapi import SESSION_COOKIE, create_access_token, resolve_principal
 from src.services.passwords import hash_user_password
 from src.services.users import UsersService
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -105,7 +105,7 @@ class TestTheGuardComparesTheIssueTime:
 def _client(db: MagicMock) -> TestClient:
     from src.routes_fastapi.auth_routes import router
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     user = db.users.get_by_id.return_value
     app.state = authenticated_state(db=db)

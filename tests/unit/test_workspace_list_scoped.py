@@ -10,10 +10,10 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 MINE = {"id": "11111111-1111-1111-1111-111111111111", "name": "Mine"}
 THEIRS = {"id": "22222222-2222-2222-2222-222222222222", "name": "Theirs"}
@@ -29,7 +29,7 @@ def _client(*, global_role: str = "user"):
     state.db.workspaces.list_all.return_value = [dict(MINE), dict(THEIRS)]
     state.db.members.for_user.return_value = [dict(MINE)]
     state.db.users.get_by_id.return_value = {"id": USER, "role": global_role}
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

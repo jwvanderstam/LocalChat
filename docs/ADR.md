@@ -180,7 +180,7 @@ yet, so that comes first. What else is open is in [the roadmap](ROADMAP.md).
 
 | Layer | Does | Never does |
 |---|---|---|
-| Routes, `src/routes_fastapi/` | Parse, authorise with `deny()`, call one service, respond | Touch the database |
+| Routes, `src/routes_fastapi/` | Parse, authorise with `authorise()`, call one service, respond | Touch the database |
 | Services, `src/services/` | The use cases, and what depends on who is asking beyond yes or no | Render HTTP |
 | Repositories, `src/db/` | SQL, one class per aggregate, within the scope they are given | Decide who may see a row |
 | Connection, `src/db/connection.py` | The pool, the scope and the transactions | |

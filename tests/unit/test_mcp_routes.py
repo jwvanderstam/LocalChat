@@ -13,7 +13,6 @@ from unittest.mock import MagicMock
 
 import anyio
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -22,6 +21,7 @@ from src import config
 from src.routes_fastapi import mcp_routes
 from src.security_fastapi import limiter
 from src.services.errors import ServiceError
+from tests.utils.app import route_app
 from tests.utils.auth import WORKSPACE_ID, auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -40,7 +40,7 @@ def search(monkeypatch) -> MagicMock:
 
 @pytest.fixture
 def client(search) -> TestClient:
-    app = FastAPI()
+    app = route_app()
     app.include_router(mcp_routes.router)
     app.state = authenticated_state()
     app.state.db.api_keys.resolve.side_effect = (

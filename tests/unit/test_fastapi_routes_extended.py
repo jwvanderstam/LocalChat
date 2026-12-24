@@ -11,9 +11,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 # ---------------------------------------------------------------------------
@@ -27,7 +27,7 @@ def _base_state() -> MagicMock:
 
 
 def _make_client(router, prefix: str, state: MagicMock | None = None) -> TestClient:
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state or _base_state()
     client = TestClient(app, raise_server_exceptions=True)
@@ -109,7 +109,7 @@ class TestDocumentRoutesExtended:
         ws = "11111111-1111-1111-1111-111111111111"
         state = authenticated_state(role="user", member_role="viewer", workspaces=[{"id": ws}])
         state.doc_processor.retrieve_context.return_value = []
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/documents")
         app.state = state
         client = TestClient(app, raise_server_exceptions=True)

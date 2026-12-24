@@ -16,7 +16,6 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import (
@@ -27,6 +26,7 @@ from src.security_fastapi import (
 )
 from src.services.passwords import hash_user_password
 from src.services.users import UsersService
+from tests.utils.app import route_app
 
 pytestmark = [pytest.mark.integration, pytest.mark.db]
 
@@ -77,7 +77,7 @@ def _admitted(database: Any, token: str) -> bool:
 def _change_own(database: Any, token: str):
     from src.routes_fastapi.auth_routes import router
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = SimpleNamespace(db=database)
     return TestClient(app).post(

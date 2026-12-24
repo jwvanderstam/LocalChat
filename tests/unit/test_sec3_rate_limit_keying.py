@@ -8,11 +8,12 @@ defect, so both directions are asserted.
 """
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from src import config
 from src.app_fastapi import _init_security
+from tests.utils.app import route_app
 
 # Imported for their side effect: @limiter.limit registers each route's limit at
 # import time, and the autouse fixture below snapshots that registry at setup.
@@ -51,7 +52,7 @@ def _app(monkeypatch, trusted_proxies: list[str]) -> TestClient:
     monkeypatch.setattr(config, "TRUSTED_PROXY_IPS", trusted_proxies)
     monkeypatch.setattr(config, "RATELIMIT_ENABLED", True)
 
-    app = FastAPI()
+    app = route_app()
 
     @app.get("/limited")
     @limiter.limit("2 per minute")
@@ -118,7 +119,7 @@ class TestLimiterConfiguration:
 
     def test_limiter_is_disabled_under_test_wiring(self, monkeypatch):
         monkeypatch.setattr(config, "RATELIMIT_ENABLED", True)
-        app = FastAPI()
+        app = route_app()
         _init_security(app, testing=True)
         assert limiter.enabled is False, (
             "limits enforced under test but no 429 handler is registered"

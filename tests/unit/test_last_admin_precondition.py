@@ -14,10 +14,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.services.users import LastAdminError, UsersService
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 ADMIN = "11111111-1111-1111-1111-111111111111"
@@ -124,7 +124,7 @@ class TestRouteTranslatesTheRefusal:
             state.db.users.update.return_value = True
             state.db.users.retire.return_value = True
         state.db.users.get_by_id.return_value = {"id": ADMIN, "username": "jo", "role": "user"}
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)
@@ -190,7 +190,7 @@ class TestRetiredUsersRemainVisible:
 
         state = authenticated_state(role="admin")
         state.db.users.list_all.return_value = []
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)
@@ -203,7 +203,7 @@ class TestRetiredUsersRemainVisible:
 
         state = authenticated_state(role="admin")
         state.db.users.list_all.return_value = []
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)

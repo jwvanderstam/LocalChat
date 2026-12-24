@@ -20,11 +20,11 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import create_access_token
 from src.utils.scope import ALL_WORKSPACES, scope_predicate
+from tests.utils.app import route_app
 
 _ROOT = Path(__file__).resolve().parents[2]
 # Both trees, not just src/. The first version of this scan read src/ alone, and a
@@ -114,7 +114,7 @@ def _client(router, prefix: str, member_role: str = "owner") -> TestClient:
     state.db.workspaces.default_id.return_value = WS
     state.db.conversations.list_page.return_value = []
     state.db.conversations.count.return_value = 0
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

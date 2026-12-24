@@ -13,9 +13,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 # ---------------------------------------------------------------------------
@@ -29,7 +29,7 @@ def _base_state() -> MagicMock:
 
 
 def _make_client(router, prefix: str, state: MagicMock | None = None) -> TestClient:
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state or _base_state()
     client = TestClient(app, raise_server_exceptions=True)

@@ -8,10 +8,10 @@ length and any JSON type, straight into the hash.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src import config
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -29,7 +29,7 @@ def _client():
     state.db.users.create.return_value = USER
     state.db.users.update.return_value = True
     state.db.users.get_by_id.return_value = {"id": USER, "username": "jo", "role": "user"}
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=True)

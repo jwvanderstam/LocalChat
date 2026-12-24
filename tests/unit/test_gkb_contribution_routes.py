@@ -9,9 +9,9 @@ tier, so the owner may do that alone.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import (
     ADMIN_ID,
     USER_ID,
@@ -35,7 +35,7 @@ def _client(*, role: str, member_role: str | None, headers: dict[str, str]) -> T
     state.db.contributions.contribute.return_value = CONTRIBUTED
     state.db.contributions.archive.return_value = 2
     state.db.contributions.list_all.return_value = [{"id": 70, "filename": "retro.md"}]
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=False)

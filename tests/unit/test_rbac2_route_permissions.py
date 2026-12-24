@@ -15,10 +15,10 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 WS = "11111111-1111-1111-1111-111111111111"
 USER = "33333333-3333-3333-3333-333333333333"
@@ -41,7 +41,7 @@ def _client(module: str, prefix: str, member_role: str | None = None, global_rol
     # The admin guard reads the caller's role from the database, not the token claim,
     # so an admin header alone no longer makes a caller an admin here either.
     state.db.users.get_role.return_value = global_role
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

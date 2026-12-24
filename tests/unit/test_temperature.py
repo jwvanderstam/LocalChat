@@ -312,12 +312,12 @@ class TestStreamChatResponseTemperature:
     """api_chat passes temperature to generate_chat_response."""
 
     def _make_fastapi_app(self, chunks=None):
-        from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
         from src.routes_fastapi.api_routes import router
+        from tests.utils.app import route_app
 
-        test_app = FastAPI()
+        test_app = route_app()
         test_app.include_router(router, prefix="/api")
 
         test_app.state.startup_status = {"database": True, "ollama": True, "ready": True}

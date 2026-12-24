@@ -12,7 +12,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -21,6 +20,7 @@ from src.models import ChatRequest
 from src.rag.retrieval import RetrievalResult
 from src.security_fastapi import check_knowledge_scope_access
 from src.services import chat
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -67,7 +67,7 @@ class TestTheCheck:
 def _client(state: MagicMock) -> TestClient:
     from src.routes_fastapi.api_routes import router
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     state.doc_processor.retrieve_context.return_value = []

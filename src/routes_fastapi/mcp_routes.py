@@ -35,7 +35,7 @@ from ..security_fastapi import limiter
 from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_caller, get_scope
-from ._authz import deny
+from ._authz import authorise
 from ._services import search_service
 
 logger = get_logger(__name__)
@@ -130,11 +130,13 @@ def mcp(request: Request) -> Response:
     # client of this endpoint, so every origin is foreign.
     if "origin" in request.headers:
         return _refuse(403, "Browser requests are not accepted")
-    denied = deny(request, None, "viewer")
-    if denied is not None:
-        if denied.status_code == 401:
-            denied.headers["WWW-Authenticate"] = "Bearer"
-        return denied
+    try:
+        authorise(request, None, "viewer")
+    except ServiceError as exc:
+        refusal = _refuse(exc.status_code, exc.message)
+        if exc.status_code == 401:
+            refusal.headers["WWW-Authenticate"] = "Bearer"
+        return refusal
     caller = get_caller(request)
     if caller is None or not caller.via_api_key:
         # A session can span workspaces, and an administrator's spans all of them.

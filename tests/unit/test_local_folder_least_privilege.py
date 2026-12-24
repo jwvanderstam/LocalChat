@@ -17,11 +17,11 @@ import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.connectors.local_folder import LocalFolderConnector, resolve_allowed_root
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 USER = "33333333-3333-3333-3333-333333333333"
 WS = "11111111-1111-1111-1111-111111111111"
@@ -133,7 +133,7 @@ def _client(member_role: str = "owner", global_role: str = "user"):
     state.db.api_keys.resolve.return_value = None
     state.connector_registry.available_types.return_value = ["local_folder"]
     state.connector_registry.get_class.return_value = LocalFolderConnector
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     return TestClient(app, raise_server_exceptions=False)

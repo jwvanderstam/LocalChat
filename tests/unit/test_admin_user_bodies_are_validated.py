@@ -15,10 +15,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.services.users import LastAdminError, UsersService
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -36,7 +36,7 @@ def _client(*, active_admins: int = 1) -> tuple[TestClient, Any]:
     state.db.users.update.return_value = True
     state.db.users.count_active_admins.return_value = active_admins
     state.db.users.get_by_id.return_value = {"id": USER, "username": "jo", "role": "admin", "is_active": True}
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=True)

@@ -9,10 +9,10 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.utils.scope import ALL_WORKSPACES
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -44,7 +44,7 @@ class TestLoadedModelAlwaysFits:
         backend.free_mb = free
         backend.backend_name = "test-gpu"
 
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/models")
         app.state = state
         c = TestClient(app, raise_server_exceptions=False)
@@ -95,7 +95,7 @@ class TestConversationPagingIsDiscoverable:
         ]
         state.db.conversations.count.return_value = total
 
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         c = TestClient(app, raise_server_exceptions=False)
@@ -183,7 +183,7 @@ class TestStatusIsWorkspaceScoped:
         state.startup_status = {"database": True, "ollama": True}
         state.db.documents.count.return_value = 5
 
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         c = TestClient(app, raise_server_exceptions=False)
@@ -224,7 +224,7 @@ class TestSwitchingUnloadsThePreviousModel:
         state.ollama_client.unload_model.return_value = (unload_ok, "" if unload_ok else "busy")
         config.app_state.set_active_model(active)
 
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/models")
         app.state = state
         c = TestClient(app, raise_server_exceptions=False)

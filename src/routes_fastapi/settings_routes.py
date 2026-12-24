@@ -88,8 +88,6 @@ def rag_params_get(request: Request, _admin: Annotated[str, Depends(require_admi
 @router.post("/settings/rag")
 async def rag_params_set(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, RagSettingsRequest)
-    if isinstance(body, JSONResponse):
-        return body
     errors: list[str] = []
     updates: dict[str, float] = {}
 
@@ -114,6 +112,7 @@ async def rag_params_set(request: Request, _admin: Annotated[str, Depends(requir
             status_code=400,
         )
 
+    # A list, not a generator: all() would stop at the first failure and skip the rest.
     saved = [config.app_state.set_rag_param(key, value) for key, value in updates.items()]
     if not all(saved):
         return JSONResponse(

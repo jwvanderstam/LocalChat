@@ -40,12 +40,12 @@ Pick the tightest marker that fits — it controls what runs in the fast suite.
 
 **FastAPI routes** (preferred for new tests):
 ```python
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
-app = FastAPI()
+app = route_app()                          # answers errors as the real application does
 app.include_router(router, prefix="/api")
 app.state = authenticated_state()          # a database that answers the authorisation path
 client = TestClient(app, raise_server_exceptions=True)
