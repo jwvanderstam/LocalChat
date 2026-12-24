@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from ..models import CreateAnnotationRequest, UuidId
 from ..security_fastapi import get_current_user_id
 from ..services.annotations import AnnotationsService
+from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
 from ._authz import authorise
@@ -35,11 +36,11 @@ async def create_annotation(request: Request, annotations: Annotations) -> Any:
             body.chunk_id, body.text, user_id, body.conversation_id, get_scope(request)
         )
         if annotation_id is None:
-            return JSONResponse({"success": False, "message": "Chunk or conversation not found"}, status_code=404)
+            raise ServiceError(404, "Chunk or conversation not found")
         return JSONResponse({"success": True, "id": annotation_id}, status_code=201)
     except ValueError as ve:
         logger.warning("[Annotations] validation error: %s", ve)
-        return JSONResponse({"success": False, "message": "Annotation text must not be empty"}, status_code=400)
+        raise ServiceError(400, "Annotation text must not be empty") from ve
 
 
 @router.get("/chunks/{chunk_id}/annotations")
@@ -47,9 +48,7 @@ def list_chunk_annotations(chunk_id: int, request: Request, annotations: Annotat
     authorise(request, None, "viewer")
     found = annotations.for_chunk(chunk_id, get_scope(request))
     if found is None:
-        return JSONResponse(
-            {"success": False, "message": _NOT_FOUND}, status_code=404
-        )
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "annotations": found}
 
 
@@ -58,5 +57,5 @@ def delete_annotation(annotation_id: UuidId, request: Request, annotations: Anno
     authorise(request, None, "editor")
     deleted = annotations.retire(annotation_id, get_current_user_id(request), get_scope(request))
     if not deleted:
-        return JSONResponse({"success": False, "message": "Annotation not found"}, status_code=404)
+        raise ServiceError(404, "Annotation not found")
     return {"success": True}

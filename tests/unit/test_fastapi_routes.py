@@ -212,7 +212,7 @@ class TestMemoryRoutes:
         state.db.conversations.messages.return_value = None
         client = _make_client(router, "/api", state)
         resp = client.get("/api/conversations/00000000-0000-4000-8000-000000000203")
-        assert resp.status_code == 404
+        assert (resp.status_code, resp.json()) == (404, {"success": False, "message": "Conversation not found"})
 
     def test_delete_conversation(self):
         client = self._client()
