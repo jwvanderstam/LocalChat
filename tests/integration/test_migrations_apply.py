@@ -102,6 +102,25 @@ class TestRunningItAgainChangesNothing:
 
 
 @pytest.mark.db
+class TestTheUnusedTablesAreDropped:
+    """0026 is the one migration that destroys, so what it takes is spelled out."""
+
+    @staticmethod
+    def _tables(dbname: str) -> set[str]:
+        with psycopg.connect(**{**_admin_dsn(), "dbname": dbname}) as conn:  # type: ignore[arg-type]
+            rows = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        return {row[0] for row in rows}
+
+    def test_exactly_three_tables_go_even_when_they_hold_rows(self, migrated_database):
+        assert _alembic("downgrade 0025", migrated_database).returncode == 0
+        before = self._tables(migrated_database)
+        with psycopg.connect(**{**_admin_dsn(), "dbname": migrated_database}) as conn:  # type: ignore[arg-type]
+            conn.execute("INSERT INTO oauth_tokens (provider, access_token) VALUES ('google', 'x')")
+        assert _alembic("upgrade head", migrated_database).returncode == 0
+        assert before - self._tables(migrated_database) == {"oauth_tokens", "entities", "entity_relations"}
+
+
+@pytest.mark.db
 class TestTheCheckWouldNoticeAFailure:
     """Guards the assertions above. A runner that reports success regardless proves
     nothing, and this suite's whole value is that it fails when the chain does."""
