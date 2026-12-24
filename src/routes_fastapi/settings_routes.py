@@ -13,6 +13,7 @@ from .. import config
 from ..models import RagSettingsRequest
 from ..security_fastapi import limiter, require_admin_dep
 from ..services.admin_stats import gather_admin_stats
+from ..services.errors import ServiceError
 from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
 from ._authz import may_read_metrics
@@ -59,7 +60,7 @@ def metrics_endpoint(request: Request) -> Any:
 def metrics_json_endpoint(request: Request) -> Any:
     from ..monitoring import get_metrics
     if not may_read_metrics(request):
-        return JSONResponse({"error": "Forbidden"}, status_code=403)
+        raise ServiceError(403, "Forbidden")
     return get_metrics().get_metrics()
 
 
@@ -167,7 +168,7 @@ def reranker_train(
     import threading
 
     if not request.app.state.startup_status.get("database"):
-        return JSONResponse({"success": False, "message": "Database unavailable"}, status_code=503)
+        raise ServiceError(503, "Database unavailable")
 
     threading.Thread(target=feedback.retrain, daemon=True, name="reranker-train").start()
     return {"success": True, "message": "Fine-tune started in background"}
@@ -179,7 +180,7 @@ def reranker_promote(
 ) -> Any:
     ok = feedback.promote(version_id)
     if not ok:
-        return JSONResponse({"success": False, "message": "Version not found"}, status_code=404)
+        raise ServiceError(404, "Version not found")
     return {"success": True}
 
 
@@ -189,5 +190,5 @@ def reranker_rollback(
 ) -> Any:
     ok = feedback.rollback(version_id)
     if not ok:
-        return JSONResponse({"success": False, "message": "Version not found"}, status_code=404)
+        raise ServiceError(404, "Version not found")
     return {"success": True}

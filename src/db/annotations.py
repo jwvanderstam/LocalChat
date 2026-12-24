@@ -35,8 +35,6 @@ class AnnotationsRepository:
         """Insert an annotation and return its UUID string."""
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot add annotation: DB not connected")
-        if not text or not text.strip():
-            raise ValueError("Annotation text must not be empty")
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -45,7 +43,7 @@ class AnnotationsRepository:
                     VALUES (%s, %s, %s, %s)
                     RETURNING id
                     """,
-                    (chunk_id, text.strip(), user_id, conversation_id),
+                    (chunk_id, text, user_id, conversation_id),
                 )
                 row = cur.fetchone()
                 if row is None:
