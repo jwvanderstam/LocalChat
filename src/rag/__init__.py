@@ -1,34 +1,9 @@
-"""
-RAG (Retrieval-Augmented Generation) Package
-=============================================
-
-Handles document ingestion, chunking, embedding generation, and context retrieval
-for the LocalChat RAG application.
+"""Document ingestion, chunking, embedding and context retrieval.
 
 Re-exports the public symbols, so callers write ``from src.rag import ...``.
 """
 
-from .. import config
-from ..db import db
-from ..ollama_client import ollama_client
-from ..utils.logging_config import get_logger
-from .cache import EmbeddingCache
-from .loaders import DOCX_AVAILABLE, PDF_AVAILABLE, Document
-from .loaders import _pypdf as pypdf
+from .loaders import DOCX_AVAILABLE, PDF_AVAILABLE
 from .processor import DocumentProcessor, doc_processor
 
-logger = get_logger(__name__)
-
-__all__ = [
-    'doc_processor',
-    'DocumentProcessor',
-    'EmbeddingCache',
-    'PDF_AVAILABLE',
-    'DOCX_AVAILABLE',
-    'pypdf',
-    'Document',
-    'logger',
-    'config',
-    'db',
-    'ollama_client',
-]
+__all__ = ["DOCX_AVAILABLE", "PDF_AVAILABLE", "DocumentProcessor", "doc_processor"]

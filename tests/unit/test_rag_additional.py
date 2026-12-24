@@ -109,22 +109,3 @@ class TestModuleImports:
         """Test DOCX availability flag."""
         from src.rag import DOCX_AVAILABLE
         assert isinstance(DOCX_AVAILABLE, bool)
-
-
-class TestGlobalObjects:
-    """Test global objects."""
-
-    def test_db_imported(self):
-        """Test db is imported."""
-        from src.rag import db
-        assert db is not None
-
-    def test_ollama_client_imported(self):
-        """Test ollama_client is imported."""
-        from src.rag import ollama_client
-        assert ollama_client is not None
-
-    def test_config_imported(self):
-        """Test config is imported."""
-        from src.rag import config
-        assert config is not None

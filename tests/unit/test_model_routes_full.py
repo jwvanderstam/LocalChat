@@ -40,6 +40,14 @@ class TestActiveModel:
                                    json={"model": "llama3.2"})
             assert response.status_code in (200, 404)
 
+    def test_set_active_model_says_so_when_it_could_not_be_saved(self, client, app):
+        with patch.object(app.state.ollama_client, 'list_models',
+                          return_value=(True, [{'name': 'llama3.2', 'size': 1}])), \
+             patch("src.config.AppState._save_state", return_value=False):
+            response = client.post('/api/models/active', json={"model": "llama3.2"})
+        assert (response.status_code, response.json()["success"]) == (500, False)
+        assert "llama3.2 is active but could not be saved" in response.json()["message"]
+
     def test_set_active_model_not_found(self, client, app):
         with patch.object(app.state.ollama_client, 'list_models',
                           return_value=(True, [{'name': 'other-model', 'size': 1}])):

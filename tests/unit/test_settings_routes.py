@@ -592,6 +592,12 @@ class TestRagParamsEndpoints:
         assert data["updated"]["TOP_K_RESULTS"] == 25
         assert data["updated"]["RERANK_TOP_K"] == 10
 
+    def test_post_says_so_when_the_change_could_not_be_saved(self, client):
+        with patch("src.config.AppState._save_state", return_value=False):
+            response = client.post("/api/settings/rag", json={"TOP_K_RESULTS": 25, "RERANK_TOP_K": 10})
+        assert (response.status_code, response.json()["success"]) == (500, False)
+        assert "could not be saved" in response.json()["errors"][0]
+
     def test_post_float_params_updates_config(self, client):
         """POST accepts float params like DIVERSITY_THRESHOLD."""
         response = client.post(

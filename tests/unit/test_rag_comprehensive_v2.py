@@ -18,7 +18,7 @@ Author: LocalChat Team
 Created: January 2025
 """
 
-from unittest.mock import patch
+from unittest.mock import MagicMock
 
 from src.utils.scope import ALL_WORKSPACES
 
@@ -32,53 +32,12 @@ class TestDocumentProcessingPipeline:
 
         assert doc_processor is not None
 
-    def test_process_document_workflow(self, tmp_path):
-        """Test complete document processing workflow."""
-        from src.rag import doc_processor
-
-        # Create test file
-        test_file = tmp_path / "workflow.txt"
-        test_file.write_text("Test document for workflow", encoding='utf-8')
-
-        # Mock database
-        with patch('src.rag.db') as mock_db:
-            mock_db.documents.exists.return_value = (False, None)
-            mock_db.documents.insert.return_value = 1
-            mock_db.documents.insert_chunks.return_value = True
-
-            # Mock ollama
-            with patch('src.rag.ollama_client') as mock_ollama:
-                mock_ollama.generate_embedding.return_value = (True, [0.1] * 768)
-
-                success, msg, doc_id = doc_processor.ingest_document(str(test_file))
-
-                # Should attempt processing
-                assert isinstance(success, bool)
-
-
-class TestEmbeddingGeneration:
-    """Test embedding generation."""
-
-    def test_generate_embeddings_batch(self):
-        """Test batch embedding generation."""
-        from src.rag import doc_processor
-
-        with patch('src.rag.ollama_client') as mock_ollama:
-            mock_ollama.generate_embedding.return_value = (True, [0.1] * 768)
-
-            # Test if method exists
-            if hasattr(doc_processor, 'generate_embeddings'):
-                result = doc_processor.generate_embeddings(["text1", "text2"], "model")
-                assert isinstance(result, list) or result is not None
-
 
 class TestContextRetrieval:
     """Test context retrieval system."""
 
     def test_retrieve_with_valid_query(self):
         """Test retrieval with valid query."""
-        from unittest.mock import MagicMock
-
         from src.rag import DocumentProcessor
 
         mock_ollama = MagicMock()
@@ -95,8 +54,6 @@ class TestContextRetrieval:
 
     def test_retrieve_with_top_k(self):
         """Test retrieval respects top_k parameter."""
-        from unittest.mock import MagicMock
-
         from src.rag import DocumentProcessor
 
         mock_ollama = MagicMock()
@@ -109,27 +66,6 @@ class TestContextRetrieval:
         proc = DocumentProcessor(db=mock_db, ollama_client=mock_ollama)
         result = proc.retrieve_context("query", top_k=10, scope=ALL_WORKSPACES)
         assert isinstance(result, (str, list))
-
-
-class TestHybridSearch:
-    """Test hybrid search functionality."""
-
-    def test_hybrid_search_enabled(self):
-        """Test hybrid search can be enabled."""
-        from src.rag import doc_processor
-
-        with patch('src.rag.ollama_client') as mock_ollama:
-            mock_ollama.generate_embedding.return_value = (True, [0.1] * 768)
-
-            with patch('src.rag.db') as mock_db:
-                mock_db.documents.search_similar.return_value = []
-                mock_db.search_by_keyword.return_value = []
-
-                try:
-                    result = doc_processor.retrieve_context("query", use_hybrid=True, scope=ALL_WORKSPACES)
-                    assert isinstance(result, (str, list))
-                except TypeError:
-                    pass  # Method may not support this yet
 
 
 class TestDocumentLoaderIntegration:
@@ -201,45 +137,20 @@ class TestChunkManagement:
 class TestDocumentIngestionEdgeCases:
     """Test document ingestion edge cases."""
 
-    def test_ingest_duplicate_document(self):
-        """Test ingesting duplicate document."""
-        from src.rag import doc_processor
-
-        with patch('src.rag.db') as mock_db:
-            mock_db.documents.exists.return_value = (True, 123)
-
-            success, msg, doc_id = doc_processor.ingest_document("file.txt")
-
-            # Should handle duplicate
-            assert isinstance(success, bool)
-
-    def test_ingest_with_embedding_failure(self):
-        """Test ingestion handles embedding failure."""
-        from src.rag import doc_processor
-
-        with patch('src.rag.db') as mock_db:
-            mock_db.documents.exists.return_value = (False, None)
-
-            with patch('src.rag.ollama_client') as mock_ollama:
-                mock_ollama.generate_embedding.return_value = (False, "Error")
-
-                success, msg, doc_id = doc_processor.ingest_document("test.txt")
-
-                assert success is False
 
     def test_ingest_with_database_error(self, tmp_path):
         """Test ingestion handles database errors."""
-        from src.rag import doc_processor
+        from src.rag import DocumentProcessor
 
         test_file = tmp_path / "test.txt"
         test_file.write_text("Content", encoding='utf-8')
+        mock_db = MagicMock()
+        mock_db.documents.exists.side_effect = Exception("DB Error")
 
-        with patch('src.rag.db') as mock_db:
-            mock_db.documents.exists.side_effect = Exception("DB Error")
+        success, _, doc_id = DocumentProcessor(db=mock_db, ollama_client=MagicMock()).ingest_document(str(test_file))
 
-            success, msg, doc_id = doc_processor.ingest_document(str(test_file))
-
-            assert success is False
+        assert (success, doc_id) == (False, None)
+        mock_db.documents.exists.assert_called_once()
 
 
 class TestRetrievalEdgeCases:
@@ -247,8 +158,6 @@ class TestRetrievalEdgeCases:
 
     def test_retrieve_with_no_results(self):
         """Test retrieval when no chunks found."""
-        from unittest.mock import MagicMock
-
         from src.rag import DocumentProcessor
 
         mock_ollama = MagicMock()
@@ -265,8 +174,6 @@ class TestRetrievalEdgeCases:
 
     def test_retrieve_with_min_similarity(self):
         """Test retrieval with minimum similarity threshold."""
-        from unittest.mock import MagicMock
-
         from src.rag import DocumentProcessor
 
         mock_ollama = MagicMock()
@@ -320,17 +227,3 @@ class TestRAGUtilityFunctions:
         if hasattr(doc_processor, 'extract_metadata'):
             metadata = doc_processor.extract_metadata("file.txt")
             assert isinstance(metadata, dict) or metadata is None
-
-
-class TestDocumentStatistics:
-    """Test document statistics."""
-
-    def test_get_document_stats(self):
-        """Test getting document statistics."""
-
-        with patch('src.rag.db') as mock_db:
-            mock_db.documents.count.return_value = 5
-            mock_db.documents.chunk_count.return_value = 100
-
-            # Just test db is accessible
-            assert mock_db is not None
