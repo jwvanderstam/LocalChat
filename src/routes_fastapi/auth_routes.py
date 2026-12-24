@@ -107,7 +107,7 @@ async def login(request: Request, users: Users) -> Any:
         # Deliberately no username in the log: failed logins are the one place a
         # log becomes a list of attempted accounts.
         logger.warning("[Auth] Failed login attempt")
-        return JSONResponse({"success": False, "message": _ERR_BAD_CREDENTIALS}, status_code=401)
+        raise ServiceError(401, _ERR_BAD_CREDENTIALS)
 
     user_id, role = result
     token = create_access_token(user_id, {"role": role})
@@ -207,7 +207,7 @@ def revoke_user_workspace(
 ) -> Any:
     """Remove this user from a workspace. Refuses to remove its last owner."""
     if not users.revoke_workspace(user_id, workspace_id):
-        return JSONResponse({"success": False, "message": "Membership not found"}, status_code=404)
+        raise ServiceError(404, "Membership not found")
     return {"success": True}
 
 
@@ -215,7 +215,7 @@ def revoke_user_workspace(
 def get_user(user_id: UuidId, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     user = users.get_user(user_id)
     if user is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "user": user}
 
 
@@ -226,25 +226,20 @@ async def update_user(
     body = await read_body(request, UpdateUserRequest, _USER_FIELDS)
     fields = body.model_dump(include=body.model_fields_set - {"password"})
     if not fields and body.password is None:
-        return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
+        raise ServiceError(400, "No valid fields provided")
     user = users.update_user(user_id, fields, body.password)
     if user is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "user": user}
 
 
 @router.delete("/users/{user_id}/purge")
 def purge_user(user_id: UuidId, users: Users, admin_user_id: Annotated[str, Depends(require_admin_dep)]) -> Any:
     if not users.purge_user(user_id):
-        return JSONResponse(
-            {
-                "success": False,
-                "message": (
-                    "User cannot be purged: active workspace memberships exist. "
-                    "Remove the user from all workspaces first."
-                ),
-            },
-            status_code=409,
+        raise ServiceError(
+            409,
+            "User cannot be purged: active workspace memberships exist. "
+            "Remove the user from all workspaces first.",
         )
     return {"success": True}
 
@@ -252,7 +247,7 @@ def purge_user(user_id: UuidId, users: Users, admin_user_id: Annotated[str, Depe
 @router.delete("/users/{user_id}")
 def delete_user(user_id: UuidId, users: Users, admin_user_id: Annotated[str, Depends(require_admin_dep)]) -> Any:
     if not users.retire_user(user_id, actor=admin_user_id):
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True}
 
 
@@ -267,7 +262,7 @@ async def change_own_password(request: Request, users: Users) -> Any:
     try:
         principal = resolve_principal(request, database_required="Database unavailable")
     except AuthError as exc:
-        return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
+        raise ServiceError(exc.status_code, exc.message) from exc
 
     body = await read_body(request, ChangePasswordRequest, _PASSWORD_FIELDS)
     keys = users.change_own_password(principal.user_id, body.current_password, body.new_password)

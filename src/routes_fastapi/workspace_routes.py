@@ -21,6 +21,7 @@ from ..security_fastapi import (
     require_admin_dep,
     require_auth,
 )
+from ..services.errors import ServiceError
 from ..services.workspaces import WorkspacesService
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import authorise
@@ -79,7 +80,7 @@ async def switch_workspace(request: Request, workspaces_svc: Workspaces) -> Any:
     authorise(request, workspace_id, "viewer")
     workspace = workspaces_svc.get(workspace_id)
     if workspace is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "workspace": workspace}
 
 
@@ -88,7 +89,7 @@ def get_workspace(workspace_id: UuidId, request: Request, workspaces_svc: Worksp
     authorise(request, workspace_id, "viewer")
     workspace = workspaces_svc.get(workspace_id)
     if workspace is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     workspace["active"] = workspace_id == get_workspace_id(request)
     return {"success": True, "workspace": workspace}
 
@@ -99,10 +100,10 @@ async def update_workspace(workspace_id: UuidId, request: Request, workspaces_sv
     body = await read_body(request, UpdateWorkspaceRequest)
     fields = body.model_dump(exclude_none=True)
     if not fields:
-        return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
+        raise ServiceError(400, "No valid fields provided")
     workspace = workspaces_svc.update(workspace_id, fields)
     if workspace is None:
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "workspace": workspace}
 
 
@@ -114,15 +115,10 @@ def purge_workspace(
 ) -> Any:
     purged = workspaces_svc.purge(workspace_id)
     if not purged:
-        return JSONResponse(
-            {
-                "success": False,
-                "message": (
-                    "Workspace cannot be purged: it still contains active documents "
-                    "or conversations. Soft-delete or purge those first."
-                ),
-            },
-            status_code=409,
+        raise ServiceError(
+            409,
+            "Workspace cannot be purged: it still contains active documents "
+            "or conversations. Soft-delete or purge those first.",
         )
     return {"success": True}
 
@@ -131,7 +127,7 @@ def purge_workspace(
 def delete_workspace(workspace_id: UuidId, request: Request, workspaces_svc: Workspaces) -> Any:
     authorise(request, workspace_id, "owner")
     if not workspaces_svc.retire(workspace_id, actor=get_current_user_id(request)):
-        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _NOT_FOUND)
     return {"success": True, "fallback_workspace_id": workspaces_svc.default_id()}
 
 
@@ -167,7 +163,7 @@ def remove_workspace_member(
     authorise(request, workspace_id, "owner")
     removed = workspaces_svc.remove_member(workspace_id, user_id)
     if not removed:
-        return JSONResponse({"success": False, "message": "Member not found"}, status_code=404)
+        raise ServiceError(404, "Member not found")
     return {"success": True}
 
 
@@ -215,5 +211,5 @@ def revoke_workspace_key(
         workspace_id, key_id, actor=get_current_user_id(request)
     )
     if not revoked:
-        return JSONResponse({"success": False, "message": "Key not found"}, status_code=404)
+        raise ServiceError(404, "Key not found")
     return {"success": True}

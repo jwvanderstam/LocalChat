@@ -16,6 +16,7 @@ from ..models import (
 )
 from ..security_fastapi import get_current_user_id, require_admin_dep
 from ..services.conversations import ConversationsService
+from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope, get_workspace_id
 from ._authz import authorise
@@ -35,11 +36,8 @@ def list_conversations(
     request: Request, conversations: Conversations, limit: int = 50, offset: int = 0
 ) -> Any:
     authorise(request, None, "viewer")
-    try:
-        limit = min(limit, 200)
-        offset = max(offset, 0)
-    except (ValueError, TypeError):
-        return JSONResponse({"success": False, "message": "limit and offset must be integers"}, status_code=400)
+    limit = min(limit, 200)
+    offset = max(offset, 0)
     # total/has_more so a caller can tell a full page from the end of the list. The
     # default page is 50; without this the rest would be invisible.
     return conversations.page(limit, offset, get_scope(request))
@@ -66,7 +64,7 @@ def get_conversation(conversation_id: UuidId, request: Request, conversations: C
     authorise(request, None, "viewer")
     messages = conversations.messages(conversation_id, get_scope(request))
     if messages is None:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
     return {"id": conversation_id, "messages": messages}
 
 
@@ -93,11 +91,11 @@ def export_conversation(
     authorise(request, None, "viewer")
     fmt = format.lower()
     if fmt not in ("json", "markdown", "pdf", "docx"):
-        return JSONResponse({"error": "Invalid format. Use json, markdown, pdf, or docx."}, status_code=400)
+        raise ServiceError(400, "Invalid format. Use json, markdown, pdf, or docx.")
 
     messages = conversations.messages(conversation_id, get_scope(request))
     if messages is None:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
 
     if fmt == "json":
         payload = {"id": conversation_id, "messages": messages}
@@ -128,7 +126,7 @@ def export_conversation(
         )
     except ImportError:
         logger.warning("[Export] optional dependency not installed for format: %s", fmt)
-        return JSONResponse({"error": "Export format not available"}, status_code=501)
+        raise ServiceError(501, "Export format not available") from None
 
 
 @router.get("/conversations/{conversation_id}/documents")
@@ -138,7 +136,7 @@ def get_conversation_documents(
     authorise(request, None, "viewer")
     filenames = conversations.document_filter(conversation_id, get_scope(request))
     if filenames is None:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
     return {"conversation_id": conversation_id, "document_filter": filenames}
 
 
@@ -151,7 +149,7 @@ async def set_conversation_documents(
 
     updated = conversations.set_document_filter(conversation_id, body.filenames, get_scope(request))
     if not updated:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
     return {"conversation_id": conversation_id, "document_filter": body.filenames}
 
 
@@ -164,7 +162,7 @@ async def update_conversation(
 
     updated = conversations.set_title(conversation_id, body.title, get_scope(request))
     if not updated:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
     return {"id": conversation_id, "title": body.title}
 
 
@@ -176,15 +174,10 @@ def purge_conversation(
 ) -> Any:
     purged = conversations.purge(conversation_id)
     if not purged:
-        return JSONResponse(
-            {
-                "success": False,
-                "message": (
-                    "Conversation cannot be purged: one or more memories cite it. "
-                    "Remove those memories first or leave the conversation soft-deleted."
-                ),
-            },
-            status_code=409,
+        raise ServiceError(
+            409,
+            "Conversation cannot be purged: one or more memories cite it. "
+            "Remove those memories first or leave the conversation soft-deleted.",
         )
     return {"success": True}
 
@@ -194,5 +187,5 @@ def delete_conversation(conversation_id: UuidId, request: Request, conversations
     authorise(request, None, "editor")
     deleted = conversations.retire(conversation_id, get_current_user_id(request), get_scope(request))
     if not deleted:
-        return JSONResponse({"error": _CONVERSATION_NOT_FOUND}, status_code=404)
+        raise ServiceError(404, _CONVERSATION_NOT_FOUND)
     return {"success": True}

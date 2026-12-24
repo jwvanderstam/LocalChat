@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as _StarletteUploadFile
 
@@ -21,6 +21,7 @@ from .. import config
 from ..models import RetrievalTestRequest, SearchTextRequest
 from ..security_fastapi import get_current_user_id, limiter, require_admin_dep
 from ..services.documents import DocumentsService
+from ..services.errors import ServiceError
 from ..utils.file_validation import validate_file_content
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import sanitize_filename, sanitize_query, validate_path
@@ -203,7 +204,7 @@ async def api_upload_documents(request: Request, documents: Documents) -> Any:
     form = await request.form()
     uploaded_files = form.getlist("files")
     if not uploaded_files:
-        return JSONResponse({"success": False, "message": "No files provided"}, status_code=400)
+        raise ServiceError(400, "No files provided")
 
     file_paths: list[str] = []
     try:
@@ -219,13 +220,10 @@ async def api_upload_documents(request: Request, documents: Documents) -> Any:
         for staged in file_paths:
             shutil.rmtree(os.path.dirname(staged), ignore_errors=True)
         limit_mb = config.MAX_CONTENT_LENGTH / (1024 * 1024)
-        return JSONResponse(
-            {"success": False, "message": f"File too large. The limit is {limit_mb:.0f} MB."},
-            status_code=413,
-        )
+        raise ServiceError(413, f"File too large. The limit is {limit_mb:.0f} MB.") from None
 
     if not file_paths:
-        return JSONResponse({"success": False, "message": "No supported files found"}, status_code=400)
+        raise ServiceError(400, "No supported files found")
 
     return StreamingResponse(
         _generate_upload_sse(
@@ -306,7 +304,7 @@ def api_get_chunk_context(
     window = min(window, 5)
     context = documents.chunk_context(chunk_id, window, get_scope(request))
     if context is None:
-        return JSONResponse({"success": False, "message": "Chunk not found"}, status_code=404)
+        raise ServiceError(404, "Chunk not found")
     return {
         "success": True,
         "chunk_id": chunk_id,
@@ -356,16 +354,11 @@ def api_purge_document(
     """Hard-delete a soft-deleted document if no chunk_stats citation exists."""
     purged = documents.purge(doc_id)
     if not purged:
-        return JSONResponse(
-            {
-                "success": False,
-                "message": (
-                    "Document cannot be purged: one or more of its chunks appear in "
-                    "retrieval history (chunk_stats). Remove the citation history first "
-                    "or leave the document soft-deleted."
-                ),
-            },
-            status_code=409,
+        raise ServiceError(
+            409,
+            "Document cannot be purged: one or more of its chunks appear in "
+            "retrieval history (chunk_stats). Remove the citation history first "
+            "or leave the document soft-deleted.",
         )
     return {"success": True}
 
@@ -382,9 +375,7 @@ def api_delete_document(doc_id: int, request: Request, documents: Documents) -> 
     authorise(request, None, "editor")
     deleted = documents.retire(doc_id, get_current_user_id(request), get_scope(request))
     if not deleted:
-        return JSONResponse(
-            {"success": False, "message": "Document not found"}, status_code=404
-        )
+        raise ServiceError(404, "Document not found")
     return {"success": True}
 
 

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from ..models import FeedbackRequest
 from ..security_fastapi import check_knowledge_scope_access, require_admin_dep
+from ..services.errors import ServiceError
 from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
@@ -36,14 +37,14 @@ async def submit_feedback(request: Request, feedback: Feedback) -> Any:
     source_chunk_ids = body.source_chunk_ids or []
 
     if not request.app.state.startup_status.get("database", False):
-        return JSONResponse({"error": "database unavailable"}, status_code=503)
+        raise ServiceError(503, "database unavailable")
 
     feedback_id = feedback.record(
         rating, message_id, conversation_id, feedback_type, correct_doc_ids, source_chunk_ids,
         get_scope(request), check_knowledge_scope_access(request, "global") is None,
     )
     if feedback_id is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
+        raise ServiceError(404, "not found")
     logger.info("[Feedback] Recorded rating and id")
     return JSONResponse({"ok": True, "id": feedback_id}, status_code=201)
 
@@ -57,5 +58,5 @@ def feedback_stats(
 ) -> Any:
     days = max(1, min(days, 365))
     if not request.app.state.startup_status.get("database", False):
-        return JSONResponse({"error": "database unavailable"}, status_code=503)
+        raise ServiceError(503, "database unavailable")
     return feedback.stats(days)
