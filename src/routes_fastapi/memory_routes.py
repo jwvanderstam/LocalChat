@@ -36,11 +36,8 @@ def list_conversations(
     request: Request, conversations: Conversations, limit: int = 50, offset: int = 0
 ) -> Any:
     authorise(request, None, "viewer")
-    try:
-        limit = min(limit, 200)
-        offset = max(offset, 0)
-    except (ValueError, TypeError):
-        raise ServiceError(400, "limit and offset must be integers") from None
+    limit = min(limit, 200)
+    offset = max(offset, 0)
     # total/has_more so a caller can tell a full page from the end of the list. The
     # default page is 50; without this the rest would be invisible.
     return conversations.page(limit, offset, get_scope(request))

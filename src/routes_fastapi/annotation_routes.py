@@ -11,13 +11,11 @@ from ..models import CreateAnnotationRequest, UuidId
 from ..security_fastapi import get_current_user_id
 from ..services.annotations import AnnotationsService
 from ..services.errors import ServiceError
-from ..utils.logging_config import get_logger
 from ..utils.workspace import get_scope
 from ._authz import authorise
 from ._body import read_body
 from ._services import annotations_service
 
-logger = get_logger(__name__)
 router = APIRouter()
 
 _NOT_FOUND = "Chunk not found"
@@ -31,16 +29,12 @@ async def create_annotation(request: Request, annotations: Annotations) -> Any:
     body = await read_body(request, CreateAnnotationRequest)
 
     user_id = get_current_user_id(request)
-    try:
-        annotation_id = annotations.add(
-            body.chunk_id, body.text, user_id, body.conversation_id, get_scope(request)
-        )
-        if annotation_id is None:
-            raise ServiceError(404, "Chunk or conversation not found")
-        return JSONResponse({"success": True, "id": annotation_id}, status_code=201)
-    except ValueError as ve:
-        logger.warning("[Annotations] validation error: %s", ve)
-        raise ServiceError(400, "Annotation text must not be empty") from ve
+    annotation_id = annotations.add(
+        body.chunk_id, body.text, user_id, body.conversation_id, get_scope(request)
+    )
+    if annotation_id is None:
+        raise ServiceError(404, "Chunk or conversation not found")
+    return JSONResponse({"success": True, "id": annotation_id}, status_code=201)
 
 
 @router.get("/chunks/{chunk_id}/annotations")
