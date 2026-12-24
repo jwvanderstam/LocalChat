@@ -280,7 +280,7 @@ def _json_object(body: bytes) -> dict[str, Any] | None:
         return None
     try:
         data = json.loads(body)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):  # not JSON, not UTF-8, or nested past the parser
         return None
     return data if isinstance(data, dict) else None
 
@@ -324,9 +324,8 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
             return JSONResponse({"error": "NoModelConfigured", "message": "No active model set. Please select a model first."}, status_code=400)
 
         logger.info(
-            "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, Query: %s...",
-            fields["use_rag"], fields["enhance"],
-            str(fields["message"])[:50].replace("\r", "").replace("\n", " "),
+            "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, %d characters",
+            fields["use_rag"], fields["enhance"], len(fields["message"]),
         )
 
         app_state = request.app.state
@@ -394,7 +393,8 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
 @router.get("/plugins")
 def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     try:
-        from ..tools import plugin_loader, tool_registry
+        from ..plugins.loader import plugin_loader
+        from ..tools import tool_registry
         plugins = plugin_loader.list_plugins()
         builtin_tools = [
             {"name": s.name, "description": s.description}
@@ -416,7 +416,7 @@ def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_
 @router.post("/plugins/reload")
 def reload_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     try:
-        from ..tools import plugin_loader
+        from ..plugins.loader import plugin_loader
         if not config.PLUGINS_ENABLED:
             return JSONResponse({"success": False, "message": "Plugin system is disabled"}, status_code=400)
         count = plugin_loader.reload_all()

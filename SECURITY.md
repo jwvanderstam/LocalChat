@@ -63,7 +63,7 @@ exactly like one that is still true.
 
 ### 4. Plugins execute with full application privileges — no sandboxing
 
-- **What**: `PluginLoader.load_file()` (`src/tools/plugin_loader.py`) loads every `.py` file under `plugins/` via `importlib.util.spec_from_file_location` + `exec_module` — genuine Python module execution, not a restricted or sandboxed interpreter. A plugin's top-level code runs with the same OS privileges as the main app: full filesystem access, network access, and (via the services it can import) the same database connection pool.
+- **What**: `PluginLoader.load_file()` (`src/plugins/loader.py`) loads every `.py` file under `plugins/` via `importlib.util.spec_from_file_location` + `exec_module` — genuine Python module execution, not a restricted or sandboxed interpreter. A plugin's top-level code runs with the same OS privileges as the main app: full filesystem access, network access, and (via the services it can import) the same database connection pool.
 - **Why this is accepted**: nothing in the loader constrains a plugin, and nothing is claimed to. The plugin contract in `.claude/rules/plugins.md` (manifest, services, hooks; built in PC-1 to PC-3, v3.7.0) describes what a *well-behaved* plugin does; it cannot constrain what an *adversarial* file placed in `plugins/` does, because Python has no built-in code sandbox. A plugin's `setup(services)` gets scoped handles, but nothing stops its module from importing `src/` directly, and a legacy plugin without `setup` still loads: any `.py` in the directory runs. The trust boundary is therefore the filesystem, not the plugin loader: whoever can write to the `plugins/` directory already has the same privileges as the app process, with or without the plugin system.
 - **Compensating factor**: `plugins/` is not writable by any unauthenticated or lower-privilege actor in the shipped deployment — it ships as part of the repo/image, not as a runtime-uploadable directory. There is no HTTP endpoint that writes files into `plugins/`.
 - **Re-review trigger**: if LocalChat ever adds a feature that writes an uploaded or admin-submitted file into `plugins/` at runtime (e.g. a "install plugin from URL" admin action), that feature is the point where real sandboxing (subprocess isolation, restricted `__builtins__`, or a plugin marketplace review step) becomes necessary — the current design is safe only because plugin code is deployment-time, not runtime, content.
@@ -88,7 +88,7 @@ exactly like one that is still true.
 
 ### 6. Document text is not encrypted at rest
 
-- **What**: `ENCRYPTION_KEY` field-encrypts OAuth tokens (`src/db/oauth_tokens.py`), message
+- **What**: `ENCRYPTION_KEY` field-encrypts message
   content (`src/db/conversations.py`) and long-term memories (`src/db/memories.py`). It does
   **not** cover document text. `document_chunks.chunk_text` — the column retrieval reads and
   feeds to the model — is stored in plain text, as is `documents.content`.
@@ -146,6 +146,8 @@ exactly like one that is still true.
   least 16 characters, and is compared with `hmac.compare_digest`. The fetch goes through
   `safe_fetch` (item 9), so it is capped and
   cannot be pointed at an internal address.
+- **Tokens of the removed cloud connectors** stay in the unused `oauth_tokens` table, encrypted
+  only where `ENCRYPTION_KEY` was set, until an administrator runs `DELETE FROM oauth_tokens`.
 - **Re-review trigger**: any new connector type whose configuration names something outside
   the workspace — a path, a host, a credential — belongs in `ADMIN_ONLY_TYPES` and in this
   list, and the question to answer first is what a workspace owner could reach with it.

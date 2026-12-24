@@ -24,6 +24,15 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Removed
 
+- **The Google Drive, OneDrive and SharePoint connectors,** with the `/api/oauth/*` and
+  `/api/connectors/available` routes and the `GOOGLE_*` and `MICROSOFT_*` settings. Google Drive
+  imported files from outside the folder you chose. OneDrive asked for the whole drive from its
+  second sync, SharePoint always read the whole library, both missed files deleted in a business
+  account, and a failed sync showed as successful. None was ever tested against a real account.
+  Local folders and webhooks stay. **Upgrading:** if you used one, delete the connector through
+  `DELETE /api/connectors/{id}`, withdraw LocalChat's access in your Google or Microsoft account,
+  and remove the stored tokens with `DELETE FROM oauth_tokens`. Imported documents stay; look
+  through them for files you did not mean to share.
 - **The MCP servers.** Compose handed two of the three the database owner's password, a
   superuser, and all three the application's signing keys. None of them worked there:
   `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
@@ -68,6 +77,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
+- **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
+  services and the database (ADR-7). It found retrieval and the tools importing the plugin
+  package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the
+  plugin loader `src/plugins/loader.py`, and the metrics guard sits with the other route guards.
 - **Alembic owns the whole schema.** The base tables were created by 300 lines of SQL in
   `src/db/connection.py` that ran at every start, and altered by migrations afterwards. They
   are migration `0001` now, and `alembic upgrade head` works on an empty database. Existing
@@ -100,8 +113,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   whose `message` names the field. For an API client, refusals from the feedback and conversation
   routes carry `success` and `message` instead of `error`; `limit` and `sync_interval` must be at
   least 1, and a member's `user_id` a UUID; a workspace cannot be renamed to nothing; and an
-  update ignores a field sent as `null`. A webhook secret with a letter outside ASCII, which
-  also answered 500, is now compared like any other.
+  update ignores a field sent as `null`. Also refused now: a conversation title that is not text,
+  `null` for `sync_interval` or `limit`, spaces around a member's `user_id`, and JSON that is not
+  plain UTF-8. A webhook secret with a letter outside ASCII, which also answered 500, is now
+  compared like any other.
 - **`eval_answers.py draft` writes JSON.** It wrote YAML, which its own review page cannot open.
 - **`eval_answers.py run` records a failure when the embedding model does not answer.** It
   counted the question as a passage that search had missed.
@@ -134,6 +149,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   looked like an empty one, so every document from it was retired. The sync now fails and is
   tried again, also when an unmounted volume leaves an empty folder behind. An unreadable
   subfolder keeps its documents while the rest syncs.
+- **The log no longer holds what people ask.** Questions, answers, passages, tool arguments and
+  memories stay out of it at every level; it records lengths and names instead.
+- **A setting that could not be saved says so.** The settings and models pages reported success
+  when the state file could not be written, and a restart undid the change.
 - **One unreadable memory no longer loses the rest.** When the model gave a memory a confidence
   that is not a number, the memories after it were dropped; now only that one is skipped.
 - **One failing connector no longer stops the others.** An unexpected error in a sync ended

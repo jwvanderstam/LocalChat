@@ -16,6 +16,7 @@ their file names say what they cover. For more than a line, read the module.
 | `src/security_fastapi.py` | Tokens, `resolve_principal()`, rate limiting, CORS, security headers |
 | `src/exceptions.py` | The exception hierarchy and its HTTP statuses |
 | `src/monitoring.py` | Metrics, request timing, health |
+| `src/hooks.py` | The hook bus and the scheduler |
 | `src/ollama_client.py` | The Ollama client singleton: chat, embeddings, models |
 | `src/gpu/backends.py`, `src/gpu_monitor.py` | GPU detection; per-GPU detail for the admin page |
 
@@ -25,13 +26,13 @@ Thin handlers: parse, authorise, call a service.
 
 | Module | Routes |
 |------|------|
-| `_authz.py`, `_services.py` | `deny()`, the workspace guard; the `Depends` provider for each service |
+| `_authz.py`, `_services.py` | `deny()`, the workspace guard, and `may_read_metrics()`; the `Depends` provider for each service |
 | `_body.py` | `read_body()`: a request body as a validated model, or a 400 naming the field |
 | `api_routes.py` | Chat (SSE) and status |
 | `document_routes.py` | Upload, list, retire, purge |
 | `memory_routes.py`, `longterm_memory_routes.py` | Conversations; long-term memories |
 | `workspace_routes.py`, `gkb_routes.py` | Workspaces, members and API keys; the global knowledge tier |
-| `auth_routes.py`, `oauth_routes.py` | Sign-in and users; Microsoft and Google authorisation |
+| `auth_routes.py` | Sign-in and users |
 | `connector_routes.py` | Connectors and the webhook receiver |
 | `annotation_routes.py`, `feedback_routes.py` | Notes on chunks; answer ratings |
 | `model_routes.py`, `settings_routes.py` | Ollama models; settings, health, metrics, logs |
@@ -55,7 +56,7 @@ The rules that depend on the caller (ADR-7). One module per aggregate: `annotati
 ## Database: `src/db/`
 
 All SQL. One repository per aggregate, held on `Database`: `annotations`, `connectors`,
-`contributions`, `conversations`, `documents`, `feedback`, `memories`, `oauth_tokens`,
+`contributions`, `conversations`, `documents`, `feedback`, `memories`,
 `tokens` (revoked sessions), `users`, `workspace_keys`, `workspaces` (members included).
 
 | Module | Role |
@@ -80,9 +81,9 @@ All SQL. One repository per aggregate, held on `Database`: `annotations`, `conne
 
 | Module | Role |
 |------|------|
-| `src/tools/` | `executor.py` (the tool loop), `registry.py`, `builtin.py`, `plugin_loader.py` |
-| `src/plugins/` | `manifest.py`, `services.py`, `hooks.py`: the [plugin contract](plugins.md) |
-| `src/connectors/` | One connector per source, `base.py`, `registry.py`, `worker.py` (sync), `microsoft_auth.py` and `google_auth.py` (token refresh) |
+| `src/tools/` | `executor.py` (the tool loop), `registry.py`, `builtin.py` |
+| `src/plugins/` | `loader.py`, `manifest.py`, `services.py`: the [plugin contract](plugins.md) |
+| `src/connectors/` | One connector per source, `base.py`, `registry.py`, `worker.py` (sync) |
 | `src/memory/` | `extractor.py` and `retriever.py` for long-term memory |
 | `src/cache/` | Redis or in-memory cache; `managers.py` picks one |
 | `src/performance/batch_processor.py` | Parallel embedding |

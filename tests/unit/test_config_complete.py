@@ -286,7 +286,7 @@ class TestValidateSecrets:
         config.validate_secrets()  # must not raise
 
     def test_raises_on_missing_encryption_key_in_production(self, monkeypatch):
-        """Without a key, encrypt() returns its input: OAuth tokens, messages and
+        """Without a key, encrypt() returns its input: messages and
         memories go to Postgres in plain text, signalled only by one log line."""
         config = self._set(
             monkeypatch, APP_ENV='production',

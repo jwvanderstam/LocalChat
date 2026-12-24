@@ -1,10 +1,8 @@
-"""Connectors and the OAuth accounts they spend: the use cases behind two route modules.
+"""Connectors: creating, changing, retiring and inspecting them.
 
 The route's ``deny()`` admits a workspace owner; the rules here are what that guard
 cannot express:
 
-* a connector spends only its creator's OAuth token, so ``user_id`` is refused in its
-  config;
 * a type whose config names something outside the workspace, a server path, is a global
   admin's decision, at creation and at every config change;
 * a config is validated by its own connector class before it is stored.
@@ -15,7 +13,6 @@ The admin check needs the request, so the route passes it in as ``require_admin`
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from ..utils.logging_config import get_logger
@@ -29,20 +26,11 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# A connector spends its owner's OAuth token. Accepting the owner from client
-# config would let any workspace owner name someone else's account, so
-# the field is refused outright rather than silently overwritten.
-_OWNER_IN_CONFIG = (
-    "'user_id' may not be set in config; a connector uses the account of the user who created it"
-)
-
 # Connector types whose configuration names something outside the workspace — a
 # server-side path — and so is a global decision, not a workspace owner's. Any
 # user may create a workspace and become its owner, so an owner-only check would
 # let anyone read any file the server process can reach.
 ADMIN_ONLY_TYPES = frozenset({"local_folder"})
-
-_PROVIDERS = ("google_drive", "microsoft", "onedrive")
 
 
 class ConnectorsService:
@@ -51,22 +39,6 @@ class ConnectorsService:
     def __init__(self, db: Database, registry: ConnectorRegistry) -> None:
         self._db = db
         self._registry = registry
-
-    def available(self, user_id: str | None) -> list[dict[str, Any]]:
-        """The providers *user_id* has authorised. Advisory: a failed probe is left out."""
-        available = []
-        for provider in _PROVIDERS:
-            try:
-                token = (
-                    self._db.oauth_tokens.get(user_id or "", provider)
-                    if user_id and self._db.is_connected
-                    else None
-                )
-                if token:
-                    available.append({"type": provider, "authorized": True})
-            except Exception:  # noqa: BLE001 — availability is advisory; the list is returned with whatever could be determined
-                logger.debug("Could not probe connector availability", exc_info=True)
-        return available
 
     def types(self) -> list[str]:
         types: list[str] = self._registry.available_types()
@@ -91,14 +63,12 @@ class ConnectorsService:
     ) -> dict[str, Any] | None:
         """Create, register and return the connector, or raise ``ServiceError``.
 
-        *creator* returns the caller, who becomes ``created_by`` and the only account
-        whose token the connector may spend.
+        *creator* returns the caller, who becomes ``created_by``.
         """
         if not connector_type:
             raise ServiceError(400, "connector_type is required")
         if connector_type not in self._registry.available_types():
             raise ServiceError(400, f"Unknown connector_type. Available: {self._registry.available_types()}")
-        _refuse_owner_in(config)
         if connector_type in ADMIN_ONLY_TYPES:
             require_admin()
         created_by = creator()
@@ -131,18 +101,20 @@ class ConnectorsService:
         require_admin: Callable[[], None],
     ) -> dict[str, Any] | None:
         """Apply *fields* and return the connector; None when *scope* has no such connector."""
-        _refuse_owner_in(fields.get("config") or {})
-        if "config" in fields:
-            # A config change is a fresh configuration decision, so it faces the same
-            # two checks creation does. Without this, an owner could repoint a
-            # local_folder connector an admin had created.
+        if "config" in fields or fields.get("enabled"):
             existing = self._db.connectors.get(connector_id, scope=scope)
             if existing is None:
                 return None
             connector_type = existing["connector_type"]
-            if connector_type in ADMIN_ONLY_TYPES:
-                require_admin()
-            self._validate(connector_type, fields["config"])
+            # Before the write: a row may outlive its type, and enabling it would save.
+            self._class_of(connector_type)
+            if "config" in fields:
+                # A config change is a fresh configuration decision, so it faces the same
+                # two checks creation does. Without this, an owner could repoint a
+                # local_folder connector an admin had created.
+                if connector_type in ADMIN_ONLY_TYPES:
+                    require_admin()
+                self._validate(connector_type, fields["config"])
         if not self._db.connectors.update(connector_id, scope=scope, **fields):
             return None
         if "config" in fields or "enabled" in fields:
@@ -177,11 +149,15 @@ class ConnectorsService:
             return None
         return self._db.connectors.sync_history(connector_id, limit=limit)
 
-    def _validate(self, connector_type: str, config: dict[str, Any]) -> BaseConnector:
-        """The connector *config* builds, or a refusal unless its own class accepts it."""
+    def _class_of(self, connector_type: str) -> type[BaseConnector]:
         cls = self._registry.get_class(connector_type)
         if cls is None:
             raise ServiceError(400, f"Unknown connector_type. Available: {self._registry.available_types()}")
+        return cls
+
+    def _validate(self, connector_type: str, config: dict[str, Any]) -> BaseConnector:
+        """The connector *config* builds, or a refusal unless its own class accepts it."""
+        cls = self._class_of(connector_type)
         try:
             instance = cls(config)
             errors = instance.validate_config()
@@ -191,47 +167,3 @@ class ConnectorsService:
         if errors:
             raise ServiceError(400, "; ".join(errors))
         return instance
-
-
-class OAuthAccountsService:
-    """A user's connected OAuth accounts: store, inspect and remove their tokens."""
-
-    def __init__(self, db: Database) -> None:
-        self._db = db
-
-    def store(
-        self,
-        user_id: str,
-        provider: str,
-        access_token: str,
-        refresh_token: str | None,
-        expires_at: datetime,
-        scopes: list[str],
-    ) -> None:
-        self._db.oauth_tokens.upsert(
-            user_id=user_id,
-            provider=provider,
-            access_token=access_token,
-            refresh_token=refresh_token,
-            expires_at=expires_at,
-            scopes=scopes,
-        )
-
-    def status(self, user_id: str, provider: str) -> dict[str, Any]:
-        token = self._db.oauth_tokens.get(user_id, provider)
-        if not token:
-            return {"connected": False}
-        return {
-            "connected": True,
-            "expires_at": token.get("expires_at"),
-            "expired": self._db.oauth_tokens.is_expired(user_id, provider),
-            "scopes": token.get("scopes", []),
-        }
-
-    def disconnect(self, user_id: str, provider: str) -> bool:
-        return self._db.oauth_tokens.delete(user_id, provider)
-
-
-def _refuse_owner_in(config: dict[str, Any]) -> None:
-    if "user_id" in config:
-        raise ServiceError(400, _OWNER_IN_CONFIG)

@@ -233,13 +233,13 @@ User thumbs-up / thumbs-down ratings on assistant responses.
 
 ### `connectors`
 
-Configured live-sync connectors (local folder, SharePoint, OneDrive, Google Drive, webhook).
+Configured live-sync connectors (local folder, webhook).
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | `UUID` | Primary key |
 | `workspace_id` | `UUID` | FK → `workspaces.id` (CASCADE DELETE) |
-| `connector_type` | `TEXT` | Registered type key, e.g. `"local_folder"`, `"sharepoint"` |
+| `connector_type` | `TEXT` | Registered type key, e.g. `"local_folder"`, `"webhook"` |
 | `display_name` | `TEXT` | Human-readable label |
 | `config` | `JSONB` | Connector-specific configuration |
 | `enabled` | `BOOLEAN` | `false` = skip on sync passes |
@@ -247,7 +247,7 @@ Configured live-sync connectors (local folder, SharePoint, OneDrive, Google Driv
 | `last_sync_at` | `TIMESTAMPTZ` | Timestamp of last successful sync |
 | `last_error` | `TEXT` | Last error message, if any |
 | `created_at` | `TIMESTAMPTZ` | Connector creation timestamp |
-| `created_by` | `UUID` | FK → `users.id`; the only identity whose OAuth token the connector may spend |
+| `created_by` | `UUID` | FK → `users.id`; the user on whose authority it publishes |
 | `deleted_at` | `TIMESTAMPTZ` | Soft-delete marker; `NULL` = live |
 | `deleted_by` | `UUID` | FK → `users.id`; who retired it |
 
@@ -285,21 +285,8 @@ Only one row may have `active = true` at a time. `promote_model` / `rollback_mod
 
 ### `oauth_tokens`
 
-Encrypted OAuth access and refresh tokens for cloud connector providers.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | `UUID` | Primary key |
-| `user_id` | `UUID` | FK → `users.id` (CASCADE DELETE) |
-| `provider` | `TEXT` | Provider name, e.g. `"microsoft"` |
-| `access_token` | `TEXT` | Fernet-encrypted access token |
-| `refresh_token` | `TEXT` | Fernet-encrypted refresh token (nullable) |
-| `expires_at` | `TIMESTAMPTZ` | Access token expiry time |
-| `scopes` | `TEXT[]` | Granted OAuth scopes |
-| `created_at` | `TIMESTAMPTZ` | First token storage timestamp |
-| `updated_at` | `TIMESTAMPTZ` | Last refresh timestamp |
-
-`UNIQUE(user_id, provider)` — one token set per user per provider. Tokens are encrypted at rest using Fernet with `ENCRYPTION_KEY`.
+Unused since the cloud connectors were removed: nothing reads or writes it. Rows from before
+the removal, holding OAuth tokens, may still be there (SECURITY.md, item 8).
 
 ---
 
@@ -446,5 +433,5 @@ re-created at every boot (`_apply_scoped_role()`), because `pg_dump` never carri
 - The `embedding` column uses the `pgvector` custom type (`vector(768)`). The extension must be installed: `CREATE EXTENSION IF NOT EXISTS vector;`.
 - Embedding dimension is fixed at **768** (nomic-embed-text v1.5). Changing the model requires a migration to drop and recreate the `embedding` column and its HNSW index, followed by re-ingesting all documents.
 - Timestamps without timezone (`TIMESTAMP`) are written as UTC by the application. Newer tables use `TIMESTAMPTZ`.
-- OAuth tokens, message content and long-term memories are encrypted at rest with `cryptography.fernet`. The `ENCRYPTION_KEY` env var (legacy alias: `TOKEN_ENCRYPTION_KEY`) must be a valid Fernet key (base64url-encoded 32-byte key); production refuses to start otherwise.
+- Message content and long-term memories are encrypted at rest with `cryptography.fernet`. The `ENCRYPTION_KEY` env var (legacy alias: `TOKEN_ENCRYPTION_KEY`) must be a valid Fernet key (base64url-encoded 32-byte key); production refuses to start otherwise.
 - `documents.content` and `document_chunks.chunk_text` are **not** encrypted. `chunk_tsv` is generated from `chunk_text`, so encrypting it would remove hybrid search's lexical arm — see SECURITY.md.

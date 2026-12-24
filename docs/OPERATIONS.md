@@ -7,7 +7,7 @@ Backup, restore, and maintenance procedures for a production LocalChat deploymen
 ## Plugin Security
 
 LocalChat supports custom tool plugins loaded from the `plugins/` directory at startup
-(`src/tools/plugin_loader.py`; on by default — `PLUGINS_ENABLED`, `PLUGINS_DIR`). Plugins are plain `.py` files imported with full Python
+(`src/plugins/loader.py`; on by default — `PLUGINS_ENABLED`, `PLUGINS_DIR`). Plugins are plain `.py` files imported with full Python
 interpreter access — they can import any module, open files, make network requests, or
 modify application state.
 
@@ -157,7 +157,15 @@ docker run --rm \
   -v localchat_redis_data:/source:ro \
   -v $(pwd)/backups:/dest \
   busybox tar czf /dest/redis_$(date +%Y%m%d).tar.gz -C /source .
+
+# Back up the active model, the settings page's values and the fine-tuned rerankers
+docker run --rm \
+  -v localchat_app_data:/source:ro \
+  -v $(pwd)/backups:/dest \
+  busybox tar czf /dest/app_data_$(date +%Y%m%d).tar.gz -C /source .
 ```
+
+A `pg_dump` does not contain `app_data`, so back it up as well.
 
 To restore, reverse the process into a fresh volume before starting the stack:
 

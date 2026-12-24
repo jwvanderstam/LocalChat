@@ -189,7 +189,6 @@ def _register_routers(app: FastAPI) -> None:
         mcp_routes,
         memory_routes,
         model_routes,
-        oauth_routes,
         settings_routes,
         web_routes,
         workspace_routes,
@@ -208,7 +207,6 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(connector_routes.router, prefix="/api")
     app.include_router(settings_routes.router, prefix="/api")
     app.include_router(auth_routes.router, prefix="/api")
-    app.include_router(oauth_routes.router, prefix="/api")
     app.include_router(annotation_routes.router, prefix="/api")
     app.include_router(docs_routes.router, prefix="/api/repo-docs")
 

@@ -37,7 +37,7 @@ def _mentions(doc: str, var: str) -> bool:
 @pytest.mark.unit
 class TestTheCheckSeesSomething:
     def test_config_reads_were_found(self):
-        assert len(_env_vars_read()) > 90, "config.py parse found almost nothing"
+        assert len(_env_vars_read()) > 80, "config.py parse found almost nothing"
 
 
 @pytest.mark.unit

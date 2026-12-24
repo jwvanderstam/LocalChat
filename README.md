@@ -12,7 +12,7 @@ Upload PDF, Word, PowerPoint, Excel, text, Markdown, email (`.eml`), source code
 `.js`, `.ts`) or images. LocalChat chunks and embeds them into PostgreSQL with pgvector and
 answers from what it retrieves, with citations. Your documents and questions stay on
 the machine unless you connect something outside it: web search, a cloud model or assistant,
-a bot, a log collector, or an outside judge for test answers.
+a bot, or an outside judge for test answers.
 
 **What it is for.** A single-node, self-hosted appliance for a small team, up to 25 users
 ([ADR-1](docs/ADR.md)). Multi-tenant SaaS and horizontal scaling are out of scope: a second
@@ -130,9 +130,8 @@ If a port is taken (a native Ollama is the usual culprit), move it:
   to one workspace.
 - **Integrity.** Records other data points to are retired, never deleted; purging is a
   separate admin action with preconditions.
-- **Sources and plugins.** Connectors for local folders, SharePoint, OneDrive, Google Drive
-  and webhooks. Plugins add LLM tools and react to events through a manifest, services and
-  hooks; see [plugins/README.md](plugins/README.md).
+- **Sources and plugins.** Connectors for local folders and webhooks. Plugins add LLM tools
+  and react to events through a manifest, services and hooks; see [plugins/README.md](plugins/README.md).
 
 ## How it works
 

@@ -28,7 +28,7 @@ with every amendment, measurement and rejected option, is in
 **Decision.** LocalChat is a self-hosted appliance for a small team, up to 25 users, on one
 node and in one process.
 
-**Why.** The active model, the rate limits, the caches, the pending OAuth logins and the
+**Why.** The active model, the rate limits, the caches and the
 scheduler live in the process. With one process that is simple and correct. With two they
 disagree, and nothing reports an error.
 
@@ -174,7 +174,7 @@ yet, so that comes first. What else is open is in [the roadmap](ROADMAP.md).
 
 ## ADR-7: Four layers, held by contract
 
-**Accepted 2026-10-23, completed 2026-10-25.**
+**Accepted 2026-10-23, completed 2026-10-25, extended to retrieval and tools 2026-12-23.**
 
 **Decision.** Application code has four layers, and an import points down only.
 
@@ -188,6 +188,12 @@ yet, so that comes first. What else is open is in [the roadmap](ROADMAP.md).
 **Why.** The worst findings of the security audit were access checks spread over handlers, each
 right or wrong on its own. Every workspace route now shares one guard, and a handler that skips
 the service cannot reach the database.
+
+**What sits between services and repositories.** The packages that do the work follow the same
+rule. From the top: `src/plugins/`; `src/tools/` and `src/connectors/`; `src/rag/` and
+`src/memory/`. Two packages of one level do not import each other. Shared code such as
+`src/hooks.py` and `src/monitoring.py` imports none of them, so a lower package can announce an
+event or count a metric without reaching up.
 
 **How it is wired.** `Database` is the pool holding the repositories (`db.users`,
 `db.documents`). `src/routes_fastapi/_services.py` builds the services and hands them to a route

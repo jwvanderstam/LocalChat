@@ -1,4 +1,4 @@
-"""Connector routes — CRUD, sync, history, webhook, available."""
+"""Connector routes — CRUD, sync, history, webhook."""
 
 from __future__ import annotations
 
@@ -58,14 +58,6 @@ def _admin_check(request: Request) -> Callable[[], None]:
 
 def _refused(exc: ServiceError) -> JSONResponse:
     return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
-
-
-@router.get("/connectors/available")
-def list_available_connectors(request: Request, connectors: Connectors) -> Any:
-    denied = _deny(request, None, "owner")
-    if denied:
-        return denied
-    return {"success": True, "available": connectors.available(get_current_user_id(request))}
 
 
 @router.get("/connectors/types")
@@ -204,7 +196,7 @@ def trigger_sync(connector_id: UuidId, request: Request, connectors: Connectors)
     if denied:
         return denied
     # The registry holds every workspace's connectors, so it cannot answer whose this
-    # one is; a sync spends its owner's OAuth token.
+    # one is.
     if connectors.get(connector_id, get_scope(request)) is None:
         return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
     connector_instance = request.app.state.connector_registry.get(connector_id)

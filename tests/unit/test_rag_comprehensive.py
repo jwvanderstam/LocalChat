@@ -105,8 +105,7 @@ def mock_ollama():
         lambda model, texts: [[0.1] * 768 for _ in texts]
     )
 
-    with patch('src.rag.processor.ollama_client', shared_mock), \
-         patch('src.rag.retrieval.ollama_client', shared_mock):
+    with patch('src.rag.processor.ollama_client', shared_mock):
         yield shared_mock
 
 

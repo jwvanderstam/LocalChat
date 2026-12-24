@@ -149,7 +149,7 @@ def validate_single_worker() -> None:
     Not part of validate_secrets because it is not a secret and not
     production-only: at two workers this application diverges from itself in
     every environment, and does so silently — two rate-limit budgets, two
-    revocation caches, two copies of the OAuth state a callback needs to find.
+    revocation caches.
     ADR-1 fixes this product at one node and one process; this makes the setting
     that contradicts it fail loudly instead of being discovered as a bug.
 
@@ -160,7 +160,7 @@ def validate_single_worker() -> None:
     logger = logging.getLogger(__name__)
     logger.critical(
         "[Security] UVICORN_WORKERS=%s. This application keeps rate limits, token "
-        "revocation, OAuth state and background schedulers in process memory with no "
+        "revocation and background schedulers in process memory with no "
         "coordination between workers, so more than one silently diverges rather than "
         "failing. Run one worker and scale with a second node, or see ADR-1.",
         UVICORN_WORKERS,
@@ -235,13 +235,13 @@ def _production_errors(errors: list[str]) -> None:
             "CORS_ORIGINS is wildcarded ('*') with CORS enabled — set specific "
             "origin domains for production"
         )
-    # Without a usable key, encrypt() returns its input and OAuth tokens, message
+    # Without a usable key, encrypt() returns its input, and message
     # content and long-term memories are written to Postgres in plain text. The
     # only signal is one warning on the first write, per worker — so this has to
     # fail at boot like the other secrets, not be discovered in a log.
     if not ENCRYPTION_KEY:
         errors.append(
-            "ENCRYPTION_KEY must be set in production — without it OAuth tokens, "
+            "ENCRYPTION_KEY must be set in production — without it "
             "messages and memories are stored unencrypted"
         )
     elif not _is_fernet_key(ENCRYPTION_KEY):
@@ -574,27 +574,6 @@ RERANKER_MODEL_PATH: str = os.environ.get('RERANKER_MODEL_PATH', './models/reran
 RERANKER_WEIGHT: float = float(os.environ.get('RERANKER_WEIGHT', '0.3'))
 FEEDBACK_FINETUNE_MIN_PAIRS: int = int(os.environ.get('FEEDBACK_FINETUNE_MIN_PAIRS', '50'))
 
-# ============================================================================
-# MICROSOFT GRAPH / OAUTH CONFIGURATION (Feature 5.3)
-# ============================================================================
-MICROSOFT_CLIENT_ID: str = os.environ.get('MICROSOFT_CLIENT_ID', '')
-MICROSOFT_CLIENT_SECRET: str = os.environ.get('MICROSOFT_CLIENT_SECRET', '')
-MICROSOFT_TENANT_ID: str = os.environ.get('MICROSOFT_TENANT_ID', 'common')
-MICROSOFT_REDIRECT_URI: str = os.environ.get(
-    'MICROSOFT_REDIRECT_URI',
-    'http://localhost:5000/api/oauth/microsoft/callback',
-)
-
-# ============================================================================
-# GOOGLE DRIVE / OAUTH CONFIGURATION
-# ============================================================================
-GOOGLE_CLIENT_ID: str = os.environ.get('GOOGLE_CLIENT_ID', '')
-GOOGLE_CLIENT_SECRET: str = os.environ.get('GOOGLE_CLIENT_SECRET', '')
-GOOGLE_REDIRECT_URI: str = os.environ.get(
-    'GOOGLE_REDIRECT_URI',
-    'http://localhost:5000/api/oauth/google/callback',
-)
-
 # Fernet key for encrypting sensitive text columns at rest.  Generate with:
 #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 # TOKEN_ENCRYPTION_KEY is accepted as a legacy alias for backward compatibility.
@@ -660,10 +639,10 @@ class AppState:
         logger.debug("Using default application state")
         return default_state
 
-    def _save_state(self) -> None:
-        """Atomic write so concurrent workers never read a partially-written file."""
+    def _save_state(self) -> bool:
+        """Write the state atomically; False when it could not be written."""
         if self.state_file is None:
-            return
+            return True
         try:
             self.state['last_updated'] = datetime.now().isoformat()
             tmp = self.state_file + '.tmp'
@@ -671,16 +650,19 @@ class AppState:
                 json.dump(self.state, f, indent=2)
             os.replace(tmp, self.state_file)
             logger.debug(f"Saved state to {self.state_file}")
-        except Exception:
+        except OSError:
             logger.exception("Error saving state")
+            return False
+        return True
 
     def get_active_model(self) -> str | None:
         return self.state.get('active_model')
 
-    def set_active_model(self, model_name: str) -> None:
+    def set_active_model(self, model_name: str) -> bool:
+        """Switch the active model; False when the change holds only until the next restart."""
         self.state['active_model'] = model_name
-        self._save_state()
         logger.info("Active model set to: %s", sanitize_log_value(model_name))
+        return self._save_state()
 
     def get_rag_param(self, key: str) -> Any:
         """Return the current value for a mutable RAG param, falling back to the config constant."""
@@ -691,15 +673,15 @@ class AppState:
             return rag_params[key]
         return globals()[key]  # module-level constant defined in this file
 
-    def set_rag_param(self, key: str, value: Any) -> None:
-        """Persist a mutable RAG param override."""
+    def set_rag_param(self, key: str, value: Any) -> bool:
+        """Override a mutable RAG param; False when the change holds only until the next restart."""
         if key not in _RAG_PARAM_KEYS:
             raise KeyError(f"Unknown RAG param: {key!r}")
         if 'rag_params' not in self.state:
             self.state['rag_params'] = {}
         self.state['rag_params'][key] = value
-        self._save_state()
         logger.info("RAG param updated: %s = %s", key, value)
+        return self._save_state()
 
 
 # ============================================================================

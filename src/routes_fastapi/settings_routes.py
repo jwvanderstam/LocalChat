@@ -15,6 +15,7 @@ from ..security_fastapi import limiter, require_admin_dep
 from ..services.admin_stats import gather_admin_stats
 from ..services.feedback import FeedbackService
 from ..utils.logging_config import get_logger
+from ._authz import may_read_metrics
 from ._body import read_body
 from ._services import feedback_service
 
@@ -44,8 +45,8 @@ def health_check(request: Request) -> Any:
 
 @router.get("/metrics", response_class=PlainTextResponse)
 def metrics_endpoint(request: Request) -> Any:
-    from ..monitoring import _check_metrics_auth, export_prometheus_metrics
-    if not _check_metrics_auth(request):
+    from ..monitoring import export_prometheus_metrics
+    if not may_read_metrics(request):
         return Response("Forbidden", status_code=403,
                         headers={"WWW-Authenticate": 'Bearer realm="metrics"'})
     return PlainTextResponse(
@@ -56,8 +57,8 @@ def metrics_endpoint(request: Request) -> Any:
 
 @router.get("/metrics.json")
 def metrics_json_endpoint(request: Request) -> Any:
-    from ..monitoring import _check_metrics_auth, get_metrics
-    if not _check_metrics_auth(request):
+    from ..monitoring import get_metrics
+    if not may_read_metrics(request):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
     return get_metrics().get_metrics()
 
@@ -113,8 +114,12 @@ async def rag_params_set(request: Request, _admin: Annotated[str, Depends(requir
             status_code=400,
         )
 
-    for key, value in updates.items():
-        config.app_state.set_rag_param(key, value)
+    saved = [config.app_state.set_rag_param(key, value) for key, value in updates.items()]
+    if not all(saved):
+        return JSONResponse(
+            {"success": False, "errors": ["The change is in use but could not be saved: a restart undoes it"]},
+            status_code=500,
+        )
 
     return {"success": True, "updated": updates}
 

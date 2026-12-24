@@ -8,7 +8,7 @@ no route, or the counts are wrong. Add the row in the same PR as the route.
 > caller's own first workspace, and only then to the global default.
 
 > **`public` means "no declared guard".** `/metrics` and `/metrics.json` authorise inside a
-> helper, `_check_metrics_auth()`. Read the handler before concluding that a route is open.
+> helper, `may_read_metrics()`. Read the handler before concluding that a route is open.
 
 ## The levels
 
@@ -47,24 +47,23 @@ Global `admin` short-circuits every workspace check, so an admin passes all `ws:
 | Level | Routes |
 |---|---|
 | **admin** | 34 |
-| public | 21 |
+| public | 19 |
 | ws:viewer | 20 |
-| ws:owner | 20 |
+| ws:owner | 19 |
 | ws:editor | 11 |
-| authenticated | 9 |
-| **Total** | **115** |
+| authenticated | 3 |
+| **Total** | **106** |
 
 ## Routes you can reach without signing in
 
-These 21 routes are public **by decision**, each for a stated reason:
+These 19 routes are public **by decision**, each for a stated reason:
 
 | Routes | Why public |
 |---|---|
 | `web`: `/`, `/chat`, `/documents`, `/models`, `/settings`, `/docs`, `/favicon.ico` | SPA shells. They carry no data; every API call they make is itself guarded. |
 | `settings`: `/health` | The container healthcheck calls it with no credentials. |
-| `settings`: `/metrics`, `/metrics.json` | **Conditionally public.** Both call `_check_metrics_auth()` (`src/monitoring.py`) before answering. With `METRICS_TOKEN` empty — the default — they are open, so Prometheus can scrape without a header. Set it and they admit two callers: a `Bearer` token matching `METRICS_TOKEN`, or an authenticated **admin** session. The second is not a loophole but the dashboard — a browser holds an httpOnly cookie and cannot present the token, and shipping it to the page would publish the secret. Everything else gets 403. |
+| `settings`: `/metrics`, `/metrics.json` | **Conditionally public.** Both call `may_read_metrics()` (`src/routes_fastapi/_authz.py`) before answering. With `METRICS_TOKEN` empty — the default — they are open, so Prometheus can scrape without a header. Set it and they admit two callers: a `Bearer` token matching `METRICS_TOKEN`, or an authenticated **admin** session. The second is not a loophole but the dashboard — a browser holds an httpOnly cookie and cannot present the token, and shipping it to the page would publish the secret. Everything else gets 403. |
 | `docs`: `/`, `/{slug}`, `/{slug}/fragments/{...}` | Serves the same markdown that is public in the repository. |
-| `oauth`: `microsoft/callback`, `google/callback` | The identity provider redirects here and carries no bearer token. `authorize`, `status` and `disconnect` **do** require authentication. |
 | `connector`: `/connectors/{id}/webhook` | External systems POST here. Authenticity is the webhook's own concern, not the session's. |
 | `auth`: `/auth/login` | The route that establishes a session cannot require one. Rate-limited (`RATELIMIT_LOGIN`, 10/min) and returns one message for both unknown-user and wrong-password, so it is not a username oracle. |
 | `web`: `/login` | The login page must render without a session, or the 401 redirect loops. |
@@ -95,7 +94,6 @@ These 21 routes are public **by decision**, each for a stated reason:
 | `auth` | DELETE | `/users/{user_id}/workspaces/{workspace_id}` | **admin** |
 | `auth` | POST | `/auth/login` | public |
 | `auth` | POST | `/logout` | public |
-| `connector` | GET | `/connectors/available` | ws:owner |
 | `connector` | GET | `/connectors/types` | ws:owner |
 | `connector` | GET | `/connectors` | ws:owner |
 | `connector` | POST | `/connectors` | ws:owner |
@@ -146,14 +144,6 @@ These 21 routes are public **by decision**, each for a stated reason:
 | `model` | DELETE | `/delete` | **admin** |
 | `model` | POST | `/unload` | **admin** |
 | `model` | POST | `/test` | **admin** |
-| `oauth` | GET | `/oauth/microsoft/authorize` | authenticated |
-| `oauth` | GET | `/oauth/microsoft/callback` | public |
-| `oauth` | GET | `/oauth/microsoft/status` | authenticated |
-| `oauth` | DELETE | `/oauth/microsoft/disconnect` | authenticated |
-| `oauth` | GET | `/oauth/google/authorize` | authenticated |
-| `oauth` | GET | `/oauth/google/callback` | public |
-| `oauth` | GET | `/oauth/google/status` | authenticated |
-| `oauth` | DELETE | `/oauth/google/disconnect` | authenticated |
 | `settings` | GET | `/health` | public |
 | `settings` | GET | `/metrics` | public |
 | `settings` | GET | `/metrics.json` | public |

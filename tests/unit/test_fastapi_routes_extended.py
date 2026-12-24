@@ -189,19 +189,11 @@ class TestConnectorRoutesExtended:
         state.db.connectors.list_all.return_value = []
         return _make_client(router, "/api", state)
 
-    def test_list_available_connectors_no_user(self):
-        client = self._client()
-        resp = client.get("/api/connectors/available")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["success"] is True
-        assert isinstance(data["available"], list)
-
     def test_list_connector_types(self):
         from src.routes_fastapi.connector_routes import router
 
         state = _base_state()
-        state.connector_registry.available_types.return_value = ["local_folder", "webhook", "google_drive"]
+        state.connector_registry.available_types.return_value = ["local_folder", "webhook"]
         client = _make_client(router, "/api", state)
         resp = client.get("/api/connectors/types")
         assert resp.status_code == 200

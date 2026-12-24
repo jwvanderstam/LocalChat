@@ -6,7 +6,6 @@ from typing import Any
 
 from .. import config
 from ..tools.registry import ToolRegistry
-from .hooks import HOOKS
 from .manifest import (
     SCOPES,
     ConfigValue,
@@ -59,7 +58,6 @@ def build_services(
 
 
 __all__ = [
-    "HOOKS",
     "SCOPES",
     "ConfigHandle",
     "IdentityHandle",

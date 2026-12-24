@@ -100,10 +100,6 @@ class WebhookConnector(BaseConnector):
             return ["'secret' is too short (minimum 16 characters)"]
         return []
 
-    def list_sources(self) -> list[DocumentSource]:
-        # Webhooks are push-only — no enumeration.
-        return []
-
     def poll(self) -> list[DocumentEvent]:
         """Drain the event queue and return all pending events."""
         events: list[DocumentEvent] = []

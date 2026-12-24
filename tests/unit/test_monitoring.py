@@ -16,11 +16,11 @@ def monitoring_app():
 
     from src.monitoring import (
         MetricsMiddleware,
-        _check_metrics_auth,
         compute_health_status,
         export_prometheus_metrics,
         get_metrics,
     )
+    from src.routes_fastapi._authz import may_read_metrics
 
     app = FastAPI()
     app.add_middleware(MetricsMiddleware)
@@ -38,7 +38,7 @@ def monitoring_app():
 
     @app.get("/api/metrics")
     def metrics(request: Request):
-        if not _check_metrics_auth(request):
+        if not may_read_metrics(request):
             return Response("Forbidden", status_code=403,
                             headers={"WWW-Authenticate": 'Bearer realm="metrics"'})
         return PlainTextResponse(
@@ -48,7 +48,7 @@ def monitoring_app():
 
     @app.get("/api/metrics.json")
     def metrics_json(request: Request):
-        if not _check_metrics_auth(request):
+        if not may_read_metrics(request):
             return JSONResponse({"error": "Forbidden"}, status_code=403)
         return get_metrics().get_metrics()
 
@@ -535,7 +535,7 @@ class TestMetricsEndpoints:
 
 
 class TestMetricsAuth:
-    """Test _check_metrics_auth and the 403/200 responses it produces."""
+    """Test may_read_metrics and the 403/200 responses it produces."""
 
     def test_open_when_no_token_configured(self, monitoring_client):
         """Endpoint is open when METRICS_TOKEN is empty."""
