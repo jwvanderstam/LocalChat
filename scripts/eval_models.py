@@ -66,6 +66,8 @@ EMBEDDERS = {
         "embeddinggemma-2:270m", 768, "task: search result | query: ", "title: none | text: "
     ),
     "qwen3": Embedder("qwen3-embedding:0.6b", 1024, _INSTRUCT),
+    # The same model cut to the width the schema already has, which it was trained to allow.
+    "qwen3-768": Embedder("qwen3-embedding:0.6b", 768, _INSTRUCT),
     "bge-m3": Embedder("bge-m3:latest", 1024),
     # Not in Ollama's library, so it runs through sentence-transformers.
     "harrier": Embedder("microsoft/harrier-oss-v1-0.6b", 1024, _INSTRUCT, in_ollama=False),
@@ -164,7 +166,10 @@ def make_client(spec: Embedder) -> Any:
             else:
                 response = self._session.post(
                     f"{self.base_url}/api/embed",
-                    json={"model": spec.model, "input": texts, "options": {"num_gpu": config.OLLAMA_NUM_GPU}},
+                    json={
+                        "model": spec.model, "input": texts, "dimensions": spec.dims,
+                        "options": {"num_gpu": config.OLLAMA_NUM_GPU},
+                    },
                     timeout=config.OLLAMA_EMBED_TIMEOUT,
                 )
                 response.raise_for_status()
