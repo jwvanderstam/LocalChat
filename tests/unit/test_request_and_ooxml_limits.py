@@ -63,6 +63,16 @@ class TestTheRequestBodyCap:
         resp = _client().post("/api/documents/upload", content=b"x" * (_LIMIT * 3))
         assert (resp.status_code, resp.json()) == (200, {"length": _LIMIT * 3})
 
+    def test_the_application_answers_a_chunked_body_over_the_limit_with_a_413(self, monkeypatch):
+        from src.app_fastapi import create_app
+
+        monkeypatch.setattr(config, "MAX_CONTENT_LENGTH", _LIMIT)
+        client = TestClient(create_app(), raise_server_exceptions=False)
+        response = client.post("/api/auth/login", content=iter([b"x" * _LIMIT, b"x"]),
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 413
+        assert response.headers["x-content-type-options"] == "nosniff"
+
     def test_the_application_mounts_it_at_max_content_length_exempting_only_upload(self):
         os.environ.setdefault("APP_ENV", "development")
         from src.app_fastapi import create_app

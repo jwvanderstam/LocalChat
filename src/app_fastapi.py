@@ -57,6 +57,7 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     from .ollama_client import ollama_client
     from .rag import doc_processor
     from .routes_fastapi._errors import answer_errors
+    from .utils.body_limit import BodySizeLimitMiddleware
 
     app.state.db = db
     app.state.ollama_client = ollama_client
@@ -79,7 +80,14 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     app.state.plugin_loader = None
     app.state.startup_status = {"ollama": False, "database": False, "ready": False}
 
-    # First, so that it answers inside every middleware added below.
+    # Innermost: it ends an oversized body with an exception, which answer_errors() would
+    # otherwise see first and answer with a 500.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=config.MAX_CONTENT_LENGTH,
+        exempt_paths=frozenset({"/api/documents/upload"}),
+    )
+    # Next, so that it answers inside every middleware added below.
     answer_errors(app)
 
     # ── Security ───────────────────────────────────────────────────────────
@@ -107,16 +115,8 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
 
 def _init_middlewares(app: FastAPI) -> None:
     from .monitoring import MetricsMiddleware
-    from .utils.body_limit import BodySizeLimitMiddleware
     from .utils.request_id import RequestIdMiddleware
 
-    # Added before the two below, so they wrap it: a 413 still carries a request id
-    # and is counted.
-    app.add_middleware(
-        BodySizeLimitMiddleware,
-        max_bytes=config.MAX_CONTENT_LENGTH,
-        exempt_paths=frozenset({"/api/documents/upload"}),
-    )
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(MetricsMiddleware)
     logger.info("Observability middlewares registered")
