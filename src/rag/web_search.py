@@ -100,7 +100,7 @@ class WebSearchProvider:
         Returns:
             List of ``WebSearchResult`` objects (may be empty on failure).
         """
-        logger.info(f"[WEB SEARCH] Searching: {query!r}")
+        logger.info("[WEB SEARCH] Searching for a query of %d characters", len(query))
         results = self._search_duckduckgo(query)
         logger.info(f"[WEB SEARCH] Got {len(results)} result(s)")
 
@@ -164,7 +164,8 @@ class WebSearchProvider:
             with DDGS() as ddgs:
                 raw = ddgs.text(query, max_results=self.max_results)
         except Exception as exc:  # noqa: BLE001 — a third-party search client over the network; no results is a valid outcome
-            logger.warning(f"[WEB SEARCH] DuckDuckGo search failed: {exc}")
+            # The type only: the client's message can hold the URL with the query in it.
+            logger.warning("[WEB SEARCH] DuckDuckGo search failed: %s", type(exc).__name__)
             return []
 
         results: list[WebSearchResult] = []

@@ -135,7 +135,7 @@ class MemoryExtractor:
             # The workspace the memory will be written to. One with none dedupes across
             # every workspace.
             if db.memories.is_duplicate(embedding, scope=workspace_id or ALL_WORKSPACES):
-                logger.debug(f"[Memory] Skipping duplicate: {content[:60]}")
+                logger.debug("[Memory] Skipping a duplicate")
                 return False
             db.memories.insert(
                 content=content,
@@ -164,6 +164,6 @@ class MemoryExtractor:
             raw += chunk
         match = _JSON_ARRAY_RE.search(raw.strip())
         if not match:
-            logger.debug(f"[Memory] No JSON array in LLM output: {raw[:120]!r}")
+            logger.debug("[Memory] No JSON array in %d characters of LLM output", len(raw))
             return []
         return [item for item in json.loads(match.group(0)) if isinstance(item, dict)]

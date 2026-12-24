@@ -394,10 +394,9 @@ class TestReranking:
 class TestRAGIntegration:
     """Integration tests for RAG pipeline."""
 
-    @patch('src.rag.retrieval.ollama_client')
     @patch('src.rag.processor.db')
     @patch('src.rag.processor.ollama_client')
-    def test_complete_rag_workflow(self, mock_proc_ollama, mock_proc_db, mock_retr_ollama, sample_txt_path):
+    def test_complete_rag_workflow(self, mock_proc_ollama, mock_proc_db, sample_txt_path):
         """Should handle complete RAG workflow."""
         from src.rag import DocumentProcessor
         processor = DocumentProcessor()
@@ -408,8 +407,7 @@ class TestRAGIntegration:
         mock_proc_db.documents.insert_chunks.return_value = None
         mock_proc_ollama.get_embedding_model.return_value = "nomic-embed-text"
         mock_proc_ollama.generate_embeddings_batch.side_effect = lambda model, texts: [generate_mock_embedding() for _ in texts]
-        mock_retr_ollama.get_embedding_model.return_value = "nomic-embed-text"
-        mock_retr_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
+        mock_proc_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
 
         # Ingest document
         success, message, doc_id = processor.ingest_document(sample_txt_path)

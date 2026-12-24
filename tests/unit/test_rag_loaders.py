@@ -165,11 +165,10 @@ class TestDOCXLoading:
         """Test handling of missing DOCX file."""
         from src.rag import doc_processor
 
-        with patch('src.rag.Document', side_effect=FileNotFoundError("File not found")):
-            success, error = doc_processor.load_docx_file("missing.docx")
+        success, error = doc_processor.load_docx_file("missing.docx")
 
-            assert success is False
-            assert "not found" in error.lower()
+        assert success is False
+        assert "not found" in error.lower()
 
 
 class TestDocumentLoading:

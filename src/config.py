@@ -646,10 +646,10 @@ class AppState:
         logger.debug("Using default application state")
         return default_state
 
-    def _save_state(self) -> None:
-        """Atomic write so concurrent workers never read a partially-written file."""
+    def _save_state(self) -> bool:
+        """Write the state atomically; False when it could not be written."""
         if self.state_file is None:
-            return
+            return True
         try:
             self.state['last_updated'] = datetime.now().isoformat()
             tmp = self.state_file + '.tmp'
@@ -657,16 +657,19 @@ class AppState:
                 json.dump(self.state, f, indent=2)
             os.replace(tmp, self.state_file)
             logger.debug(f"Saved state to {self.state_file}")
-        except Exception:
+        except OSError:
             logger.exception("Error saving state")
+            return False
+        return True
 
     def get_active_model(self) -> str | None:
         return self.state.get('active_model')
 
-    def set_active_model(self, model_name: str) -> None:
+    def set_active_model(self, model_name: str) -> bool:
+        """Switch the active model; False when the change holds only until the next restart."""
         self.state['active_model'] = model_name
-        self._save_state()
         logger.info("Active model set to: %s", sanitize_log_value(model_name))
+        return self._save_state()
 
     def get_rag_param(self, key: str) -> Any:
         """Return the current value for a mutable RAG param, falling back to the config constant."""
@@ -677,15 +680,15 @@ class AppState:
             return rag_params[key]
         return globals()[key]  # module-level constant defined in this file
 
-    def set_rag_param(self, key: str, value: Any) -> None:
-        """Persist a mutable RAG param override."""
+    def set_rag_param(self, key: str, value: Any) -> bool:
+        """Override a mutable RAG param; False when the change holds only until the next restart."""
         if key not in _RAG_PARAM_KEYS:
             raise KeyError(f"Unknown RAG param: {key!r}")
         if 'rag_params' not in self.state:
             self.state['rag_params'] = {}
         self.state['rag_params'][key] = value
-        self._save_state()
         logger.info("RAG param updated: %s = %s", key, value)
+        return self._save_state()
 
 
 # ============================================================================

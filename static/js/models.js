@@ -135,12 +135,13 @@ async function activateModel(modelName) {
 
         if (data.success) {
             showToast('Success', `${modelName} is now active`, 'success');
-            loadModels();
-            // Refresh the header badge now rather than waiting for its poll.
-            if (window.refreshStatusBadges) window.refreshStatusBadges();
         } else {
             showToast('Error', data.message, 'danger');
         }
+        // Also after an error: a model that could not be saved is active all the same.
+        loadModels();
+        // Refresh the header badge now rather than waiting for its poll.
+        if (window.refreshStatusBadges) window.refreshStatusBadges();
     } catch (error) {
         showToast('Error', error.message, 'danger');
     }

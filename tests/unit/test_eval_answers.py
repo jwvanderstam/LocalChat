@@ -585,7 +585,7 @@ def test_a_question_that_cannot_be_embedded_is_a_failed_case_not_a_missed_passag
     monkeypatch.setattr(db, "initialize", lambda: (True, ""))
     # The real retriever, with an Ollama that has no embedding model to offer.
     monkeypatch.setattr(
-        "src.rag.retrieval.ollama_client.get_embedding_model", lambda *a, **k: None)
+        "src.rag.processor.ollama_client.get_embedding_model", lambda *a, **k: None)
     monkeypatch.setattr(sys, "argv", [
         "eval_answers.py", "run", "--corpus", str(tmp_path), "--cases", str(cases),
         "--out", str(out), "--retrieval-only"])

@@ -6,6 +6,8 @@ the route layer already uses, so the security module stays free of response shap
 
 from __future__ import annotations
 
+import hmac
+
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -69,7 +71,8 @@ def may_read_metrics(request: Request) -> bool:
         return True
 
     auth = request.headers.get("authorization", "")
-    if auth.startswith("Bearer ") and auth[7:] == config.METRICS_TOKEN:
+    # Compared as bytes: compare_digest raises on a str that is not ASCII.
+    if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].encode(), config.METRICS_TOKEN.encode()):
         return True
 
     # An authenticated administrator already sees everything on this page. Asked of

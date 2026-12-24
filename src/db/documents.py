@@ -800,7 +800,6 @@ class DocumentsRepository:
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot search chunks by text: Database is not connected")
 
-        logger.debug("Searching chunks for text: %s", str(search_text)[:100].replace('\r', '').replace('\n', ' '))
         where, params = scope_predicate(scope, _WORKSPACE_COLUMN)
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cursor:
@@ -823,7 +822,7 @@ class DocumentsRepository:
                     }
                     for r in cursor.fetchall()
                 ]
-                logger.info(f"Found {len(results)} chunks containing '{search_text}'")
+                logger.info("Found %d chunks by text", len(results))
                 return results
 
     def retire_all(self, *, scope: Scope, deleted_by: str | None = None) -> int:

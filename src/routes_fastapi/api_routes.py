@@ -326,9 +326,8 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
             return JSONResponse({"error": "NoModelConfigured", "message": "No active model set. Please select a model first."}, status_code=400)
 
         logger.info(
-            "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, Query: %s...",
-            fields["use_rag"], fields["enhance"],
-            str(fields["message"])[:50].replace("\r", "").replace("\n", " "),
+            "[CHAT API] Request - RAG Mode: %s, Enhanced: %s, %d characters",
+            fields["use_rag"], fields["enhance"], len(fields["message"]),
         )
 
         app_state = request.app.state

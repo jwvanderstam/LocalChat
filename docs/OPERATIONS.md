@@ -164,7 +164,15 @@ docker run --rm \
   -v localchat_redis_data:/source:ro \
   -v $(pwd)/backups:/dest \
   busybox tar czf /dest/redis_$(date +%Y%m%d).tar.gz -C /source .
+
+# Back up the active model, the settings page's values and the fine-tuned rerankers
+docker run --rm \
+  -v localchat_app_data:/source:ro \
+  -v $(pwd)/backups:/dest \
+  busybox tar czf /dest/app_data_$(date +%Y%m%d).tar.gz -C /source .
 ```
+
+A `pg_dump` does not contain `app_data`, so back it up as well.
 
 To restore, reverse the process into a fresh volume before starting the stack:
 

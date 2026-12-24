@@ -16,11 +16,15 @@ from .. import config
 from ..db import Database
 from ..exceptions import EmbeddingGenerationError
 from ..monitoring import counted, timed
+<<<<<<< HEAD
 from ..ollama_client import (
     OllamaClient,
     ollama_client,  # noqa: F401 — unused directly, but tests patch this module attribute via mock.patch("src.rag.retrieval.ollama_client")
     query_text,
 )
+=======
+from ..ollama_client import OllamaClient
+>>>>>>> origin/main
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import defuse_fences, fence_close, fence_open
 from ..utils.scope import Scope
@@ -99,7 +103,6 @@ class Retriever:
         # Normalize multiple spaces
         query_lower = ' '.join(query_lower.split())
 
-        logger.debug(f"Preprocessed query: '{query}' -> '{query_lower}'")
         return query_lower
 
     def _run_lexical_search(
@@ -437,7 +440,7 @@ class Retriever:
         top_k = top_k or config.app_state.get_rag_param("TOP_K_RESULTS")
         min_similarity = min_similarity if min_similarity is not None else config.MIN_SIMILARITY_THRESHOLD
 
-        logger.info(f"[RAG] Retrieve context - query: {query[:80]}...")
+        logger.info("[RAG] Retrieve context for a query of %d characters", len(query))
         logger.debug(f"[RAG] Parameters: top_k={top_k}, min_sim={min_similarity}, hybrid={use_hybrid_search}")
 
         query_clean = self._preprocess_query(query)

@@ -69,6 +69,9 @@ class TestAScraper:
     def test_a_wrong_token_is_refused(self, token_set):
         assert may_read_metrics(_request(authorization="Bearer nope")) is False
 
+    def test_a_token_that_is_not_ascii_is_refused_rather_than_raising(self, token_set):
+        assert may_read_metrics(_request(authorization="Bearer n\u00f6pe")) is False
+
     def test_no_credentials_at_all_are_refused(self, token_set):
         assert may_read_metrics(_request()) is False
 

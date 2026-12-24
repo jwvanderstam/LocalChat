@@ -114,8 +114,12 @@ async def rag_params_set(request: Request, _admin: Annotated[str, Depends(requir
             status_code=400,
         )
 
-    for key, value in updates.items():
-        config.app_state.set_rag_param(key, value)
+    saved = [config.app_state.set_rag_param(key, value) for key, value in updates.items()]
+    if not all(saved):
+        return JSONResponse(
+            {"success": False, "errors": ["The change is in use but could not be saved: a restart undoes it"]},
+            status_code=500,
+        )
 
     return {"success": True, "updated": updates}
 

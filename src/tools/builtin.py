@@ -71,7 +71,6 @@ def search_documents(query: str) -> str:
     from ..rag import doc_processor
     from ..utils.scope import current_request_scope
 
-    logger.info(f"[TOOL] search_documents: query={query!r}")
     # The model calls this, so the workspace comes from the request rather than the
     # arguments, and its absence raises.
     scope = current_request_scope()
@@ -99,7 +98,6 @@ def list_documents() -> str:
     from ..db import db
     from ..utils.scope import current_request_scope
 
-    logger.info("[TOOL] list_documents")
     # As search_documents: the model calls this, so the workspace comes from the request.
     scope = current_request_scope()
     try:
@@ -135,7 +133,6 @@ def list_documents() -> str:
 )
 def get_current_datetime() -> str:
     """Return the current local date and time as a readable string."""
-    logger.info("[TOOL] get_current_datetime")
     now = datetime.now()
     return now.strftime("%A, %B %d, %Y at %H:%M:%S")
 
@@ -166,8 +163,6 @@ _SAFE_MATH_RE = re.compile(r"^[\d\s\+\-\*\/\.\(\)\%\,]+$")
 )
 def calculate(expression: str) -> str:
     """Safely evaluate a math expression."""
-    logger.info(f"[TOOL] calculate: {expression!r}")
-
     if not _SAFE_MATH_RE.match(expression):
         return "Invalid expression - only numbers and basic arithmetic operators (+, -, *, /, **, %, parentheses) are allowed."
 

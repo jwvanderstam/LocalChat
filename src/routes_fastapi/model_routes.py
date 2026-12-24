@@ -133,7 +133,7 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
 
     # Store the name Ollama actually uses, so the value round-trips and the page can
     # match it against the list it renders.
-    config.app_state.set_active_model(resolved)
+    saved = config.app_state.set_active_model(resolved)
     logger.info("Active model changed to: %s", resolved)
 
     # Models are loaded with keep_alive=-1, which means Ollama never evicts them, so
@@ -155,6 +155,11 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
         except Exception as exc:  # noqa: BLE001 — unloading the previous model is courtesy; the new one is already active
             logger.warning("Could not unload previous model %s: %s", previous, exc)
 
+    if not saved:
+        return JSONResponse(
+            {"success": False, "message": f"{resolved} is active but could not be saved: a restart undoes it"},
+            status_code=500,
+        )
     return {"success": True, "model": resolved, "unloaded": unloaded}
 
 
