@@ -186,6 +186,8 @@ reached. Afterwards search is slower until PostgreSQL has cleaned up the old vec
 
 `OLLAMA_EMBEDDING_MODEL` in `.env` decides the model. An `.env` copied from an earlier example
 names `nomic-embed-text:latest` and keeps it: remove that line to switch, or leave it in to stay.
+With nomic and long-term memory on, nearly every question then brings up three memories, related or
+not, because the limit for using one is set for Qwen3.
 The documents are embedded once more either way, because earlier versions did not record which
 model made a vector.
 
