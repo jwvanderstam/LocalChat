@@ -30,9 +30,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   second sync, SharePoint always read the whole library, both missed files deleted in a business
   account, and a failed sync showed as successful. None was ever tested against a real account.
   Local folders and webhooks stay. **Upgrading:** if you used one, delete the connector through
-  `DELETE /api/connectors/{id}`, withdraw LocalChat's access in your Google or Microsoft account,
-  and remove the stored tokens with `DELETE FROM oauth_tokens`. Imported documents stay; look
-  through them for files you did not mean to share.
+  `DELETE /api/connectors/{id}` and withdraw LocalChat's access in your Google or Microsoft
+  account. The upgrade deletes the stored tokens. Imported documents stay; look through them for
+  files you did not mean to share.
+- **The tables `oauth_tokens`, `entities` and `entity_relations`,** which nothing used any more.
+  Migration `0026` deletes them with their rows, and only a backup brings those back.
 - **The MCP servers.** Compose handed two of the three the database owner's password, a
   superuser, and all three the application's signing keys. None of them worked there:
   `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`

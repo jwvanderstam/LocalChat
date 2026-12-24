@@ -57,6 +57,8 @@ Alembic's `op.add_column()` helpers.
   `0017` does: a `DO` block that checks the catalogue, or `DROP ... IF EXISTS` then `CREATE`.
 - Never use destructive DDL in `upgrade()` (no `DROP COLUMN`, `DROP TABLE`).
   Use a follow-up migration after confirming all instances are on the new schema.
+  The one exception is `0026`, which drops three tables nothing used; it was a decision of
+  its own, and so is the next one.
 - Data backfills belong in the same migration as the column that requires them.
 
 ### Getting the revision number right

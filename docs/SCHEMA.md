@@ -21,7 +21,6 @@ erDiagram
     workspaces            ||--o{ connectors            : "has"
     workspaces            ||--o{ workspace_members     : "has"
     users                 ||--o{ workspace_members     : "member"
-    users                 ||--o{ oauth_tokens          : "has"
     connectors            ||--o{ connector_sync_log    : "log"
     conversation_messages ||--o{ answer_feedback       : "rated"
     document_chunks       ||--o{ annotations           : "annotated"
@@ -115,10 +114,6 @@ Running retrieval and feedback counters per chunk. One row per chunk (1-to-1 wit
 | `positive_feedback_count` | `INTEGER` | Thumbs-up feedback count |
 | `negative_feedback_count` | `INTEGER` | Thumbs-down feedback count |
 | `last_retrieved_at` | `TIMESTAMPTZ` | Most recent retrieval timestamp |
-
-### `entities` and `entity_relations`
-
-Unused: nothing writes or reads them. They remain because migrations are additive.
 
 ### `conversations`
 
@@ -285,11 +280,6 @@ Version history for fine-tuned cross-encoder reranker models.
 
 Only one row may have `active = true` at a time. `promote_model` / `rollback_model` toggle this flag.
 
-### `oauth_tokens`
-
-Unused since the cloud connectors were removed: nothing reads or writes it. Rows from before
-the removal, holding OAuth tokens, may still be there (SECURITY.md, item 8).
-
 ---
 
 ### `annotations`
@@ -368,7 +358,6 @@ rows, not of live state.
 | `idx_annotations_chunk` | `annotations` | `chunk_id` | B-tree | Annotations on a chunk |
 | `idx_workspace_api_keys_prefix` | `workspace_api_keys` | `key_prefix` | B-tree, partial (`WHERE revoked_at IS NULL`) | Key lookup on every API-key request |
 | `users_username_key`, `users_email_key` | `users` | `username`; `email` | Unique | One account per name and per address |
-| `oauth_tokens_user_id_provider_key` | `oauth_tokens` | `(user_id, provider)` | Unique | One token per user per provider |
 
 ### HNSW parameters
 
@@ -398,7 +387,7 @@ WITH (m = 16, ef_construction = 64);
 | `conversations` row | Cascades to `conversation_messages`; sets `memories.source_conv`, `answer_feedback.conversation_id` and `annotations.conversation_id` to NULL |
 | `conversation_messages` row | Sets `answer_feedback.message_id` to NULL |
 | `workspaces` row | Cascades to `workspace_members`, `workspace_api_keys` and `connectors` (and from there `connector_sync_log`); sets `documents.workspace_id`, `documents.source_project_id`, `conversations.workspace_id`, `memories.workspace_id` and `answer_feedback.workspace_id` to NULL |
-| `users` row | Cascades to `workspace_members` and `oauth_tokens`; sets `annotations.user_id` to NULL. **Refused** (`NO ACTION`) while any audit column names the user: `deleted_by` on seven tables, `created_by` on `connectors` and `workspace_api_keys`, `revoked_by`, and `documents.contributed_by` / `archived_by` |
+| `users` row | Cascades to `workspace_members`; sets `annotations.user_id` to NULL. **Refused** (`NO ACTION`) while any audit column names the user: `deleted_by` on seven tables, `created_by` on `connectors` and `workspace_api_keys`, `revoked_by`, and `documents.contributed_by` / `archived_by` |
 | `connectors` row | Cascades to `connector_sync_log` |
 
 These describe the database's `ON DELETE` actions, which only a **purge** exercises. The
