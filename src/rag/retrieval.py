@@ -16,15 +16,7 @@ from .. import config
 from ..db import Database
 from ..exceptions import EmbeddingGenerationError
 from ..monitoring import counted, timed
-<<<<<<< HEAD
-from ..ollama_client import (
-    OllamaClient,
-    ollama_client,  # noqa: F401 — unused directly, but tests patch this module attribute via mock.patch("src.rag.retrieval.ollama_client")
-    query_text,
-)
-=======
-from ..ollama_client import OllamaClient
->>>>>>> origin/main
+from ..ollama_client import OllamaClient, query_text
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import defuse_fences, fence_close, fence_open
 from ..utils.scope import Scope
