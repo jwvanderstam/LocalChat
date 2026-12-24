@@ -311,12 +311,12 @@ class TestEstimateModelFootprint:
 class TestListModelsEnrichment:
     def _make_app_and_client(self, models):
 
-        from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
         from src.routes_fastapi.model_routes import router
+        from tests.utils.app import route_app
 
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/models")
         app.state = authenticated_state(role="admin")
         app.state.ollama_client.list_models.return_value = (True, models)

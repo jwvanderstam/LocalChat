@@ -1,6 +1,6 @@
 """Conversations: the use cases behind ``memory_routes`` (ADR-7).
 
-Who may act is decided before a method here is called, by the route's ``deny()`` or
+Who may act is decided before a method here is called, by the route's ``authorise()`` or
 ``require_admin_dep``; every method that reads or changes a workspace's conversations
 takes the ``Scope`` that guard authorised. Sending a chat message is
 ``src/services/chat.py``'s, which writes through the same repository.

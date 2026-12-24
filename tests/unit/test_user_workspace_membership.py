@@ -12,10 +12,10 @@ workspace access so an account without one is visible rather than merely broken.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.db.workspaces import LastOwnerError
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 WS = "11111111-1111-1111-1111-111111111111"
@@ -30,7 +30,7 @@ def _client():
     state.db.users.get_by_id.return_value = {"id": USER, "username": "jo", "role": "user"}
     state.db.members.for_user.return_value = [{"id": WS, "name": "Default", "role": "editor"}]
     state.db.members.remove.return_value = True
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=False)

@@ -4,9 +4,11 @@
 
 Handlers in `src/routes_fastapi/` do exactly these things:
 1. Parse and validate the request (Pydantic model from `src/models.py`)
-2. Authorise the caller: `deny()` from `_authz.py` for a workspace-scoped route, or the admin dependency
+2. Authorise the caller: `authorise()` from `_authz.py` for a workspace-scoped route, or the admin dependency
 3. Call a service, requested with `Depends(...)` from `_services.py`, passing the scope from `get_scope(request)`
 4. Return the response
+
+A refusal is raised, not returned: `authorise()`, `read_body()` and the services raise `ServiceError`, and `answer_errors()` in `_errors.py` answers it, and any other failure with a logged 500. A handler catches only what it can do something about.
 
 No SQL, no LLM calls, no business logic inside route functions, and no database: a ratchet holds route-level database access at zero. The yes-or-no on access stays in the route; the service decides only what depends on the caller beyond that (ADR-7).
 

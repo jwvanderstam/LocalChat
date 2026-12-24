@@ -1,6 +1,6 @@
 """WorkspacesService — the decisions that depend on who is asking (QP-4, aggregate 2).
 
-The route's ``deny()`` decides whether the caller may act at all; these are what the
+The route's ``authorise()`` decides whether the caller may act at all; these are what the
 service decides after that: which workspaces a caller is shown, who owns a workspace
 they create, whose name a retirement or revocation records, and the last-owner refusal.
 """

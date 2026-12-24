@@ -13,10 +13,10 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.security_fastapi import SESSION_COOKIE, create_access_token
+from tests.utils.app import route_app
 
 USER = "33333333-3333-3333-3333-333333333333"
 WS = "11111111-1111-1111-1111-111111111111"
@@ -32,7 +32,7 @@ def _client(*, verify_result=(USER, "user"), member_role: str | None = "editor")
     state.db.workspaces.default_id.return_value = WS
     state.db.users.get_by_id.return_value = {"id": USER, "username": "jo", "role": "user"}
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
 
@@ -117,7 +117,7 @@ class TestSessionCookieAuthenticates:
         state = MagicMock()
         state.db.is_connected = True
         state.db.tokens.is_revoked.return_value = False
-        app = FastAPI()
+        app = route_app()
         app.include_router(model_router, prefix="/api/models")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)

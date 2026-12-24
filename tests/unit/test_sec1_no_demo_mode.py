@@ -15,8 +15,9 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from tests.utils.app import route_app
 
 
 @pytest.mark.unit
@@ -34,7 +35,7 @@ class TestDemoModeIsRemoved:
         state.db.is_connected = True
         state.db.members.role.return_value = None
         state.db.workspaces.default_id.return_value = "ws-1"
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/documents")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)
@@ -68,7 +69,7 @@ class TestEmptyAdminPasswordNoLongerBypasses:
         state.db.is_connected = True
         state.db.members.role.return_value = None
         state.db.workspaces.default_id.return_value = "ws-1"
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api/documents")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)

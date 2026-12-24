@@ -2,7 +2,7 @@
 
 ``feedback_routes`` records ratings and reads their statistics;
 ``settings_routes`` lists, promotes, rolls back and retrains reranker versions. Who may
-call is the route's ``deny()`` or ``require_admin_dep``.
+call is the route's ``authorise()`` or ``require_admin_dep``.
 """
 
 from __future__ import annotations
