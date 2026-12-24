@@ -227,7 +227,7 @@ fi
 if [[ -n "$DEPLOY_OLLAMA_URL" ]]; then
   ENV_ARGS+=(
     environment-variables.OLLAMA_BASE_URL="$DEPLOY_OLLAMA_URL"
-    environment-variables.OLLAMA_EMBEDDING_MODEL="${DEPLOY_EMBEDDING_MODEL:-nomic-embed-text}"
+    environment-variables.OLLAMA_EMBEDDING_MODEL="${DEPLOY_EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
   )
 fi
 

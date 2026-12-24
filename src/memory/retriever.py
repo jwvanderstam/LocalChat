@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ..ollama_client import query_text
 from ..utils.logging_config import get_logger
 from ..utils.scope import Scope
 
@@ -61,7 +62,7 @@ class MemoryRetriever:
             return []
 
         try:
-            ok, embedding = ollama_client.generate_embedding(embedding_model, query)
+            ok, embedding = ollama_client.generate_embedding(embedding_model, query_text(embedding_model, query))
             if not ok or not embedding:
                 return []
         except Exception as exc:  # noqa: BLE001 — embedding the query is the optional half; no embedding means no memories rather than an error

@@ -173,6 +173,20 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 — `decrypt()` returns anything it cannot decrypt as-is — while new writes are encrypted. Keep
 the key: losing it makes everything written after this point unreadable.
 
+### Upgrading to the Qwen3 embedding model
+
+Install the model first, or chat and ingest refuse until it is there:
+
+```bash
+docker compose exec ollama ollama pull qwen3-embedding:0.6b
+```
+
+At the first start LocalChat embeds every stored document and memory again, in the background.
+The status bar shows the progress. Until it is done, a passage it has not reached is found by
+its words only. To keep the model you had, set it before you upgrade, for example
+`OLLAMA_EMBEDDING_MODEL=nomic-embed-text:latest`; the documents are then embedded once more too,
+because earlier versions did not record which model made a vector.
+
 ## Rollback
 
 ```bash
@@ -181,7 +195,10 @@ docker compose up -d --build
 ```
 
 Schema migrations are additive (`ADD COLUMN IF NOT EXISTS`), so an older application
-runs against a newer schema and logs a warning that it is newer. Alembic `downgrade` is **not** part of the supported
+runs against a newer schema and logs a warning that it is newer. **One exception:** a version
+from before migration `0025` does not check which embedding model made a vector. Rolling back
+past it after the documents were embedded again makes search return nonsense without an error;
+restore the backup from before the upgrade instead. Alembic `downgrade` is **not** part of the supported
 path — see [MIGRATIONS.md](MIGRATIONS.md).
 
 ## The application image

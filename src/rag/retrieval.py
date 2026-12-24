@@ -19,6 +19,7 @@ from ..monitoring import counted, timed
 from ..ollama_client import (
     OllamaClient,
     ollama_client,  # noqa: F401 — unused directly, but tests patch this module attribute via mock.patch("src.rag.retrieval.ollama_client")
+    query_text,
 )
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import defuse_fences, fence_close, fence_open
@@ -503,7 +504,7 @@ class Retriever:
         if cached is not None:
             logger.debug("[RAG] Embedding cache hit")
             return cached
-        success, emb = self._ollama_client.generate_embedding(model, text)
+        success, emb = self._ollama_client.generate_embedding(model, query_text(model, text))
         if success and emb:
             embedding_cache.put(text, model, emb)
             return emb

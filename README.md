@@ -60,7 +60,7 @@ Pull a chat model and the embedding model:
 
 ```bash
 docker compose exec ollama ollama pull qwen2.5:14b        # or llama3.2 on a small GPU or CPU
-docker compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama pull qwen3-embedding:0.6b
 ```
 
 The embedding model is required: without it, ingest fails.

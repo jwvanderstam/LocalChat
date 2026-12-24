@@ -15,6 +15,9 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 import pytest
 
+from src import config
+from src.ollama_client import query_text
+
 # Not `ollama`: every HTTP call is mocked. The marker excluded these 38 tests from the fast
 # suite and its coverage baseline while CI, which runs tests/unit unfiltered, ran them.
 pytestmark = pytest.mark.unit
@@ -480,65 +483,53 @@ class TestEmbeddingGeneration:
 # ============================================================================
 
 class TestGetEmbeddingModel:
-    """Test embedding model selection."""
+    """The configured model or none: vectors of two models cannot be compared."""
 
-    def test_get_embedding_model_preferred(self, ollama_client, mock_http):
-        """Should return preferred model if available."""
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            'models': [
-                {'name': 'nomic-embed-text', 'size': 274000000},
-                {'name': 'llama3.2', 'size': 4500000000}
-            ]
-        }
-        mock_http.get.return_value = mock_response
+    @staticmethod
+    def _installed(mock_http, *names):
+        response = Mock(status_code=200)
+        response.json.return_value = {'models': [{'name': n, 'size': 1} for n in names]}
+        mock_http.get.return_value = response
 
-        model = ollama_client.get_embedding_model("nomic-embed-text")
+    def test_the_configured_model_is_found_whatever_is_listed_before_it(self, ollama_client, mock_http, monkeypatch):
+        monkeypatch.setattr(config, 'OLLAMA_EMBEDDING_MODEL', 'embedder:0.6b')
+        self._installed(mock_http, 'nomic-embed-text:latest', 'embedder:0.6b')
 
-        assert model == "nomic-embed-text"
+        assert ollama_client.get_embedding_model() == 'embedder:0.6b'
 
-    def test_get_embedding_model_fallback(self, ollama_client, mock_http):
-        """Should fall back to common embedding models."""
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            'models': [
-                {'name': 'llama3.2', 'size': 4500000000},
-                {'name': 'mxbai-embed-large', 'size': 500000000}
-            ]
-        }
-        mock_http.get.return_value = mock_response
+    def test_no_other_model_stands_in_for_it(self, ollama_client, mock_http, monkeypatch):
+        monkeypatch.setattr(config, 'OLLAMA_EMBEDDING_MODEL', 'embedder:0.6b')
+        self._installed(mock_http, 'nomic-embed-text:latest', 'embedder:4b')
 
-        model = ollama_client.get_embedding_model()
+        assert ollama_client.get_embedding_model() is None
 
-        assert model == "mxbai-embed-large"
+    def test_none_when_ollama_does_not_answer(self, ollama_client, mock_http):
+        mock_http.get.side_effect = httpx.ConnectError("down")
 
-    def test_get_embedding_model_partial_match(self, ollama_client, mock_http):
-        """Should match partial model names."""
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            'models': [
-                {'name': 'nomic-embed-text:latest', 'size': 274000000}
-            ]
-        }
-        mock_http.get.return_value = mock_response
+        assert ollama_client.get_embedding_model() is None
 
-        model = ollama_client.get_embedding_model()
+    def test_it_is_never_picked_to_chat_with(self, ollama_client, mock_http):
+        self._installed(mock_http, 'qwen3-embedding:0.6b', 'qwen3:8b')
 
-        assert model == "nomic-embed-text:latest"
+        assert ollama_client.get_first_available_model() == 'qwen3:8b'
 
-    def test_get_embedding_model_none_available(self, ollama_client, mock_http):
-        """Should return None when no embedding models."""
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {'models': []}
-        mock_http.get.return_value = mock_response
 
-        model = ollama_client.get_embedding_model()
+class TestWhatTheEmbeddingModelIsSent:
+    def test_only_a_question_gets_the_instruction_and_only_for_qwen3(self):
+        asked = query_text('qwen3-embedding:0.6b', 'waar staat het?')
 
-        assert model is None
+        assert asked.startswith('Instruct: ')
+        assert asked.endswith('\nQuery: waar staat het?')
+        assert query_text('nomic-embed-text:latest', 'waar staat het?') == 'waar staat het?'
+
+    def test_both_calls_ask_for_vectors_as_wide_as_the_columns(self, ollama_client, mock_http):
+        mock_http.post.return_value = Mock(status_code=200, json=lambda: {'embeddings': [[0.1]]})
+
+        ollama_client.generate_embedding('m', 'one')
+        ollama_client.generate_embeddings_batch('m', ['one'])
+
+        widths = [call.kwargs['json']['dimensions'] for call in mock_http.post.call_args_list]
+        assert widths == [768, 768]
 
 
 # ============================================================================

@@ -77,6 +77,16 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
+- **Search understands Dutch much better: the embedding model is now Qwen3** (`qwen3-embedding:0.6b`,
+  was `nomic-embed-text`). On 120 questions about public Dutch documents the passage with the
+  answer reached the model 33 times instead of 9; on 144 English questions, 97 instead of 88.
+  Every stored vector now names the model that made it, and search compares only vectors of the
+  same model. After a change of model, stored documents and memories are embedded again in the
+  background, with the progress in the status bar. LocalChat no longer uses another installed
+  model when the configured one is missing. **Upgrading:** run
+  `docker compose exec ollama ollama pull qwen3-embedding:0.6b` first, and make a backup: a
+  rollback after the documents are embedded again needs it. See
+  [DEPLOYMENT](docs/DEPLOYMENT.md#upgrading-to-the-qwen3-embedding-model).
 - **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
   services and the database (ADR-7). It found retrieval and the tools importing the plugin
   package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the

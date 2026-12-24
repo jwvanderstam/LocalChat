@@ -25,6 +25,11 @@ function updateStatus() {
             document.getElementById('doc-count').textContent =
                 data.document_count || 0;
 
+            const reembedding = document.getElementById('reembedding');
+            const percent = data.reembedding ?? null;
+            reembedding.hidden = percent === null;
+            reembedding.textContent = percent === null ? '' : `Updating search: ${percent}%`;
+
             // Update service status
             const ollamaStatus = document.getElementById('ollama-status');
             const dbStatus = document.getElementById('db-status');

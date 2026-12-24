@@ -220,46 +220,6 @@ class TestEmbeddingGeneration:
 
             assert success is False
 
-    def test_get_embedding_model_returns_model(self):
-        """Test getting embedding model."""
-        from src.ollama_client import OllamaClient
-
-        client = OllamaClient(base_url="http://localhost:11434")
-
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            'models': [
-                {'name': 'nomic-embed-text', 'size': 274000000},
-                {'name': 'llama3.2', 'size': 4500000000}
-            ]
-        }
-
-        with patch.object(client._session, 'get', return_value=mock_response):
-            model = client.get_embedding_model()
-
-            assert model == 'nomic-embed-text'
-
-    def test_get_embedding_model_returns_none_when_not_found(self):
-        """Test embedding model when not available."""
-        from src.ollama_client import OllamaClient
-
-        client = OllamaClient(base_url="http://localhost:11434")
-
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            'models': [
-                {'name': 'llama3.2', 'size': 4500000000}
-            ]
-        }
-
-        with patch.object(client._session, 'get', return_value=mock_response):
-            model = client.get_embedding_model()
-
-            # Should return None or fallback model
-            assert model is None or isinstance(model, str)
-
 
 class TestChatGeneration:
     """Test async chat response generation."""

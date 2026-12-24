@@ -26,15 +26,14 @@ from ..utils.scope import ALL_WORKSPACES, Scope
 from .chunking import Chunker
 from .doc_type import ChunkerRegistry, DocTypeClassifier
 from .injection_flags import scan as scan_for_injection
-from .loaders import Loader
+from .loaders import Loader, _detect_language
+from .retrieval import KnowledgeScope, RetrievalResult, Retriever
 
 _NO_EMBEDDING_MODEL = (
     "Welcome to LocalChat! Enjoy your stay. "
-    "No embedding model is configured yet — please download one in the Models section "
-    "(e.g. nomic-embed-text) to start ingesting documents."
+    "Documents need an embedding model that is not installed yet — please download "
+    f"{config.OLLAMA_EMBEDDING_MODEL} in the Models section to start."
 )
-from .loaders import _detect_language
-from .retrieval import KnowledgeScope, RetrievalResult, Retriever
 
 
 def _document_metadata(

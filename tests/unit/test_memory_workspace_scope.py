@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src import config
 from src.utils.scope import ALL_WORKSPACES
 
 WS_A = "11111111-1111-1111-1111-111111111111"
@@ -128,7 +129,8 @@ class TestDedupIsScopedToWorkspace:
         m.memories.is_duplicate([0.1] * 8, scope=ALL_WORKSPACES)
         sql, params = _sql_and_params(cur)
         assert "workspace_id" not in sql
-        assert len(params) == 2
+        assert params[0] == config.OLLAMA_EMBEDDING_MODEL
+        assert len(params) == 3
 
 
 # ---------------------------------------------------------------------------

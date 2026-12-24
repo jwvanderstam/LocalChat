@@ -24,15 +24,14 @@ TTL Caching:
 
 Embedding Endpoint:
     Uses the newer ``/api/embed`` endpoint (Ollama ≥ 0.1.32) with automatic
-    fallback to the legacy ``/api/embeddings`` endpoint on HTTP 404.  The
-    resolved embedding model name is cached after the first ``list_models()``
-    call to avoid repeated API round-trips.
+    fallback to the legacy ``/api/embeddings`` endpoint on HTTP 404.
+    A question goes through ``query_text()`` first; a passage is embedded as it is.
 
 Example:
     >>> from ollama_client import ollama_client
     >>> success, message = ollama_client.check_connection()
     >>> if success:
-    ...     embedding = ollama_client.generate_embedding("nomic-embed-text", "Hello")
+    ...     embedding = ollama_client.generate_embedding("qwen3-embedding:0.6b", "Hello")
     ...     gpus = ollama_client.get_gpu_info()
 
 """
@@ -52,6 +51,16 @@ from .utils.logging_config import get_logger
 
 # Setup logger
 logger = get_logger(__name__)
+
+
+_QWEN3_QUERY = (
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: "
+)
+
+
+def query_text(model: str, text: str) -> str:
+    """*text* as *model* was trained to see a question; passages are embedded as they are."""
+    return _QWEN3_QUERY + text if model.startswith("qwen3-embedding") else text
 
 
 def _record_usage(model: str, data: dict[str, Any]) -> None:
@@ -95,7 +104,6 @@ class OllamaClient:
         self.available_models: list[str] = []
         self._session = httpx.Client()          # sync — admin ops, embeddings
         self._async_client = httpx.AsyncClient()  # async — inference hot path
-        self._embedding_model_cache: str | None = None
         self._running_models_cache: list[dict[str, Any]] | None = None
         self._running_models_cache_time: float = 0.0
         self._list_models_cache: list[dict[str, Any]] | None = None
@@ -181,7 +189,7 @@ class OllamaClient:
         that string exists, it is returned first.  Otherwise falls back to the
         first model in the list (Ollama orders by modification time).
 
-        Embedding-only models (nomic-embed-text, mxbai-embed, etc.) are skipped,
+        Embedding-only models (qwen3-embedding, nomic-embed-text, etc.) are skipped,
         and None is returned if skipping them leaves nothing.
         """
         success, models = self.list_models()
@@ -189,10 +197,10 @@ class OllamaClient:
             logger.warning("No models available")
             return None
 
-        embed_families = ('nomic-embed', 'mxbai-embed', 'all-minilm', 'embed')
+        embed_families = ('embed', 'all-minilm', 'bge-')
         chat_models: list[str] = [
             m['name'] for m in models
-            if not any(m['name'].lower().startswith(f) for f in embed_families)
+            if not any(f in m['name'].lower() for f in embed_families)
         ]
         if not chat_models:
             # Never fall back to the unfiltered list. An embedding model made
@@ -588,6 +596,7 @@ class OllamaClient:
             json={
                 "model": model,
                 "input": text,
+                "dimensions": config.EMBEDDING_DIMENSIONS,
                 "keep_alive": -1,
                 "options": {"num_gpu": config.OLLAMA_NUM_GPU},
             },
@@ -678,6 +687,7 @@ class OllamaClient:
                 json={
                     "model": model,
                     "input": texts,
+                    "dimensions": config.EMBEDDING_DIMENSIONS,
                     "keep_alive": -1,
                     "options": {"num_gpu": config.OLLAMA_NUM_GPU},
                 },
@@ -759,64 +769,20 @@ class OllamaClient:
                 return size_bytes // (1024 * 1024) + config.MODEL_VRAM_HEADROOM_MB
         return config.MODEL_VRAM_HEADROOM_MB
 
-    def _find_model_in_list(self, model_names: list[str], preferred: list[str]) -> str | None:
-        """Return first model from preferred list found (by substring) in model_names."""
-        for embed_model in preferred:
-            for model_name in model_names:
-                if embed_model in model_name:
-                    return model_name
-        return model_names[0] if model_names else None
+    def get_embedding_model(self) -> str | None:
+        """The configured embedding model, or None when Ollama does not have it.
 
-    def _log_embedding_model_selection(
-        self, found: str | None, model_names: list[str], embedding_models: list[str]
-    ) -> None:
-        """Log which embedding model was selected and whether it is a fallback."""
-        if not found:
-            return
-        is_fallback = found == model_names[0] and not any(e in found for e in embedding_models)
-        if is_fallback:
-            logger.warning(f"No dedicated embedding model found, using: {found}")
-        else:
-            logger.info(f"Using embedding model: {found}")
-
-    def _resolve_model(
-        self,
-        preferred: str | None,
-        fallback_families: list[str],
-    ) -> tuple[str | None, list[str]]:
-        """Find an installed model; returns (model_name, all_model_names)."""
+        Never another one: vectors of two models cannot be compared, so a substitute would
+        search the stored documents and find nonsense.
+        """
         success, models = self.list_models()
-        if not success or not models:
-            return None, []
-        model_names = [m['name'] for m in models]
-        if preferred and preferred in model_names:
-            return preferred, model_names
-        return self._find_model_in_list(model_names, fallback_families), model_names
-
-    def get_embedding_model(self, preferred_model: str | None = None) -> str | None:
-        """
-        Get the best available embedding model.
-
-        Returns:
-            Name of best available embedding model, or None if none available
-        """
-        if not preferred_model:
-            preferred_model = config.OLLAMA_EMBEDDING_MODEL or None
-        if not preferred_model and self._embedding_model_cache is not None:
-            return self._embedding_model_cache
-
-        logger.debug(f"Finding best embedding model (preferred: {preferred_model})")
-        embedding_families = [
-            'nomic-embed-text', 'mxbai-embed-large', 'all-minilm', 'llama2', 'mistral'
-        ]
-        found, model_names = self._resolve_model(preferred_model, embedding_families)
-        if not found:
-            logger.error("No embedding model available")
-            return None
-
-        self._log_embedding_model_selection(found, model_names, embedding_families)
-        self._embedding_model_cache = found
-        return found
+        if success and any(m['name'] == config.OLLAMA_EMBEDDING_MODEL for m in models):
+            return config.OLLAMA_EMBEDDING_MODEL
+        logger.error(
+            "The embedding model %s is not available; install it on the Models page",
+            config.OLLAMA_EMBEDDING_MODEL,
+        )
+        return None
 
     def _start_background_refresh(self) -> None:
         """Start a daemon thread that proactively refreshes slow TTL caches.

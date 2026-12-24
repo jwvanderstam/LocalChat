@@ -60,7 +60,7 @@ def create_app() -> FastAPI:
     def tags() -> dict[str, Any]:
         return {"models": [
             {"name": "llama3.2:latest", "size": 2_000_000_000, "digest": "fake"},
-            {"name": "nomic-embed-text:latest", "size": 274_000_000, "digest": "fake"},
+            {"name": "qwen3-embedding:0.6b", "size": 639_000_000, "digest": "fake"},
         ]}
 
     @app.get("/api/ps")
@@ -72,7 +72,9 @@ def create_app() -> FastAPI:
         body = await request.json()
         inputs = body.get("input", body.get("prompt", ""))
         texts = inputs if isinstance(inputs, list) else [inputs]
-        return {"embeddings": [embed(t) for t in texts], "model": body.get("model", "")}
+        # A question arrives behind an instruction (query_text); a real model tells the two
+        # apart, a bag of words would count the instruction as content.
+        return {"embeddings": [embed(t.rsplit("\nQuery: ", 1)[-1]) for t in texts], "model": body.get("model", "")}
 
     @app.post("/api/embeddings")
     async def embed_legacy(request: Request) -> dict[str, Any]:

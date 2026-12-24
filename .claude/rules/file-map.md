@@ -62,6 +62,10 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/rag/reranker.py` | `RerankerModel` singleton; fine-tuned cross-encoder with base fallback |
 | `src/rag/feedback_pipeline.py` | Weekly export + cross-encoder fine-tune; `promote_model`, `rollback_model` |
 | `src/rag/cache.py` | Embedding vector cache |
+| `src/rag/reembed.py` | `Reembedder` — a daemon thread started at boot that embeds again every chunk and memory another embedding model embedded, then ends; `progress` feeds the status bar |
+| `tests/unit/test_frontend_reembedding_badge.py` | The status bar under node: the badge shows the progress of re-embedding, 0% included, and nothing once it is done |
+| `tests/unit/test_reembed.py` | The run itself: every batch gets its own vectors, a refused batch does not stop the rest, a model that is down or missing is tried again |
+| `tests/integration/test_reembed_after_model_change.py` | Against Postgres: vectors of another model, or of an unknown one, are not searched until they are made again, and a contribution keeps the name of its model |
 | `src/rag/web_search.py` | Optional DuckDuckGo integration |
 | **Database** | |
 | `src/db/schema.py` | `migrate()` — runs the Alembic chain to head, which owns the whole schema; raises on failure, accepts a database newer than the code |
@@ -102,6 +106,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `migrations/versions/0022_qp5_all_workspaces_policy.py` | The explicit all-workspaces flag. A policy on the ten RLS tables admits a transaction with `app.all_workspaces = on` (set by `get_connection(scope=ALL_WORKSPACES)`), for any role but `localchat_scoped`. Changes nothing while 0021 exists; it is what installation-wide paths stand on once 0021 goes |
 | `migrations/versions/0023_qp5_force_row_level_security.py` | Drops 0021's transition policy and forces row-level security on the ten tables, so nothing but a superuser reads them without naming a workspace or the all-workspaces flag. A later migration writing these tables as the owner must set the flag first |
 | `migrations/versions/0024_users_tokens_valid_after.py` | `SECURITY.md` item 13: adds `users.tokens_valid_after`, written by a password change; `users.get_role` refuses a token whose `iat` is earlier |
+| `migrations/versions/0025_embedding_model.py` | Adds `document_chunks.embedding_model` and `memories.embedding_model`: which model made each vector. NULL means unknown, which search leaves out and `src/rag/reembed.py` makes again |
 | `tests/unit/test_password_change_ends_sessions.py` | Item 13 — a password change (own or an admin reset, not an email change) writes `tokens_valid_after`, the guard hands the token's `iat` to `users.get_role` (the epoch when it has none), and the caller gets a new session issued no earlier than the change |
 | `tests/integration/test_password_change_ends_sessions.py` | Item 13 against Postgres — a session from before the change is refused after it, own change or admin reset; the session the change returns is admitted; another user's sessions and a change without a password end nothing |
 | `tests/unit/test_admin_user_bodies_are_validated.py` | Creating, updating and granting refuse a body of the wrong type or value with a 400 before anything is written, null clears only the email, and the rule counts active admins: the last active one cannot be deactivated beside a deactivated one |

@@ -36,8 +36,8 @@ curl http://localhost:11434/api/tags
 
 **Fix:**
 ```bash
-ollama pull nomic-embed-text   # embedding model
-ollama pull llama3.2           # or whichever LLM you configured
+ollama pull qwen3-embedding:0.6b   # embedding model
+ollama pull llama3.2               # or whichever LLM you configured
 ```
 
 Set `DEFAULT_MODEL` and `OLLAMA_EMBEDDING_MODEL` in `.env` to match what you pulled.
@@ -51,8 +51,8 @@ while documents ingest fine and retrieval finds them.
 **Cause:** only embedding models are installed. Ollama refuses to chat with one, so the
 application declines to make one active rather than pretending it can. This is the
 designed outcome on any host where an embedding model was pulled and a generation model
-was not — the Scaleway Phase 4 stack, for instance, pulls `nomic-embed-text` and nothing
-else.
+was not — the Scaleway Phase 4 stack, for instance, pulls only the embedding
+model.
 
 `GET /api/status` says so too: `ready` is false with `active_model: null`, alongside
 `ollama: true` and `database: true`. All three inputs to `ready` are in that payload, so
@@ -123,25 +123,20 @@ Or use the official Docker image: `pgvector/pgvector:pg16`.  The `docker-compose
 2. Check for long-running transactions blocking pool slots: `SELECT * FROM pg_stat_activity WHERE state = 'idle in transaction';`
 3. Restart the app if connections leaked after a crash.
 
-### Embedding dimension mismatch after model change
+### Search finds less after a change of embedding model
 
-**Symptom:** `ERROR: different vector dimensions` when inserting chunks.
+**Symptom:** the status bar shows "Updating search", and answers miss passages they used to find.
 
-**Cause:** The `embedding` column is fixed at `vector(768)`.  Switching to a model with different output dimensions (e.g. 1024) breaks inserts.
+**Cause:** vectors of two models cannot be compared, so search reads only those of the
+configured model. After an upgrade or a change of `OLLAMA_EMBEDDING_MODEL`, LocalChat embeds
+every stored passage and memory again in the background. Until it reaches a passage, only the
+passage's words find it.
 
-**Fix:** Run a migration to drop and recreate the column and index:
-```sql
-ALTER TABLE document_chunks DROP COLUMN embedding;
-ALTER TABLE document_chunks ADD COLUMN embedding vector(<new_dim>);
-CREATE INDEX document_chunks_embedding_hnsw_idx
-  ON document_chunks USING hnsw (embedding vector_cosine_ops)
-  WITH (m = 16, ef_construction = 64);
-```
+**Fix:** let it finish; it continues where it was after a restart. If it does not move, the
+configured model is not installed: the log names it, and the Models page installs it.
 
-`memories.embedding` is `vector(768)` too, with `memories_embedding_hnsw_idx`; change it the
-same way, or new long-term memories fail to store.
-
-Then re-ingest all documents so embeddings are regenerated.
+A model that makes vectors wider than 768 is asked to cut them to that. One that cannot, or
+that makes narrower ones, does not work with this schema.
 
 ### "No documents found" after upload
 

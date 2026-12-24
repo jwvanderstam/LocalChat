@@ -89,8 +89,8 @@ class ContributionsRepository:
                     )
                     cursor.execute(
                         "INSERT INTO document_chunks"
-                        " (document_id, chunk_text, chunk_index, embedding, metadata)"
-                        " SELECT %s, chunk_text, chunk_index, embedding, metadata"
+                        " (document_id, chunk_text, chunk_index, embedding, embedding_model, metadata)"
+                        " SELECT %s, chunk_text, chunk_index, embedding, embedding_model, metadata"
                         " FROM document_chunks WHERE document_id = %s AND deleted_at IS NULL",
                         (global_id, document_id),
                     )

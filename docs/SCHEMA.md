@@ -281,7 +281,8 @@ Each document is split into overlapping text chunks. Embeddings live here.
 | `document_id` | `INTEGER` | FK → `documents.id` (CASCADE DELETE) |
 | `chunk_text` | `TEXT` | Raw chunk content |
 | `chunk_index` | `INTEGER` | 0-based position within the document |
-| `embedding` | `vector(768)` | nomic-embed-text embedding; NULL until generated |
+| `embedding` | `vector(768)` | Embedding of the chunk; NULL until generated |
+| `embedding_model` | `TEXT` | The model that made `embedding`; NULL for one from before the column. Search reads only vectors of the configured model |
 | `chunk_tsv` | `tsvector` | `GENERATED ALWAYS AS (to_tsvector('simple', chunk_text)) STORED` — feeds the independent lexical retrieval arm |
 | `metadata` | `JSONB` | Chunk-level metadata: `page_number`, `section_title`, `has_table` |
 | `deleted_at` | `TIMESTAMPTZ` | Per-chunk retirement — set when a document is re-ingested with changed content, so the old chunk set is excluded from retrieval while the row (and any citation to it) is kept |
@@ -365,6 +366,7 @@ Long-term facts extracted from conversations for persistent context.
 | `id` | `UUID` | Primary key |
 | `content` | `TEXT` | Extracted fact or summary |
 | `embedding` | `vector(768)` | Embedding for similarity retrieval |
+| `embedding_model` | `TEXT` | The model that made `embedding`, as on `document_chunks` |
 | `source_conv` | `UUID` | FK → `conversations.id` (SET NULL on delete) |
 | `memory_type` | `VARCHAR(20)` | `"fact"` or other classification |
 | `confidence` | `FLOAT` | Extraction confidence score |
@@ -608,7 +610,7 @@ WITH (m = 16, ef_construction = 64);
   `SET LOCAL hnsw.ef_search = 400` and `hnsw.iterative_scan = strict_order`: under row-level
   security the index's global candidates are filtered *after* the scan, and without the
   iterative scan a scoped search returned as few as 0 of 40 requested rows (ADR-5).
-- **Distance:** cosine similarity (`vector_cosine_ops`); matches nomic-embed-text normalised output.
+- **Distance:** cosine similarity (`vector_cosine_ops`).
 
 ---
 
@@ -659,7 +661,7 @@ re-created at every boot (`_apply_scoped_role()`), because `pg_dump` never carri
 ## Notes
 
 - The `embedding` column uses the `pgvector` custom type (`vector(768)`). The extension must be installed: `CREATE EXTENSION IF NOT EXISTS vector;`.
-- Embedding dimension is fixed at **768** (nomic-embed-text v1.5). Changing the model requires a migration to drop and recreate the `embedding` column and its HNSW index, followed by re-ingesting all documents.
+- Embedding dimension is fixed at **768**. A change of embedding model needs no migration: `embedding_model` (migration `0025`) records which model made each vector, and the application embeds the others again in the background.
 - Timestamps without timezone (`TIMESTAMP`) are written as UTC by the application. Newer tables use `TIMESTAMPTZ`.
 - Message content and long-term memories are encrypted at rest with `cryptography.fernet`. The `ENCRYPTION_KEY` env var (legacy alias: `TOKEN_ENCRYPTION_KEY`) must be a valid Fernet key (base64url-encoded 32-byte key); production refuses to start otherwise.
 - `documents.content` and `document_chunks.chunk_text` are **not** encrypted. `chunk_tsv` is generated from `chunk_text`, so encrypting it would remove hybrid search's lexical arm — see SECURITY.md.
