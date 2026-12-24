@@ -1,8 +1,5 @@
 # LocalChat — Deployment (Docker Compose)
 
-> Verified against the code, `docker-compose.yml` and the `Dockerfile` at `ff034d1` on
-> 2026-10-03. The upgrade notes record specific past releases and are kept as written.
-
 > **Single-node by design.** LocalChat runs as one process for a small team
 > (≤ 25 users) — see [ADR-1](ADR.md). `AppState`, metrics, the migration runner,
 > connector polling and the reranker's scheduler are all in-process state with no
@@ -283,25 +280,13 @@ appears to come from the nginx container and all callers share one rate-limit bu
 see [CONFIGURATION.md](CONFIGURATION.md#rate-limiting-behind-a-reverse-proxy). If you
 front the app with a different proxy, set that variable yourself.
 
-> **It names the proxy's subnet, and it must not be `*`.** Until September 2026 the
-> override shipped `TRUSTED_PROXY_IPS: "*"` while nginx set the header with
-> `$proxy_add_x_forwarded_for`. That combination is a bypass: `*` makes uvicorn trust
-> every peer and take the **leftmost** entry, and `$proxy_add_x_forwarded_for` *appends*
-> to whatever the caller sent — so a request arriving with its own `X-Forwarded-For`
-> chose its own rate-limit key, and login brute force was unthrottled on the one path
-> that faces the internet.
+> **Never set it to `*`.** Uvicorn would then trust every peer, and a caller could choose its
+> own rate-limit key by sending `X-Forwarded-For`. The overlay trusts only its own network,
+> `172.31.240.0/24`, and nginx replaces the header rather than appending to it.
 >
-> Both halves are fixed and each stands alone: nginx now sends `$remote_addr`, replacing
-> anything the caller supplied, and the overlay pins the `frontend` network to
-> `172.31.240.0/24` and trusts only that. **Fronting this nginx with another proxy
-> (a CDN, a cloud load balancer) reverses the first half** — restore
-> `$proxy_add_x_forwarded_for` and add that proxy's address to `TRUSTED_PROXY_IPS`, or
-> the client address you rate-limit on becomes the CDN's.
->
-> The same change puts `nginx` on the `frontend` network. It had no `networks:` key, so
-> it joined the implicit `default` one while the app is on `frontend`/`backend` —
-> `proxy_pass http://app:5000` could not resolve, and the overlay never reached the
-> application at all.
+> **Behind a CDN or a cloud load balancer**, append instead
+> (`$proxy_add_x_forwarded_for` in `nginx.conf`) and add that proxy's address to
+> `TRUSTED_PROXY_IPS`. Otherwise the client address you rate-limit on is the CDN's.
 
 ## The recommended production topology
 
@@ -352,11 +337,12 @@ The restore procedure those backups rely on is proven on every CI run
 (`restore-proof`); the backups themselves are a cron job you have to create — see
 [OPERATIONS.md](OPERATIONS.md). A proven restore and no backups is a strange place to
 stand.
+
 ## Connection poolers and vector search
 
 The pool sets `hnsw.ef_search = 100` once per physical connection, and the
 installation-wide queries (`ALL_WORKSPACES`: admin views, the sync worker) rely on it
-persisting. Workspace-scoped retrieval does not: since row-level security (#407) each
+persisting. Workspace-scoped retrieval does not: each
 scoped transaction sets `hnsw.ef_search = 400` and `hnsw.iterative_scan` with `SET LOCAL`,
 which a pooler cannot strip. What follows applies to the unscoped paths. A
 **transaction-pooling** proxy — pgbouncer in
@@ -368,7 +354,7 @@ Nothing fails when that happens. HNSW search runs at the server default (40 inst
 worse. Verified against pgbouncer in transaction mode with `server_reset_query_always=1`,
 where every query saw 40 while the application reported itself healthy.
 
-The app now reads the setting back in a separate transaction at connection time and logs
+The app reads the setting back in a separate transaction at connection time and logs
 one warning if it did not survive:
 
 ```

@@ -61,4 +61,4 @@ Checklist:
 - New route in `src/routes_fastapi/` — thin handler only
 - Router registered in `src/app_fastapi.py`
 - Unit tests for business logic, integration test for the endpoint
-- Update [file-map.md](file-map.md) with new files
+- Update [file-map.md](file-map.md) with new modules

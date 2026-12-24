@@ -1,8 +1,5 @@
 # Integration Tests
 
-> Verified against `.github/workflows/tests.yml`, `pyproject.toml` and the test tree at
-> `a04da4d` on 2026-11-10.
-
 Integration tests exercise the full HTTP layer (FastAPI routes + service layer)
 with mocked external services (Ollama, real DB optional). A subset of tests
 marked `@pytest.mark.db` require a live PostgreSQL instance.

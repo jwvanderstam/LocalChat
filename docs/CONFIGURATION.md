@@ -1,9 +1,5 @@
 # Configuration reference
 
-> Verified against `src/config.py` and `docker-compose.yml` at `ff034d1` on 2026-10-03 —
-> every documented default compared to the code. `test_configuration_doc_covers_config` and
-> `test_env_example_is_read` hold the variable lists; the defaults are not yet under test.
-
 **Reference.** Every environment variable LocalChat reads, with its default and effect.
 Settings load once in [`src/config.py`](../src/config.py); nothing outside that file calls
 `os.getenv`, so that file and this page are the whole surface.

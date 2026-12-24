@@ -1,9 +1,5 @@
 # LocalChat Plugin System
 
-> Verified against `src/tools/`, `src/plugins/` and `src/app_bootstrap.py` on 2026-11-15.
-> PC-1 to PC-3 of the contract in `.claude/rules/plugins.md` ship: the manifest, the
-> services, the hooks below, and the reference plugin.
-
 Drop a `.py` file here — LocalChat loads it automatically at startup.
 
 ---

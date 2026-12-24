@@ -1,7 +1,5 @@
 # Database Migrations
 
-> Verified against the code at `ff034d1` on 2026-10-03.
-
 LocalChat uses [Alembic](https://alembic.sqlalchemy.org/) for versioned schema migrations.
 
 ## How it works
@@ -60,7 +58,6 @@ Alembic's `op.add_column()` helpers.
 - Never use destructive DDL in `upgrade()` (no `DROP COLUMN`, `DROP TABLE`).
   Use a follow-up migration after confirming all instances are on the new schema.
 - Data backfills belong in the same migration as the column that requires them.
-- Update [`file-map.md`](../.claude/rules/file-map.md) when adding a new migration file.
 
 ### Getting the revision number right
 
@@ -72,10 +69,6 @@ a doc:**
 ls migrations/versions/          # the only authority on what exists
 alembic heads                    # must print exactly one head
 ```
-
-`file-map.md` is a convenience index and has been out of date before. In August 2026
-a backfill migration was numbered from that table while the table was missing two
-existing migrations; the new file collided with an existing `0012`.
 
 **Two revisions sharing an id do not fail loudly.** Alembic emits a
 `UserWarning: Revision NNNN is present more than once` through Python's `warnings`
