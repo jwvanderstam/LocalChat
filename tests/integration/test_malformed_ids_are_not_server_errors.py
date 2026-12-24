@@ -123,7 +123,6 @@ _MALFORMED_BODIES = {
 
 @pytest.mark.parametrize("case", sorted(_MALFORMED_BODIES))
 def test_a_malformed_id_in_a_body_is_refused_not_a_server_error(admin: httpx.Client, case: str) -> None:
-    """Chat answers a malformed field with a 422 everywhere; the other routes answer 400."""
     path, body = _MALFORMED_BODIES[case]
     status = _status(admin, "POST", path, json=body)
-    assert status == (422 if path == "/api/chat" else 400), _server_errors(admin)
+    assert status == 400, _server_errors(admin)

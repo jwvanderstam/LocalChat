@@ -34,7 +34,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   account. The upgrade deletes the stored tokens. Imported documents stay; look through them for
   files you did not mean to share.
 - **The tables `oauth_tokens`, `entities` and `entity_relations`,** which nothing used any more.
-  Migration `0026` deletes them with their rows, and only a backup brings those back.
+  Migration `0026` deletes them with their rows. **Upgrading:** make a backup first if you want
+  to keep those.
 - **The MCP servers.** Compose handed two of the three the database owner's password, a
   superuser, and all three the application's signing keys. None of them worked there:
   `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`

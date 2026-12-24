@@ -18,7 +18,7 @@ def migrate() -> None:
     """Bring the schema to head, or raise: row-level security is part of the schema.
 
     A database already ahead of this code is the supported rollback (docs/DEPLOYMENT.md):
-    migrations are additive, so the older application runs on the newer schema.
+    no migration removes what an older application needs.
     """
     try:
         command.upgrade(Config(str(_ALEMBIC_INI)), "head")

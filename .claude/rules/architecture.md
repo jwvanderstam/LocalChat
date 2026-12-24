@@ -28,7 +28,7 @@ Row-level security is forced on the ten workspace tables (ADR-5, migration `0023
 - `ALL_WORKSPACES` is for installation-wide paths only, such as admin totals and the sync worker. Every use needs a reason that holds for every caller who can reach it, recorded in `tests/unit/test_all_workspaces_has_a_reason.py`, which fails without one. A workspace user must never reach such a path.
 - An id that arrives in a body or a header is looked up in the caller's scope before it is used, just like an id in the path. A miss is a 404.
 - A schema change is an Alembic migration in `migrations/versions/` — a new column, index, table, backfill or policy. The base tables are `0001`; nothing outside Alembic creates one. See [docs/MIGRATIONS.md](../../docs/MIGRATIONS.md).
-- Migrations are additive: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. Never destructive.
+- Migrations are additive: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. A destructive one is a decision of its own; `0026` is the only one.
 
 ## Configuration
 
