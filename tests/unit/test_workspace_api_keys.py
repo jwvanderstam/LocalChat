@@ -15,11 +15,12 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from src.db.workspace_keys import KEY_PREFIX, _hash_key, generate_api_key
 from src.security_fastapi import check_workspace_access
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 WS_A = "11111111-1111-1111-1111-111111111111"
@@ -194,7 +195,7 @@ class TestKeyManagementRoutes:
             {"id": "00000000-0000-4000-8000-000000000801", "name": "discord-bridge", "key_prefix": "lcw_plain", "role": "viewer"}
         ]
         state.db.api_keys.revoke.return_value = True
-        app = FastAPI()
+        app = route_app()
         app.include_router(router, prefix="/api")
         app.state = state
         client = TestClient(app, raise_server_exceptions=False)

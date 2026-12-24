@@ -19,7 +19,6 @@ from ._body import read_body
 logger = get_logger(__name__)
 router = APIRouter()
 
-_ERR_INTERNAL = "Internal server error"
 #: Ollama's implicit tag for an untagged pull.
 _LATEST = ":latest"
 
@@ -113,8 +112,6 @@ def get_active_model(request: Request, _admin: Annotated[str, Depends(require_ad
 @limiter.limit(config.RATELIMIT_MODELS)
 async def set_active_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, ModelRequest)
-    if isinstance(body, JSONResponse):
-        return body
     model_name = sanitize_model_name(body.model)
 
     success, models = request.app.state.ollama_client.list_models()
@@ -167,8 +164,6 @@ async def set_active_model(request: Request, _admin: Annotated[str, Depends(requ
 @limiter.limit(config.RATELIMIT_MODELS)
 async def pull_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, ModelPullRequest)
-    if isinstance(body, JSONResponse):
-        return body
     model_name = sanitize_model_name(body.model)
 
     ollama_client = request.app.state.ollama_client
@@ -194,8 +189,6 @@ async def pull_model(request: Request, _admin: Annotated[str, Depends(require_ad
 @limiter.limit(config.RATELIMIT_MODELS)
 async def delete_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, ModelDeleteRequest)
-    if isinstance(body, JSONResponse):
-        return body
     model_name = sanitize_model_name(body.model)
 
     success, message = request.app.state.ollama_client.delete_model(model_name)
@@ -208,8 +201,6 @@ async def delete_model(request: Request, _admin: Annotated[str, Depends(require_
 @limiter.limit(config.RATELIMIT_MODELS)
 async def unload_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, ModelRequest)
-    if isinstance(body, JSONResponse):
-        return body
     model_name = sanitize_model_name(body.model)
 
     success, message = request.app.state.ollama_client.unload_model(model_name)
@@ -221,13 +212,7 @@ async def unload_model(request: Request, _admin: Annotated[str, Depends(require_
 @router.post("/test")
 async def test_model(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
     body = await read_body(request, ModelRequest)
-    if isinstance(body, JSONResponse):
-        return body
     model_name = sanitize_model_name(body.model)
 
-    try:
-        success, result = await request.app.state.ollama_client.test_model(model_name)
-        return {"success": success, "result": result}
-    except Exception:
-        logger.exception("[Models] test error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    success, result = await request.app.state.ollama_client.test_model(model_name)
+    return {"success": success, "result": result}

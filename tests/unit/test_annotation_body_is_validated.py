@@ -8,17 +8,17 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.routes_fastapi.annotation_routes import router
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authorise_db
 
 CONVERSATION = "00000000-0000-4000-8000-000000000001"
 
 
 def _client() -> tuple[MagicMock, TestClient]:
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     db = MagicMock()
     db.documents.chunk_by_id.return_value = {"id": 5}

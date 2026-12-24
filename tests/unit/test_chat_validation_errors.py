@@ -17,12 +17,12 @@ import json
 import uuid
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from src.models import ChatRequest
 from src.routes_fastapi.api_routes import router
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
 VALID_ID = str(uuid.uuid4())
@@ -30,7 +30,7 @@ VALID_ID = str(uuid.uuid4())
 
 @pytest.fixture
 def client():
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = authenticated_state()
     client = TestClient(app, raise_server_exceptions=False)

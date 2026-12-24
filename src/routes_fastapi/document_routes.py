@@ -21,14 +21,12 @@ from .. import config
 from ..models import RetrievalTestRequest, SearchTextRequest
 from ..security_fastapi import get_current_user_id, limiter, require_admin_dep
 from ..services.documents import DocumentsService
-from ..services.errors import ServiceError
 from ..utils.file_validation import validate_file_content
 from ..utils.logging_config import get_logger
-from ..utils.logging_config import sanitize_log_value as _slv
 from ..utils.sanitization import sanitize_filename, sanitize_query, validate_path
 from ..utils.scope import Scope
 from ..utils.workspace import get_scope, get_workspace_id
-from ._authz import deny as _deny
+from ._authz import authorise
 from ._body import read_body
 from ._services import documents_service
 
@@ -39,10 +37,6 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 Documents = Annotated[DocumentsService, Depends(documents_service)]
-
-
-def _refused(exc: ServiceError) -> JSONResponse:
-    return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
 
 
 class UploadTooLargeError(Exception):
@@ -205,9 +199,7 @@ async def _generate_upload_sse(
 @router.post("/upload")
 @limiter.limit(config.RATELIMIT_UPLOAD)
 async def api_upload_documents(request: Request, documents: Documents) -> Any:
-    denied = _deny(request, None, "editor")
-    if denied:
-        return denied
+    authorise(request, None, "editor")
     form = await request.form()
     uploaded_files = form.getlist("files")
     if not uploaded_files:
@@ -246,121 +238,83 @@ async def api_upload_documents(request: Request, documents: Documents) -> Any:
 
 @router.get("/list")
 def api_list_documents(request: Request, documents: Documents) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
-    try:
-        return {"success": True, "documents": documents.list_all(get_scope(request))}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error listing documents")
-        return JSONResponse({"success": False, "message": "Failed to retrieve documents"}, status_code=500)
+    authorise(request, None, "viewer")
+    return {"success": True, "documents": documents.list_all(get_scope(request))}
 
 
 @router.get("/stats")
 def api_document_stats(request: Request, documents: Documents) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
-    try:
-        return {
-            "success": True,
-            **documents.stats(get_scope(request)),
-            "max_upload_size": config.MAX_CONTENT_LENGTH,
-        }
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error getting document stats")
-        return JSONResponse({"success": False, "message": "Failed to retrieve statistics"}, status_code=500)
+    authorise(request, None, "viewer")
+    return {
+        "success": True,
+        **documents.stats(get_scope(request)),
+        "max_upload_size": config.MAX_CONTENT_LENGTH,
+    }
 
 
 @router.post("/test")
 async def api_test_retrieval(request: Request) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
+    authorise(request, None, "viewer")
     body = await read_body(request, RetrievalTestRequest)
-    if isinstance(body, JSONResponse):
-        return body
     query = sanitize_query(body.query)
 
-    try:
-        doc_processor = request.app.state.doc_processor
-        # The workspace the guard authorised. Without it retrieve_context searched every
-        # workspace and this route returned their chunk previews to any viewer.
-        scope = get_scope(request)
-        # Two full retrievals — embedding call, pgvector scan and reranking, twice.
-        results_hybrid = await run_in_threadpool(
-            doc_processor.retrieve_context,
-            query,
-            use_hybrid_search=True,
-            scope=scope,
-        )
-        results_semantic = await run_in_threadpool(
-            doc_processor.retrieve_context,
-            query,
-            use_hybrid_search=False,
-            scope=scope,
-        )
-        return {
-            "success": True,
-            "query": query,
-            "results": {
-                "hybrid": _format_test_results(results_hybrid, "Hybrid (Semantic + Lexical)"),
-                "semantic_only": _format_test_results(results_semantic, "Semantic Only"),
-            },
-            "diagnostic": {
-                "hybrid_count": len(results_hybrid),
-                "semantic_count": len(results_semantic),
-                "recommendation": _get_search_recommendation(results_hybrid, results_semantic),
-            },
-        }
-    except Exception:
-        logger.exception("Error in test_retrieval")
-        return JSONResponse({"success": False, "message": "Failed to test retrieval"}, status_code=500)
+    doc_processor = request.app.state.doc_processor
+    # The workspace the guard authorised. Without it retrieve_context searched every
+    # workspace and this route returned their chunk previews to any viewer.
+    scope = get_scope(request)
+    # Two full retrievals — embedding call, pgvector scan and reranking, twice.
+    results_hybrid = await run_in_threadpool(
+        doc_processor.retrieve_context,
+        query,
+        use_hybrid_search=True,
+        scope=scope,
+    )
+    results_semantic = await run_in_threadpool(
+        doc_processor.retrieve_context,
+        query,
+        use_hybrid_search=False,
+        scope=scope,
+    )
+    return {
+        "success": True,
+        "query": query,
+        "results": {
+            "hybrid": _format_test_results(results_hybrid, "Hybrid (Semantic + Lexical)"),
+            "semantic_only": _format_test_results(results_semantic, "Semantic Only"),
+        },
+        "diagnostic": {
+            "hybrid_count": len(results_hybrid),
+            "semantic_count": len(results_semantic),
+            "recommendation": _get_search_recommendation(results_hybrid, results_semantic),
+        },
+    }
 
 
 @router.post("/search-text")
 async def api_search_text(request: Request, documents: Documents) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
+    authorise(request, None, "viewer")
     body = await read_body(request, SearchTextRequest)
-    if isinstance(body, JSONResponse):
-        return body
-    try:
-        results = documents.search_text(body.search_text, body.limit, get_scope(request))
-        return {"success": True, "search_text": body.search_text, "count": len(results), "results": results}
-    except Exception:
-        logger.exception("Error searching text")
-        return JSONResponse({"success": False, "message": "Search failed"}, status_code=500)
+    results = documents.search_text(body.search_text, body.limit, get_scope(request))
+    return {"success": True, "search_text": body.search_text, "count": len(results), "results": results}
 
 
 @router.get("/chunks/{chunk_id}/context")
 def api_get_chunk_context(
     chunk_id: int, request: Request, documents: Documents, window: int = 1
 ) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
+    authorise(request, None, "viewer")
     window = min(window, 5)
-    try:
-        context = documents.chunk_context(chunk_id, window, get_scope(request))
-        if context is None:
-            return JSONResponse({"success": False, "message": "Chunk not found"}, status_code=404)
-        return {
-            "success": True,
-            "chunk_id": chunk_id,
-            "document_id": context["document_id"],
-            "chunk_index": context["chunk_index"],
-            "window": window,
-            "chunks": context["chunks"],
-        }
-    except Exception:
-        logger.exception("Error fetching chunk context")
-        return JSONResponse({"success": False, "message": "Failed to fetch chunk context"}, status_code=500)
+    context = documents.chunk_context(chunk_id, window, get_scope(request))
+    if context is None:
+        return JSONResponse({"success": False, "message": "Chunk not found"}, status_code=404)
+    return {
+        "success": True,
+        "chunk_id": chunk_id,
+        "document_id": context["document_id"],
+        "chunk_index": context["chunk_index"],
+        "window": window,
+        "chunks": context["chunks"],
+    }
 
 
 @router.delete("/clear")
@@ -371,21 +325,13 @@ def api_clear_documents(request: Request, documents: Documents) -> Any:
     retiring one document, which an editor may do. It sets ``deleted_at`` and never
     destroys a row — the irreversible operation is ``/purge-all`` below.
     """
-    denied = _deny(request, None, "owner")
-    if denied:
-        return denied
-    try:
-        retired = documents.retire_all(get_current_user_id(request), get_scope(request))
-        return {
-            "success": True,
-            "retired": retired,
-            "message": f"{retired} documents retired. They can be restored until purged.",
-        }
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error clearing documents")
-        return JSONResponse({"success": False, "message": "Failed to clear documents"}, status_code=500)
+    authorise(request, None, "owner")
+    retired = documents.retire_all(get_current_user_id(request), get_scope(request))
+    return {
+        "success": True,
+        "retired": retired,
+        "message": f"{retired} documents retired. They can be restored until purged.",
+    }
 
 
 @router.delete("/purge-all")
@@ -398,13 +344,7 @@ def api_purge_all_documents(
     Registered before ``/{doc_id}`` so the literal path is not shadowed by the
     integer route.
     """
-    try:
-        return {"success": True, "purged": documents.purge_all()}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error purging documents")
-        return JSONResponse({"success": False, "message": "Failed to purge documents"}, status_code=500)
+    return {"success": True, "purged": documents.purge_all()}
 
 
 @router.delete("/{doc_id}/purge")
@@ -414,26 +354,20 @@ def api_purge_document(
     admin_user_id: Annotated[str, Depends(require_admin_dep)],
 ) -> Any:
     """Hard-delete a soft-deleted document if no chunk_stats citation exists."""
-    try:
-        purged = documents.purge(doc_id)
-        if not purged:
-            return JSONResponse(
-                {
-                    "success": False,
-                    "message": (
-                        "Document cannot be purged: one or more of its chunks appear in "
-                        "retrieval history (chunk_stats). Remove the citation history first "
-                        "or leave the document soft-deleted."
-                    ),
-                },
-                status_code=409,
-            )
-        return {"success": True}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error purging document %s", _slv(str(doc_id)))
-        return JSONResponse({"success": False, "message": "Failed to purge document"}, status_code=500)
+    purged = documents.purge(doc_id)
+    if not purged:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": (
+                    "Document cannot be purged: one or more of its chunks appear in "
+                    "retrieval history (chunk_stats). Remove the citation history first "
+                    "or leave the document soft-deleted."
+                ),
+            },
+            status_code=409,
+        )
+    return {"success": True}
 
 
 @router.delete("/{doc_id}")
@@ -445,21 +379,13 @@ def api_delete_document(doc_id: int, request: Request, documents: Documents) -> 
     and citations still resolve. The irreversible operation is ``/purge`` below,
     which remains admin-only.
     """
-    denied = _deny(request, None, "editor")
-    if denied:
-        return denied
-    try:
-        deleted = documents.retire(doc_id, get_current_user_id(request), get_scope(request))
-        if not deleted:
-            return JSONResponse(
-                {"success": False, "message": "Document not found"}, status_code=404
-            )
-        return {"success": True}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("Error deleting document %s", _slv(str(doc_id)))
-        return JSONResponse({"success": False, "message": "Failed to delete document"}, status_code=500)
+    authorise(request, None, "editor")
+    deleted = documents.retire(doc_id, get_current_user_id(request), get_scope(request))
+    if not deleted:
+        return JSONResponse(
+            {"success": False, "message": "Document not found"}, status_code=404
+        )
+    return {"success": True}
 
 
 def _format_test_results(results: list[RetrievalResult], mode_name: str) -> dict[str, Any]:

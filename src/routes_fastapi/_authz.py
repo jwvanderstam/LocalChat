@@ -1,7 +1,7 @@
 """Authorisation helpers the route modules share.
 
-``deny`` wraps ``check_workspace_access`` in the ``{"success": False, "message": ...}`` envelope
-the route layer already uses, so the security module stays free of response shaping.
+``authorise`` raises what ``check_workspace_access`` refuses, so a route is guarded by one
+line and cannot go on after a refusal by forgetting to return it.
 """
 
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import hmac
 
 from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse
 
 from .. import config
 from ..security_fastapi import (
@@ -18,34 +17,29 @@ from ..security_fastapi import (
     get_current_user_id,
     resolve_principal,
 )
+from ..services.errors import ServiceError
 from ..utils.logging_config import get_logger
 
 logger = get_logger(__name__)
 
 
-def deny_additional(
-    request: Request, workspace_ids: list[str], min_role: str
-) -> JSONResponse | None:
-    """``deny`` for the workspaces a request names beyond its own scope."""
+def authorise_additional(request: Request, workspace_ids: list[str], min_role: str) -> None:
+    """``authorise`` for the workspaces a request names beyond its own scope."""
     denial = check_additional_workspace_access(request, workspace_ids, min_role)
-    if denial is None:
-        return None
-    code, message = denial
-    return JSONResponse({"success": False, "message": message}, status_code=code)
+    if denial is not None:
+        raise ServiceError(*denial)
 
 
-def deny(request: Request, workspace_id: str | None, min_role: str) -> JSONResponse | None:
-    """Return an error response when the caller lacks *min_role*, else ``None``.
+def authorise(request: Request, workspace_id: str | None, min_role: str) -> None:
+    """Raise the refusal when the caller lacks *min_role*.
 
     Pass ``workspace_id=None`` for header-scoped routes; scope then resolves from
     ``X-Workspace-ID`` (or the ``workspace_id`` query param) and falls back to the
     default workspace. Pass the path value explicitly when the route has one.
     """
     denial = check_workspace_access(request, workspace_id, min_role)
-    if denial is None:
-        return None
-    code, message = denial
-    return JSONResponse({"success": False, "message": message}, status_code=code)
+    if denial is not None:
+        raise ServiceError(*denial)
 
 
 def require_caller(request: Request) -> str:

@@ -71,7 +71,7 @@ touched".
 1. **Identity.** Is every caller resolved through `resolve_principal()`? Does any code read
    the role from the token's claims instead of from the database?
 2. **Authorisation.** Does every route that names a workspace or an object pass through
-   `deny()` (or the guard for that route) before it reads anything? Is another workspace's
+   `authorise()` (or the guard for that route) before it reads anything? Is another workspace's
    object refused (403 or 404) rather than returned?
 3. **Scope.** Does every repository call get the scope the guard authorised (`get_scope()`),
    not one built from request input? Is each use of `ALL_WORKSPACES` needed, and would it

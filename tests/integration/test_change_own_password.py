@@ -13,10 +13,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.services.passwords import hash_user_password, verify_user_password
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers
 
 pytestmark = [pytest.mark.integration, pytest.mark.db]
@@ -48,7 +48,7 @@ def account(database: Any) -> Iterator[tuple[str, str]]:
 def _client(database: Any) -> TestClient:
     from src.routes_fastapi.auth_routes import router
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = SimpleNamespace(db=database)
     return TestClient(app)

@@ -10,11 +10,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.db.connection import NotRetiredError, require_retired
 from src.services.errors import ServiceError, purge_refusals
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -63,7 +63,7 @@ def _client(router_module: str, prefix: str = "/api") -> tuple[TestClient, Magic
 
     router = importlib.import_module(router_module).router
     state = authenticated_state(role="admin")
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix=prefix)
     app.state = state
     client = TestClient(app, raise_server_exceptions=True)

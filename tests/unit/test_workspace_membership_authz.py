@@ -18,11 +18,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.routes_fastapi.workspace_routes import router
 from src.security_fastapi import create_access_token
+from tests.utils.app import route_app
 
 WS = "11111111-1111-1111-1111-111111111111"
 OTHER_USER = "22222222-2222-2222-2222-222222222222"
@@ -48,7 +48,7 @@ def _client(member_role: str | None, global_role: str = "user") -> TestClient:
     state.db.workspaces.default_id.return_value = "ws-default"
     state.db.members.remove.return_value = True
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     return TestClient(app, raise_server_exceptions=True)

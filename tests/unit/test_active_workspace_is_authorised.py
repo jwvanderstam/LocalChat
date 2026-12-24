@@ -9,9 +9,9 @@ Found writing R-5's header- and body-borne probes (QP-9 review).
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.utils.app import route_app
 from tests.utils.auth import auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -25,7 +25,7 @@ def _client(member_role: str | None) -> tuple[TestClient, object]:
 
     state = authenticated_state(member_role=member_role)
     state.db.workspaces.get.return_value = _WORKSPACE
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = state
     client = TestClient(app, raise_server_exceptions=False)

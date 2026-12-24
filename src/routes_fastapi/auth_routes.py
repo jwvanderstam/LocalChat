@@ -40,11 +40,11 @@ router = APIRouter()
 Users = Annotated[UsersService, Depends(users_service)]
 
 _NOT_FOUND = "User not found"
-_ERR_INTERNAL = "Internal server error"
 _PASSWORD_RULES = (
     f"Give your current password and a new one of at least "
     f"{config.USER_PASSWORD_MIN_LENGTH} characters"
 )
+_PASSWORD_FIELDS = {"current_password": _PASSWORD_RULES, "new_password": _PASSWORD_RULES}
 _PASSWORD_TOO_SHORT = f"password must be at least {config.USER_PASSWORD_MIN_LENGTH} characters"
 
 
@@ -61,10 +61,6 @@ _GRANT_FIELDS = {
     "workspace_id": "workspace_id must be a workspace id",
     "role": "role must be viewer, editor or owner",
 }
-
-
-def _refused(exc: ServiceError) -> JSONResponse:
-    return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
 
 
 #: One message for "no such user" and "wrong password" alike — distinguishing them
@@ -101,9 +97,10 @@ async def login(request: Request, users: Users) -> Any:
 
     Rate-limited because this is the one endpoint where guessing is the attack.
     """
-    creds = await read_body(request, LoginRequest)
-    if isinstance(creds, JSONResponse):
-        return JSONResponse({"success": False, "message": _ERR_BAD_CREDENTIALS}, status_code=401)
+    try:
+        creds = await read_body(request, LoginRequest)
+    except ServiceError:
+        raise ServiceError(401, _ERR_BAD_CREDENTIALS) from None
 
     result = users.authenticate(creds.username, creds.password)
     if result is None:
@@ -130,19 +127,11 @@ async def create_user(
     request: Request, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]
 ) -> Any:
     body = await read_body(request, CreateUserRequest, _USER_FIELDS)
-    if isinstance(body, JSONResponse):
-        return body
 
-    try:
-        user = users.create_user(
-            body.username, body.password, body.email, body.role, body.workspace_id, body.workspace_role
-        )
-        return JSONResponse({"success": True, "user": user}, status_code=201)
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("[Users] create error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    user = users.create_user(
+        body.username, body.password, body.email, body.role, body.workspace_id, body.workspace_role
+    )
+    return JSONResponse({"success": True, "user": user}, status_code=201)
 
 
 @router.get("/users")
@@ -151,11 +140,7 @@ def list_users(
     _admin: Annotated[str, Depends(require_admin_dep)],
     include_retired: bool = False,
 ) -> Any:
-    try:
-        return {"success": True, "users": users.list_users(include_retired)}
-    except Exception:
-        logger.exception("[Users] list error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    return {"success": True, "users": users.list_users(include_retired)}
 
 
 @router.get("/users/me")
@@ -197,11 +182,7 @@ def list_user_workspaces(
     _admin: Annotated[str, Depends(require_admin_dep)],
 ) -> Any:
     """Which workspaces this user belongs to, and at what role."""
-    try:
-        return {"success": True, "workspaces": users.user_workspaces(user_id)}
-    except Exception:
-        logger.exception("[Users] list user workspaces error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    return {"success": True, "workspaces": users.user_workspaces(user_id)}
 
 
 @router.post("/users/{user_id}/workspaces")
@@ -213,14 +194,8 @@ async def grant_user_workspace(
 ) -> Any:
     """Grant or change this user's role in a workspace."""
     body = await read_body(request, GrantWorkspaceRequest, _GRANT_FIELDS)
-    if isinstance(body, JSONResponse):
-        return body
-    try:
-        users.grant_workspace(user_id, body.workspace_id, body.role)
-        return {"success": True}
-    except Exception:
-        logger.exception("[Users] grant workspace error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    users.grant_workspace(user_id, body.workspace_id, body.role)
+    return {"success": True}
 
 
 @router.delete("/users/{user_id}/workspaces/{workspace_id}")
@@ -231,27 +206,17 @@ def revoke_user_workspace(
     _admin: Annotated[str, Depends(require_admin_dep)],
 ) -> Any:
     """Remove this user from a workspace. Refuses to remove its last owner."""
-    try:
-        if not users.revoke_workspace(user_id, workspace_id):
-            return JSONResponse({"success": False, "message": "Membership not found"}, status_code=404)
-        return {"success": True}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("[Users] revoke workspace error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    if not users.revoke_workspace(user_id, workspace_id):
+        return JSONResponse({"success": False, "message": "Membership not found"}, status_code=404)
+    return {"success": True}
 
 
 @router.get("/users/{user_id}")
 def get_user(user_id: UuidId, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    try:
-        user = users.get_user(user_id)
-        if user is None:
-            return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
-        return {"success": True, "user": user}
-    except Exception:
-        logger.exception("[Users] get error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    user = users.get_user(user_id)
+    if user is None:
+        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+    return {"success": True, "user": user}
 
 
 @router.put("/users/{user_id}")
@@ -259,56 +224,36 @@ async def update_user(
     user_id: UuidId, request: Request, users: Users, _admin: Annotated[str, Depends(require_admin_dep)]
 ) -> Any:
     body = await read_body(request, UpdateUserRequest, _USER_FIELDS)
-    if isinstance(body, JSONResponse):
-        return body
     fields = body.model_dump(include=body.model_fields_set - {"password"})
     if not fields and body.password is None:
         return JSONResponse({"success": False, "message": "No valid fields provided"}, status_code=400)
-    try:
-        user = users.update_user(user_id, fields, body.password)
-        if user is None:
-            return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
-        return {"success": True, "user": user}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("[Users] update error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    user = users.update_user(user_id, fields, body.password)
+    if user is None:
+        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+    return {"success": True, "user": user}
 
 
 @router.delete("/users/{user_id}/purge")
 def purge_user(user_id: UuidId, users: Users, admin_user_id: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    try:
-        if not users.purge_user(user_id):
-            return JSONResponse(
-                {
-                    "success": False,
-                    "message": (
-                        "User cannot be purged: active workspace memberships exist. "
-                        "Remove the user from all workspaces first."
-                    ),
-                },
-                status_code=409,
-            )
-        return {"success": True}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("[Users] purge error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    if not users.purge_user(user_id):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": (
+                    "User cannot be purged: active workspace memberships exist. "
+                    "Remove the user from all workspaces first."
+                ),
+            },
+            status_code=409,
+        )
+    return {"success": True}
 
 
 @router.delete("/users/{user_id}")
 def delete_user(user_id: UuidId, users: Users, admin_user_id: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    try:
-        if not users.retire_user(user_id, actor=admin_user_id):
-            return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
-        return {"success": True}
-    except ServiceError as exc:
-        return _refused(exc)
-    except Exception:
-        logger.exception("[Users] delete error")
-        return JSONResponse({"success": False, "message": _ERR_INTERNAL}, status_code=500)
+    if not users.retire_user(user_id, actor=admin_user_id):
+        return JSONResponse({"success": False, "message": _NOT_FOUND}, status_code=404)
+    return {"success": True}
 
 
 @router.post("/users/me/password")
@@ -324,14 +269,8 @@ async def change_own_password(request: Request, users: Users) -> Any:
     except AuthError as exc:
         return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
 
-    body = await read_body(request, ChangePasswordRequest)
-    if isinstance(body, JSONResponse):
-        return JSONResponse({"success": False, "message": _PASSWORD_RULES}, status_code=400)
-
-    try:
-        keys = users.change_own_password(principal.user_id, body.current_password, body.new_password)
-    except ServiceError as exc:
-        return _refused(exc)
+    body = await read_body(request, ChangePasswordRequest, _PASSWORD_FIELDS)
+    keys = users.change_own_password(principal.user_id, body.current_password, body.new_password)
     # The change ended every session issued before it, this one included. The caller
     # just proved the password, so they keep going on a new session; the others end.
     response = JSONResponse({"success": True, "keys": keys})

@@ -20,7 +20,6 @@ from ..security_fastapi import (
     require_auth,
 )
 from ..services import chat
-from ..services.errors import ServiceError
 from ..utils.caller import RequestCaller, bind_request_caller, reset_request_caller
 from ..utils.logging_config import get_logger
 from ..utils.scope import (
@@ -29,8 +28,7 @@ from ..utils.scope import (
     reset_request_scope,
 )
 from ..utils.workspace import get_caller, get_scope, get_workspace_id
-from ._authz import deny as _deny
-from ._authz import deny_additional as _deny_additional
+from ._authz import authorise, authorise_additional
 from ._services import chat_service
 
 router = APIRouter()
@@ -290,9 +288,7 @@ def _json_object(body: bytes) -> dict[str, Any] | None:
 @router.post("/chat")
 @limiter.limit(config.RATELIMIT_CHAT)
 async def api_chat(request: Request, chat_svc: Chat) -> Any:
-    denied = _deny(request, None, "viewer")
-    if denied:
-        return denied
+    authorise(request, None, "viewer")
     try:
         data = _json_object(await request.body())
         if data is None:
@@ -306,9 +302,7 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
 
         # The guard above authorised the request's own workspace only. These reach
         # document and memory retrieval, so each must be authorised the same way.
-        denied = _deny_additional(request, fields["additional_workspace_ids"], "viewer")
-        if denied:
-            return denied
+        authorise_additional(request, fields["additional_workspace_ids"], "viewer")
         tier_denial = check_knowledge_scope_access(request, fields["knowledge_scope"])
         if tier_denial:
             code, message = tier_denial
@@ -383,46 +377,33 @@ async def api_chat(request: Request, chat_svc: Chat) -> Any:
         # answer 500 instead of 422. include_url drops a docs link of no use here.
         details = exc.errors(include_context=False, include_url=False)
         return JSONResponse({"error": "ValidationError", "success": False, "message": "Invalid request", "details": details}, status_code=422)
-    except ServiceError as exc:
-        return JSONResponse({"success": False, "message": exc.message}, status_code=exc.status_code)
     except exceptions.LocalChatException as exc:
         return JSONResponse({"success": False, "message": exc.message}, status_code=500)
-    except Exception:
-        logger.exception("[CHAT API] Unexpected error")
-        return JSONResponse({"success": False, "message": "An unexpected error occurred during chat"}, status_code=500)
 
 
 @router.get("/plugins")
 def list_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    try:
-        from ..plugins.loader import plugin_loader
-        from ..tools import tool_registry
-        plugins = plugin_loader.list_plugins()
-        builtin_tools = [
-            {"name": s.name, "description": s.description}
-            for s in tool_registry.get_by_source("builtin")
-        ]
-        return {
-            "success": True,
-            "plugins": plugins,
-            "plugin_count": len(plugins),
-            "builtin_tools": builtin_tools,
-            "builtin_tool_count": len(builtin_tools),
-            "total_tools": len(tool_registry),
-        }
-    except Exception:
-        logger.exception("[PLUGINS] list_plugins error")
-        return JSONResponse({"success": False, "message": "Internal server error"}, status_code=500)
+    from ..plugins.loader import plugin_loader
+    from ..tools import tool_registry
+    plugins = plugin_loader.list_plugins()
+    builtin_tools = [
+        {"name": s.name, "description": s.description}
+        for s in tool_registry.get_by_source("builtin")
+    ]
+    return {
+        "success": True,
+        "plugins": plugins,
+        "plugin_count": len(plugins),
+        "builtin_tools": builtin_tools,
+        "builtin_tool_count": len(builtin_tools),
+        "total_tools": len(tool_registry),
+    }
 
 
 @router.post("/plugins/reload")
 def reload_plugins(request: Request, _admin: Annotated[str, Depends(require_admin_dep)]) -> Any:
-    try:
-        from ..plugins.loader import plugin_loader
-        if not config.PLUGINS_ENABLED:
-            return JSONResponse({"success": False, "message": "Plugin system is disabled"}, status_code=400)
-        count = plugin_loader.reload_all()
-        return {"success": True, "reloaded": count, "plugins": plugin_loader.list_plugins()}
-    except Exception:
-        logger.exception("[PLUGINS] reload error")
-        return JSONResponse({"success": False, "message": "Internal server error"}, status_code=500)
+    from ..plugins.loader import plugin_loader
+    if not config.PLUGINS_ENABLED:
+        return JSONResponse({"success": False, "message": "Plugin system is disabled"}, status_code=400)
+    count = plugin_loader.reload_all()
+    return {"success": True, "reloaded": count, "plugins": plugin_loader.list_plugins()}

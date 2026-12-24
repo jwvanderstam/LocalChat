@@ -46,11 +46,10 @@ async def _fake_stream(*args, **kwargs):
 
 
 def _app():
-    from fastapi import FastAPI
-
     from src.routes_fastapi.api_routes import router
+    from tests.utils.app import route_app
 
-    app = FastAPI()
+    app = route_app()
     app.include_router(router, prefix="/api")
     app.state = authenticated_state()
     app.state.ollama_client = MagicMock()

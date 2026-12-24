@@ -25,12 +25,12 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/services/contributions.py` | `ContributionsService` — contribute (refused whole when the workspace or any document is missing), withdraw, list |
 | `src/services/conversations.py` | `ConversationsService` — paging (with `total`/`has_more`), reading, renaming, the document filter, retiring and purging conversations, each with the scope the route's guard authorised. Sending a message is `chat.py`'s |
 | `src/services/documents.py` | `DocumentsService` — listing, statistics, chunk context, retiring and purging documents, each with the scope the route's guard authorised; a database that cannot answer becomes a 503 `ServiceError`. Upload and ingest stay in `DocumentProcessor` |
-| `src/services/workspaces.py` | `WorkspacesService` — workspaces, members and API keys. Decides what depends on the caller once the route's `deny()` has admitted them: which workspaces they are shown, who owns one they create, whose name a retirement or revocation records, and the last-owner refusal |
+| `src/services/workspaces.py` | `WorkspacesService` — workspaces, members and API keys. Decides what depends on the caller once the route's `authorise()` has admitted them: which workspaces they are shown, who owns one they create, whose name a retirement or revocation records, and the last-owner refusal |
 | `src/services/feedback.py` | `FeedbackService` — record a rating and credit or debit its chunks, statistics, and the reranker's versions: list, promote, roll back, retrain |
 | `src/services/memories.py` | `MemoriesService` — listing, batch extraction (one failed conversation never abandons the rest) and retiring long-term memories, each with the scope the route's guard authorised |
 | `src/services/passwords.py` | Password hashing and checking (Werkzeug PBKDF2-SHA256); every check costs one hash, so timing does not reveal which usernames exist. Its own module so `security_fastapi` can use it without an import cycle |
 | `src/services/search.py` | `SearchService` — the fenced passages behind the MCP tool; says when they are weak, and refuses to report an embedding failure as "no match" |
-| `src/services/errors.py` | `ServiceError` — a refusal carrying the status and a message safe to send; routes map it in one line |
+| `src/services/errors.py` | `ServiceError` — a refusal carrying the status and a message safe to send; `_errors.py` answers it |
 | `src/services/logs.py` | Reads the tail of the log file back for the admin log viewer; parses both JSON and text lines |
 | `src/routes_fastapi/document_routes.py` | Document upload, delete, list; SSE progress stream |
 | `src/routes_fastapi/model_routes.py` | Ollama model list, pull, delete, active-model management |
@@ -48,8 +48,9 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `src/routes_fastapi/mcp_routes.py` | `POST /mcp` — a workspace as a Model Context Protocol server (ADR-8): one read-only tool, `search_documents`, for workspace API keys only; the protocol is the `mcp` SDK's |
 | `src/routes_fastapi/web_routes.py` | Serves the frontend SPA and static assets |
 | `src/routes_fastapi/_services.py` | FastAPI providers for the services (one per service, from `annotations_service` to `workspaces_service`, `chat_service` included) — the one place a route module reads the database; a handler asks for a service with `Depends` and never holds the database (ADR-7) |
-| `src/routes_fastapi/_body.py` | `read_body()` — a request body as a validated model, or the 400 that names the field refused; the one place a route parses its body |
-| `src/routes_fastapi/_authz.py` | `deny()` — wraps `check_workspace_access` in the route layer's JSON envelope; shared by every workspace-scoped router. `may_read_metrics()` guards the metrics endpoints |
+| `src/routes_fastapi/_body.py` | `read_body()` — a request body as a validated model, or a 400 that names the field refused; the one place a route parses its body |
+| `src/routes_fastapi/_errors.py` | `answer_errors()` — answers a `ServiceError` with its status and any other exception with a logged 500, inside the middleware that adds the security headers |
+| `src/routes_fastapi/_authz.py` | `authorise()` — raises what `check_workspace_access` refuses; shared by every workspace-scoped router. `may_read_metrics()` guards the metrics endpoints |
 | **RAG** | |
 | `src/rag/processor.py` | `DocumentProcessor` — ingest orchestration (load → chunk → embed → store); holds a `Loader`, a `Chunker` and a `Retriever` and delegates their public methods |
 | `src/rag/retrieval.py` | `Retriever` — hybrid search — independent semantic (pgvector) + lexical (Postgres tsvector/GIN) arms, weighted blend in which a chunk only the lexical arm found carries its real similarity; `retrieve_context(filename_filter=, knowledge_scope=)` — `local`/`global`/`hybrid` over the workspace and global tiers |
@@ -263,7 +264,7 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `docs/DEPLOYMENT.md` | Docker Compose deployment: secrets, resource limits, upgrade/rollback, TLS, security checklist |
 | `docs/grafana-dashboard.json` | Importable Grafana dashboard (uid `localchat-rag-v1`, 19 panels; the Model Usage row is OBS-1a) |
 | `tests/conftest.py` | Shared pytest fixtures |
-| `tests/utils/` | Shared test helpers (`helpers.py`, `auth.py`, `fake_ollama.py`, `js_harness.py`) used across the suites |
+| `tests/utils/` | Shared test helpers (`helpers.py`, `app.py`, `auth.py`, `fake_ollama.py`, `js_harness.py`) used across the suites |
 | `tests/unit/test_templates_use_relative_asset_urls.py` | Templates reference their own assets root-relative — Starlette's `url_for` returns an absolute URL carrying the scheme the app thinks it serves, which is `http` behind a TLS-terminating proxy, and the browser then blocks every stylesheet and script as mixed content |
 | `tests/unit/test_frontend_docs_links.py` | The Docs viewer resolves a doc's relative `[X](X.md)` links to catalogue slugs — rendered as written they pointed at `/docs/X.md`, which nothing serves, so every cross-document link in the viewer was the JSON 404 |
 | `tests/unit/test_upload_staging_is_cleared.py` | An uploaded document must not outlive the ingest that consumed it — a crash between write and ingest leaves a staged file that nothing deletes, so startup sweeps the staging area |
@@ -287,6 +288,8 @@ Full module index for LocalChat. **Keep this current** — update in the same co
 | `tests/unit/test_settings_page_stats_are_admin_only.py` | `/settings` renders for anyone, but gathers admin stats and renders the Observability and RAG Parameters tabs only when the database says the caller is an admin: not for an anonymous caller, a user, or a token that claims admin. Renders the real template too, which the stubbed tests missed when the page 500ed for every non-admin, and an admin page whose stats could not be gathered |
 | `tests/utils/js_harness.py` | `run_js()` — executes a real `static/js` file under node with stubbed browser globals; runs ES modules that import their siblings (`chat.js`) as well as standalone scripts; `fields=` sets input values before the module runs, as a user typing would; `run_js_snippet()` runs a few lines of module code beside the sources and returns `globalThis.result`, for a pure function a module exports; how frontend branch logic is tested |
 | `tests/utils/auth.py` | `auth_headers()`, `authorise_db()`, `authenticated_state()` — how a test authenticates for real |
+| `tests/utils/app.py` | `route_app()` — a bare application that answers errors as the real one does; mount a router on it |
+| `tests/unit/test_errors_are_answered_in_one_place.py` | On the real application: a refusal keeps its status, a failure is a logged 500 that repeats nothing of the error, both carry the security headers and a request id, and a stream that fails midway is not answered twice |
 | `tests/utils/fake_ollama.py` | TQ-2 stub for Ollama — bag-of-words embeddings (deterministic, and meaningful so ranking assertions are real) plus a canned chat stream whose final object reports one token per word |
 | `tests/e2e/conftest.py` | Starts a real LocalChat (uvicorn subprocess + CI's Postgres + the fake Ollama) and points Playwright's `base_url` at it; `server_env` lets a suite override the server's environment (this suite raises the login and upload limits, since every request comes from 127.0.0.1); `sign_in()` goes through the login form |
 | `tests/perf/conftest.py` | Reuses `live_server`, raising `RATELIMIT_CHAT` — at its 10/min default a concurrency run measures slowapi, not the event loop |

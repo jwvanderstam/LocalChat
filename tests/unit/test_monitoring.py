@@ -4,9 +4,10 @@
 from time import sleep
 
 import pytest
-from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.testclient import TestClient
+
+from tests.utils.app import route_app
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def monitoring_app():
     )
     from src.routes_fastapi._authz import may_read_metrics
 
-    app = FastAPI()
+    app = route_app()
     app.add_middleware(MetricsMiddleware)
     app.state.startup_status = {"database": True, "ollama": True}
     app.state.embedding_cache = None

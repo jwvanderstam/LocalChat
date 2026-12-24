@@ -1,6 +1,6 @@
 """Connectors: creating, changing, retiring and inspecting them.
 
-The route's ``deny()`` admits a workspace owner; the rules here are what that guard
+The route's ``authorise()`` admits a workspace owner; the rules here are what that guard
 cannot express:
 
 * a type whose config names something outside the workspace, a server path, is a global
@@ -105,16 +105,10 @@ class ConnectorsService:
             existing = self._db.connectors.get(connector_id, scope=scope)
             if existing is None:
                 return None
-            connector_type = existing["connector_type"]
             # Before the write: a row may outlive its type, and enabling it would save.
-            self._class_of(connector_type)
+            self._class_of(existing["connector_type"])
             if "config" in fields:
-                # A config change is a fresh configuration decision, so it faces the same
-                # two checks creation does. Without this, an owner could repoint a
-                # local_folder connector an admin had created.
-                if connector_type in ADMIN_ONLY_TYPES:
-                    require_admin()
-                self._validate(connector_type, fields["config"])
+                self._check_config_change(existing["connector_type"], fields["config"], require_admin)
         if not self._db.connectors.update(connector_id, scope=scope, **fields):
             return None
         if "config" in fields or "enabled" in fields:
@@ -148,6 +142,16 @@ class ConnectorsService:
         if self._db.connectors.get(connector_id, scope=scope) is None:
             return None
         return self._db.connectors.sync_history(connector_id, limit=limit)
+
+    def _check_config_change(
+        self, connector_type: str, config: dict[str, Any], require_admin: Callable[[], None]
+    ) -> None:
+        # A config change is a fresh configuration decision, so it faces the same two checks
+        # creation does. Without this, an owner could repoint a local_folder connector an
+        # admin had created.
+        if connector_type in ADMIN_ONLY_TYPES:
+            require_admin()
+        self._validate(connector_type, config)
 
     def _class_of(self, connector_type: str) -> type[BaseConnector]:
         cls = self._registry.get_class(connector_type)

@@ -56,6 +56,7 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     from .docs.service import DocsService
     from .ollama_client import ollama_client
     from .rag import doc_processor
+    from .routes_fastapi._errors import answer_errors
 
     app.state.db = db
     app.state.ollama_client = ollama_client
@@ -77,6 +78,9 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     app.state.query_cache = None
     app.state.plugin_loader = None
     app.state.startup_status = {"ollama": False, "database": False, "ready": False}
+
+    # First, so that it answers inside every middleware added below.
+    answer_errors(app)
 
     # ── Security ───────────────────────────────────────────────────────────
     _init_security(app, testing)
@@ -221,11 +225,5 @@ def _register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(405)
     async def method_not_allowed(_request: Request, _exc: Exception) -> JSONResponse:
         return JSONResponse({"success": False, "error": "MethodNotAllowed", "message": "Method not allowed"}, status_code=405)
-
-    @app.exception_handler(500)
-    async def internal_error(_request: Request, _exc: Exception) -> JSONResponse:
-        logger.error("Unhandled exception", exc_info=_exc)
-        return JSONResponse({"success": False, "error": "InternalServerError", "message": "An unexpected error occurred"}, status_code=500)
-
 
 __all__ = ["create_app"]

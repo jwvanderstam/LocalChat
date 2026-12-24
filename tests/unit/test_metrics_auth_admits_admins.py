@@ -19,12 +19,12 @@ reading metrics until the token expired (audit H2's shape).
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
 from src.routes_fastapi import settings_routes
 from src.routes_fastapi._authz import may_read_metrics
+from tests.utils.app import route_app
 from tests.utils.auth import admin_headers, auth_headers, authenticated_state
 
 pytestmark = pytest.mark.unit
@@ -47,7 +47,7 @@ def token_set(monkeypatch):
 
 def _dashboard_get(*, headers, role, revoked=False):
     """GET /api/metrics.json through the real router and the real resolver."""
-    app = FastAPI()
+    app = route_app()
     app.include_router(settings_routes.router, prefix="/api")
     app.state = authenticated_state(role=role)
     app.state.db.tokens.is_revoked.return_value = revoked

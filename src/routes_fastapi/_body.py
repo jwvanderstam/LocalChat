@@ -5,14 +5,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
+
+from ..services.errors import ServiceError
 
 
 async def read_body[M: BaseModel](
     request: Request, model: type[M], messages: Mapping[str, str] | None = None
-) -> M | JSONResponse:
-    """The body as *model*, or the 400 to return, naming the first field refused.
+) -> M:
+    """The body as *model*, or a 400 naming the first field refused.
 
     Called inside the handler, after its guard, rather than declared as a FastAPI body
     parameter: that is validated first, and would answer a caller who may not be here.
@@ -21,7 +22,7 @@ async def read_body[M: BaseModel](
     try:
         return model.model_validate_json(await request.body() or b"{}")
     except ValidationError as exc:
-        return JSONResponse({"success": False, "message": _reason(exc, messages or {})}, status_code=400)
+        raise ServiceError(400, _reason(exc, messages or {})) from None
 
 
 def _reason(exc: ValidationError, messages: Mapping[str, str]) -> str:
