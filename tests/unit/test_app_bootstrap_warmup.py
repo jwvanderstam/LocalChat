@@ -580,6 +580,7 @@ class TestBootstrapApp:
              patch("src.app_bootstrap._load_plugins") as mock_load_plugins, \
              patch("src.app_bootstrap._init_connectors") as mock_init_connectors, \
              patch("src.app_bootstrap._start_scheduler") as mock_start_scheduler, \
+             patch("src.app_bootstrap._start_reembedding") as mock_start_reembedding, \
              patch("src.app_bootstrap._setup_cleanup_handlers") as mock_setup_cleanup:
             bootstrap_app(app)
 
@@ -593,6 +594,7 @@ class TestBootstrapApp:
         mock_load_plugins.assert_called_once_with(app)
         mock_init_connectors.assert_called_once()
         mock_start_scheduler.assert_called_once_with(app, app.state.db)
+        mock_start_reembedding.assert_called_once_with(app, app.state.db, app.state.ollama_client)
         mock_setup_cleanup.assert_called_once_with(app)
 
     def test_skips_seeding_admin_user_when_database_unavailable(self):

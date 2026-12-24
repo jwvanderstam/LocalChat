@@ -33,12 +33,19 @@ _NO_WORKSPACE_YET = (
     "scoped transaction admits"
 )
 _ADMIN_PURGE = "reached only from an admin-only purge route"
+_REEMBED = "called only by the background re-embedding, which covers the installation and answers nobody"
 _SYNC_WORKER = "called only by the SyncWorker, with the id of a connector it loaded itself"
 
 #: ``module:function`` -> why an installation-wide scope is right for every caller.
 REASONS: dict[str, str] = {
     # Boot and background work: no request, so no caller to scope by.
     "src/app_bootstrap.py:_init_database_service": "boot-time log of the installation's document total",
+    "src/db/documents.py:DocumentsRepository.count_stale": _REEMBED,
+    "src/db/documents.py:DocumentsRepository.stale_texts": _REEMBED,
+    "src/db/documents.py:DocumentsRepository.replace_embeddings": _REEMBED,
+    "src/db/memories.py:MemoriesRepository.count_stale": _REEMBED,
+    "src/db/memories.py:MemoriesRepository.stale_texts": _REEMBED,
+    "src/db/memories.py:MemoriesRepository.replace_embeddings": _REEMBED,
     "src/connectors/registry.py:ConnectorRegistry.load_from_db":
         "boot loads every enabled connector; each then syncs into its own workspace",
     "src/connectors/worker.py:SyncWorker._reingest_loop":

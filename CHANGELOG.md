@@ -77,6 +77,17 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Changed
 
+- **Search understands Dutch much better: the embedding model is now Qwen3** (`qwen3-embedding:0.6b`,
+  was `nomic-embed-text`). On 120 questions about public Dutch documents the passage with the
+  answer reached the model 32 times instead of 9; on 144 English questions, 95 instead of 88.
+  Every stored vector now names the model that made it, and search compares only vectors of the
+  same model. The limit for using a long-term memory moved with the model, from 0.55 to 0.30.
+  After a change of model, stored documents and memories are embedded again in the
+  background, with the progress in the status bar. LocalChat no longer uses another installed
+  model when the configured one is missing. **Upgrading:**
+  make a backup, run `docker compose exec ollama ollama pull qwen3-embedding:0.6b`, and remove
+  `OLLAMA_EMBEDDING_MODEL` from an `.env` that still names the old model. See
+  [DEPLOYMENT](docs/DEPLOYMENT.md#upgrading-to-the-qwen3-embedding-model).
 - **Refusals and failures are answered in one place.** Every route returned its own refusals, and
   most caught every exception to answer a 500. Now a refusal is raised and one handler answers it,
   so a route cannot go on after one. Status codes are unchanged. A failure now always reads

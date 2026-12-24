@@ -12,16 +12,15 @@ before its default changes.
 
 ### Retrieval fits the corpus and the question (RF)
 
-Top-k retrieval with an embedding model trained mostly on English is weak on two kinds of
-use: a corpus in another language, and a question about a whole chapter or the whole corpus.
+Top-k retrieval is weak on two kinds of use: a corpus in another language than English, and
+a question about a whole chapter or the whole corpus.
 Each item adds a capability with a setting, measured with `scripts/eval_answers.py` against
 `tests/eval/answer_baseline.json` before it is offered.
 
 | Item | What it adds | What it needs |
 |---|---|---|
-| RF-1 | The embedding model is a real choice. `OLLAMA_EMBEDDING_MODEL` is configurable, but the vector columns are fixed at 768 dimensions | An additive migration, and re-embedding as an explicit admin action with progress |
 | RF-2 | Section-aware retrieval: a question about a chapter is answered from that chapter | The heading path of each chunk, stored at ingest |
-| RF-3 | A configurable reranker, so a multilingual one can replace `cross-encoder/ms-marco-MiniLM-L-6-v2` | Worth measuring after RF-1 |
+| RF-3 | A configurable reranker, so a multilingual one can replace `cross-encoder/ms-marco-MiniLM-L-6-v2` | A measurement on Dutch. On English, larger rerankers found 1 more passage in 105 questions and took about 20 times as long or more |
 | RF-4 | A language for the lexical arm. `chunk_tsv` uses the `simple` configuration, so `dienst` and `diensten` do not match | A per-installation setting |
 | RF-5 | Overview questions: counts, themes, summaries of everything on a subject | A direction, not a decision; see below |
 

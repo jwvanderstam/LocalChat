@@ -310,7 +310,14 @@ OLLAMA_EMBED_TIMEOUT: int = int(os.environ.get('OLLAMA_EMBED_TIMEOUT', '600'))
 # Preferred chat model selected at startup when no model is already active.
 # Falls back to the first available model if this name is not installed.
 DEFAULT_MODEL: str = os.environ.get('DEFAULT_MODEL', 'llama3.1')
-OLLAMA_EMBEDDING_MODEL: str = os.environ.get('OLLAMA_EMBEDDING_MODEL', '')
+# Every stored vector names the model that made it, and search reads only those of this one.
+# A change therefore re-embeds what is stored, in the background at the next start.
+OLLAMA_EMBEDDING_MODEL: str = os.environ.get('OLLAMA_EMBEDDING_MODEL') or 'qwen3-embedding:0.6b'
+if ':' not in OLLAMA_EMBEDDING_MODEL:
+    OLLAMA_EMBEDDING_MODEL += ':latest'  # the name Ollama lists an untagged model under
+# The width of the vector columns, so a change needs a migration. A model that makes wider
+# vectors is asked to cut them to this.
+EMBEDDING_DIMENSIONS: int = 768
 
 # ============================================================================
 # RAG CONFIGURATION - OPTIMIZED FOR HIGH QUALITY RESPONSES
@@ -413,6 +420,11 @@ QUERY_PLANNER_ENABLED: bool = os.environ.get('QUERY_PLANNER_ENABLED', 'True').lo
 # and inject them into the system prompt. Extraction is triggered manually via
 # POST /api/memory/extract (or a cron job pointing at that endpoint).
 LONG_TERM_MEMORY_ENABLED: bool = os.environ.get('LONG_TERM_MEMORY_ENABLED', 'False').lower() == 'true'
+
+# How alike a question and a memory must be before the memory is used. It belongs to the
+# embedding model: with qwen3-embedding no question reached 0.55, the limit for
+# nomic-embed-text, with the fact that answers it.
+MEMORY_MIN_SIMILARITY: float = 0.30
 
 # ============================================================================
 # PLUGIN SYSTEM CONFIGURATION

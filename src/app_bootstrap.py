@@ -116,6 +116,8 @@ def bootstrap_app(app: Any) -> None:
     _load_plugins(app)
     _init_connectors(app, db, doc_processor)
     _start_scheduler(app, db)
+    if app.state.startup_status["database"]:
+        _start_reembedding(app, db, ollama_client)
 
     # Cleanup handlers registered last so sync_worker is already set
     _setup_cleanup_handlers(app)
@@ -234,6 +236,14 @@ def _load_plugins(app: Any) -> None:
         tool_names = [t for p in plugin_loader.list_plugins() for t in p["tools"]]
         logger.info(f"[PLUGINS] {count} plugin(s) loaded — tools: {tool_names}")
     app.state.plugin_loader = plugin_loader
+
+
+def _start_reembedding(app: Any, db: Any, ollama_client: Any) -> None:
+    """Embed again, in the background, whatever another embedding model embedded."""
+    from .rag.reembed import Reembedder
+
+    app.state.reembedder = Reembedder(db, ollama_client)
+    app.state.reembedder.start()
 
 
 def _start_scheduler(app: Any, db: Any) -> None:
@@ -425,9 +435,10 @@ def _setup_cleanup_handlers(app: Any) -> None:
         # shutdown means writing to a closing stderr.
         from .services.chat import stop_ollama_liveness
         stop_ollama_liveness()
-        scheduler = getattr(app.state, "scheduler", None)
-        if scheduler is not None:
-            scheduler.stop()
+        for name in ("scheduler", "reembedder"):
+            worker = getattr(app.state, name, None)
+            if worker is not None:
+                worker.stop()
         sync_worker = getattr(app.state, "sync_worker", None)
         if sync_worker is not None:
             logger.info("Stopping connector sync worker...")

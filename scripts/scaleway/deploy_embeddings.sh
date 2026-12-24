@@ -45,7 +45,7 @@ EMB_TYPE="${EMB_TYPE:-DEV1-M}"
 EMB_IMAGE="${EMB_IMAGE:-ubuntu_jammy}"
 EMB_ZONE="${EMB_ZONE:-fr-par-2}"
 EMB_REGION="${EMB_REGION:-fr-par}"
-EMB_MODEL="${EMB_MODEL:-nomic-embed-text}"
+EMB_MODEL="${EMB_MODEL:-qwen3-embedding:0.6b}"
 EMB_CLOUD_INIT="${EMB_CLOUD_INIT:-$(dirname "$0")/ollama-cloud-init.yaml}"
 
 command -v scw >/dev/null 2>&1 || die "scw not found on PATH"

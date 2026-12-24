@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from psycopg.types.json import Jsonb
 
+from .. import config
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import escape_sql_like
 from ..utils.scope import ALL_WORKSPACES, Scope, scope_predicate
@@ -277,8 +278,8 @@ class DocumentsRepository:
         # separate from network I/O.
         insert_sql = (
             "INSERT INTO document_chunks"
-            " (document_id, chunk_text, chunk_index, embedding, metadata)"
-            " VALUES (%s, %s, %s, %s::vector, %s)"
+            " (document_id, chunk_text, chunk_index, embedding, embedding_model, metadata)"
+            " VALUES (%s, %s, %s, %s::vector, %s, %s)"
             " RETURNING id"
         )
         rows = []
@@ -297,6 +298,7 @@ class DocumentsRepository:
                 chunk_text.replace('\x00', ''),
                 chunk_index,
                 self._db._embedding_to_pg_array(embedding),
+                config.OLLAMA_EMBEDDING_MODEL,
                 Jsonb(metadata),
             ))
 
@@ -321,6 +323,41 @@ class DocumentsRepository:
         logger.info(f"Successfully inserted {len(chunks_data)} chunks")
         return chunk_ids
 
+    def count_stale(self) -> int:
+        """Live chunks whose vector another embedding model made; search does not see them."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) FROM document_chunks"
+                " WHERE deleted_at IS NULL AND embedding_model IS DISTINCT FROM %s",
+                (config.OLLAMA_EMBEDDING_MODEL,),
+            )
+            row = cursor.fetchone()
+            return int(row[0]) if row else 0
+
+    def stale_texts(self, after: int | None, limit: int) -> list[tuple[int, str]]:
+        """The next *limit* chunks to embed again, by id, starting past *after*."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, chunk_text FROM document_chunks"
+                " WHERE deleted_at IS NULL AND embedding_model IS DISTINCT FROM %s AND id > %s"
+                " ORDER BY id LIMIT %s",
+                (config.OLLAMA_EMBEDDING_MODEL, after or 0, limit),
+            )
+            return list(cursor.fetchall())
+
+    def replace_embeddings(self, vectors: list[tuple[int, list[float]]]) -> None:
+        """Give each chunk its vector from the current embedding model."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    "UPDATE document_chunks SET embedding = %s::vector, embedding_model = %s WHERE id = %s",
+                    [
+                        (self._db._embedding_to_pg_array(vector), config.OLLAMA_EMBEDDING_MODEL, chunk_id)
+                        for chunk_id, vector in vectors
+                    ],
+                )
+            conn.commit()
+
     def search_similar(
         self,
         query_embedding: list[float] | np.ndarray,
@@ -344,7 +381,7 @@ class DocumentsRepository:
                 max_distance = 1.0 - min_similarity  # cosine distance = 1 - similarity
 
                 where_extra = ""
-                params: list[Any] = [embedding_str]
+                params: list[Any] = [embedding_str, config.OLLAMA_EMBEDDING_MODEL]
                 if file_type_filter:
                     where_extra += "  AND d.filename LIKE %s\n"
                     params.append(f'%{file_type_filter}')
@@ -370,7 +407,8 @@ class DocumentsRepository:
                     FROM document_chunks dc
                     JOIN documents d ON dc.document_id = d.id
                     CROSS JOIN q
-                    WHERE dc.embedding IS NOT NULL
+                    WHERE dc.embedding_model = %s
+                      AND dc.embedding IS NOT NULL
                       AND dc.deleted_at IS NULL
                       AND d.deleted_at IS NULL
                     {where_extra}  AND (dc.embedding <=> q.emb) <= %s
@@ -400,11 +438,12 @@ class DocumentsRepository:
                     FROM document_chunks dc
                     JOIN documents d ON dc.document_id = d.id
                     WHERE dc.id = ANY(%s)
+                      AND dc.embedding_model = %s
                       AND dc.embedding IS NOT NULL
                       AND dc.deleted_at IS NULL
                       AND d.deleted_at IS NULL
                     """,
-                    (self._db._embedding_to_pg_array(query_embedding), chunk_ids),
+                    (self._db._embedding_to_pg_array(query_embedding), chunk_ids, config.OLLAMA_EMBEDDING_MODEL),
                 )
                 return {row[0]: float(row[1]) for row in cursor.fetchall()}
 

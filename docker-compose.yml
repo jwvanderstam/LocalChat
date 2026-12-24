@@ -205,6 +205,7 @@ services:
 
       # ── Ollama ───────────────────────────────────────────
       OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
 
       # ── GPU detection (MM-1) ─────────────────────────────
       # The app itself doesn't run inference, but src/gpu/backends.py needs

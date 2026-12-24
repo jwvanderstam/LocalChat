@@ -69,6 +69,8 @@ const el = (id) => {
     if (id) nodes[id] = proxy;
     return proxy;
 };
+// A page that polls would keep node running; its first call is made directly.
+globalThis.setInterval = () => 0;
 globalThis.document = {
     readyState: 'complete',
     getElementById: (id) => el(id),

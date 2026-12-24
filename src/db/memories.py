@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from .. import config
 from ..utils.encryption import decrypt as _decrypt
 from ..utils.encryption import encrypt as _encrypt
 from ..utils.logging_config import get_logger
@@ -13,7 +14,6 @@ from .connection import DatabaseConnection, DatabaseUnavailableError
 
 logger = get_logger(__name__)
 
-_MIN_SIMILARITY_DEFAULT = 0.50
 _DEDUP_THRESHOLD = 0.92
 
 
@@ -54,16 +54,51 @@ class MemoriesRepository:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    INSERT INTO memories (id, content, embedding, source_conv,
+                    INSERT INTO memories (id, content, embedding, embedding_model, source_conv,
                                          memory_type, confidence, workspace_id)
-                    VALUES (%s, %s, %s::vector, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s::vector, %s, %s, %s, %s, %s)
                     """,
-                    (memory_id, _encrypt(content), emb_str, source_conv_id,
+                    (memory_id, _encrypt(content), emb_str, config.OLLAMA_EMBEDDING_MODEL, source_conv_id,
                      memory_type, confidence, workspace_id),
                 )
                 conn.commit()
         logger.debug(f"Inserted memory {memory_id} type={memory_type}")
         return memory_id
+
+    def count_stale(self) -> int:
+        """Live memories whose vector another embedding model made."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) FROM memories"
+                " WHERE deleted_at IS NULL AND embedding_model IS DISTINCT FROM %s",
+                (config.OLLAMA_EMBEDDING_MODEL,),
+            )
+            row = cursor.fetchone()
+            return int(row[0]) if row else 0
+
+    def stale_texts(self, after: str | None, limit: int) -> list[tuple[str, str]]:
+        """The next *limit* memories to embed again, by id, starting past *after*."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn, conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id::text, content FROM memories"
+                " WHERE deleted_at IS NULL AND embedding_model IS DISTINCT FROM %s"
+                " AND (%s::uuid IS NULL OR id > %s::uuid) ORDER BY id LIMIT %s",
+                (config.OLLAMA_EMBEDDING_MODEL, after, after, limit),
+            )
+            return [(row[0], _decrypt(row[1]) or "") for row in cursor.fetchall()]
+
+    def replace_embeddings(self, vectors: list[tuple[str, list[float]]]) -> None:
+        """Give each memory its vector from the current embedding model."""
+        with self._db.get_connection(scope=ALL_WORKSPACES) as conn:
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    "UPDATE memories SET embedding = %s::vector, embedding_model = %s WHERE id = %s::uuid",
+                    [
+                        (self._db._embedding_to_pg_array(vector), config.OLLAMA_EMBEDDING_MODEL, memory_id)
+                        for memory_id, vector in vectors
+                    ],
+                )
+            conn.commit()
 
     def record_use(self, memory_ids: list[str]) -> None:
         """Bump use_count and last_used for the given memory IDs."""
@@ -138,7 +173,7 @@ class MemoriesRepository:
         self,
         embedding: list[float],
         top_k: int = 5,
-        min_similarity: float = _MIN_SIMILARITY_DEFAULT,
+        min_similarity: float = config.MEMORY_MIN_SIMILARITY,
         additional_workspace_ids: list[str] | None = None,
         *,
         scope: Scope,
@@ -173,7 +208,7 @@ class MemoriesRepository:
     ) -> list[Any]:
         """The top-k memories of one scope, as raw rows ending in their similarity."""
         ws_clause, scope_params = scope_predicate(scope, "workspace_id")
-        params: list[Any] = [emb_str, emb_str, min_similarity, *scope_params, emb_str, top_k]
+        params: list[Any] = [emb_str, config.OLLAMA_EMBEDDING_MODEL, emb_str, min_similarity, *scope_params, emb_str, top_k]
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -182,7 +217,8 @@ class MemoriesRepository:
                            created_at, use_count,
                            1 - (embedding <=> %s::vector) AS similarity
                     FROM memories
-                    WHERE embedding IS NOT NULL
+                    WHERE embedding_model = %s
+                      AND embedding IS NOT NULL
                       AND deleted_at IS NULL
                       AND 1 - (embedding <=> %s::vector) >= %s
                     {ws_clause}
@@ -210,13 +246,14 @@ class MemoriesRepository:
             return False
         emb_str = self._db._embedding_to_pg_array(np.array(embedding))
         ws_clause, scope_params = scope_predicate(scope, "workspace_id")
-        params: list[Any] = [emb_str, threshold, *scope_params]
+        params: list[Any] = [config.OLLAMA_EMBEDDING_MODEL, emb_str, threshold, *scope_params]
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     f"""
                     SELECT 1 FROM memories
-                    WHERE embedding IS NOT NULL
+                    WHERE embedding_model = %s
+                      AND embedding IS NOT NULL
                       AND deleted_at IS NULL
                       AND 1 - (embedding <=> %s::vector) >= %s
                     {ws_clause}

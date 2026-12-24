@@ -260,6 +260,8 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
         "ready": ollama_available and db_available and bool(active_model),
         "active_model": active_model,
         "document_count": doc_count,
+        # Percent done; until it is, search finds part of the documents by their words only.
+        "reembedding": getattr(getattr(app_state, "reembedder", None), "progress", None),
         "features": {
             "long_term_memory": config.LONG_TERM_MEMORY_ENABLED,
         },

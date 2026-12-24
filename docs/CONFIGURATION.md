@@ -35,7 +35,7 @@ export PG_SSLMODE=prefer
 # OLLAMA_BASE_URL=http://ollama:11434, which overrides .env — see below.
 export OLLAMA_BASE_URL=http://localhost:11434
 export DEFAULT_MODEL=llama3.1          # prefix-matched against what Ollama has
-export OLLAMA_EMBEDDING_MODEL=nomic-embed-text:latest
+export OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b  # a change re-embeds every document
 # GPU layer offload: -1 = all layers on GPU (default), 0 = CPU only
 export OLLAMA_NUM_GPU=-1
 

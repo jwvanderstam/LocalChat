@@ -170,6 +170,27 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 — `decrypt()` returns anything it cannot decrypt as-is — while new writes are encrypted. Keep
 the key: losing it makes everything written after this point unreadable.
 
+### Upgrading to the Qwen3 embedding model
+
+Make [a backup](OPERATIONS.md) first: a [rollback](#rollback) needs it. Then install the model, or
+chat and ingest refuse until it is there:
+
+```bash
+docker compose exec ollama ollama pull qwen3-embedding:0.6b
+```
+
+At the first start LocalChat embeds every stored document and memory again, in the background.
+The status bar shows the progress. Until it is done, answers can miss passages it has not
+reached. Afterwards search is slower until PostgreSQL has cleaned up the old vectors, which
+[`VACUUM`](OPERATIONS.md#vacuum-and-analyse-postgresql) does at once.
+
+`OLLAMA_EMBEDDING_MODEL` in `.env` decides the model. An `.env` copied from an earlier example
+names `nomic-embed-text:latest` and keeps it: remove that line to switch, or leave it in to stay.
+With nomic and long-term memory on, nearly every question then brings up three memories, related or
+not, because the limit for using one is set for Qwen3.
+The documents are embedded once more either way, because earlier versions did not record which
+model made a vector.
+
 ## Rollback
 
 ```bash
@@ -178,7 +199,10 @@ docker compose up -d --build
 ```
 
 Schema migrations are additive (`ADD COLUMN IF NOT EXISTS`), so an older application
-runs against a newer schema and logs a warning that it is newer. Alembic `downgrade` is **not** part of the supported
+runs against a newer schema and logs a warning that it is newer. **One exception:** a version
+from before migration `0025` does not check which embedding model made a vector. Rolling back
+past it after the documents were embedded again makes search return nonsense without an error;
+restore the backup from before the upgrade instead, which loses whatever was added since. Alembic `downgrade` is **not** part of the supported
 path — see [MIGRATIONS.md](MIGRATIONS.md).
 
 ## The application image

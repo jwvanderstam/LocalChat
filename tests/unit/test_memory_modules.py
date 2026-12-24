@@ -111,6 +111,13 @@ class TestMemoryRetrieverRetrieve:
         r.retrieve("query", _make_ollama(), db, scope=ALL_WORKSPACES)
         db.memories.record_use.assert_not_called()
 
+    def test_a_memory_a_little_like_the_question_is_within_the_default_limit(self):
+        r = self._retriever()
+        db = _make_db()
+        r.retrieve("query", _make_ollama(), db, scope=ALL_WORKSPACES)
+        # The fact that answers a question scores about 0.35 with qwen3-embedding.
+        assert db.memories.search.call_args.kwargs["min_similarity"] == 0.30
+
     def test_passes_top_k_and_min_similarity_to_search(self):
         r = self._retriever()
         db = _make_db()

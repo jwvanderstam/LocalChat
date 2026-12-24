@@ -73,6 +73,7 @@ All SQL. One repository per aggregate, held on `Database`: `annotations`, `conne
 | `loaders.py`, `chunking.py`, `doc_type.py` | One loader per file type; chunking; type detection |
 | `retrieval.py` | Hybrid search and ranking |
 | `reranker.py`, `feedback_pipeline.py` | The cross-encoder; its fine-tuning from ratings |
+| `reembed.py` | Embeds again, in the background, what another embedding model embedded |
 | `planner.py` | Splits a question into sub-questions |
 | `injection_flags.py` | Flags instruction-shaped text at ingest |
 | `active_learning.py` | Suggests documents for questions answered poorly |

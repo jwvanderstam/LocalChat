@@ -206,7 +206,7 @@ class ModelRequest(BaseModel):
         "json_schema_extra": {
             "examples": [
                 {"model": "llama3.2:latest"},
-                {"model": "nomic-embed-text"}
+                {"model": "qwen3-embedding:0.6b"}
             ]
         }
     }

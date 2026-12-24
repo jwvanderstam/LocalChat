@@ -16,7 +16,7 @@ script now rather than a checklist someone reads:
 
 Usage:
     python scripts/scaleway/verify_deployment.py <endpoint>
-    python scripts/scaleway/verify_deployment.py <endpoint> --pull-model nomic-embed-text
+    python scripts/scaleway/verify_deployment.py <endpoint> --pull-model qwen3-embedding:0.6b
 
 Reads ADMIN_PASSWORD from the deployment secrets file (``DEPLOY_SECRET_ENV``,
 default ``~/.config/scw/localchat-deploy.env``). Prints no secret. Exits

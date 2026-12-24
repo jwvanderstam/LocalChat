@@ -16,7 +16,7 @@ from .. import config
 from ..db import Database
 from ..exceptions import EmbeddingGenerationError
 from ..monitoring import counted, timed
-from ..ollama_client import OllamaClient
+from ..ollama_client import OllamaClient, query_text
 from ..utils.logging_config import get_logger
 from ..utils.sanitization import defuse_fences, fence_close, fence_open
 from ..utils.scope import Scope
@@ -499,7 +499,7 @@ class Retriever:
         if cached is not None:
             logger.debug("[RAG] Embedding cache hit")
             return cached
-        success, emb = self._ollama_client.generate_embedding(model, text)
+        success, emb = self._ollama_client.generate_embedding(model, query_text(model, text))
         if success and emb:
             embedding_cache.put(text, model, emb)
             return emb

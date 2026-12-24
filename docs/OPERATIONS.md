@@ -278,7 +278,7 @@ recreation. They are large (2–30 GB each) and not backed up by the above proce
 Re-pull models on a new host or a fresh volume:
 
 ```bash
-docker compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama pull qwen3-embedding:0.6b
 docker compose exec ollama ollama pull llama3.1   # DEFAULT_MODEL, or your configured model
 ```
 

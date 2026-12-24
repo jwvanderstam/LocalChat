@@ -388,6 +388,7 @@ def test_the_application_connection_enforces_the_scope(conn: Any, seeded: dict[s
 _RECALL_PROBE = """
 import json, sys, uuid
 import numpy as np
+from src import config
 from src.db import Database
 from src.utils.scope import ALL_WORKSPACES
 n_ws, n_docs, n_chunks, top_k = 5, 40, 50, 40
@@ -411,9 +412,9 @@ with db.get_connection(scope=ALL_WORKSPACES) as c:
                 doc = cur.fetchone()[0]
                 centre = centres[rng.integers(len(centres))]
                 cur.executemany(
-                    "INSERT INTO document_chunks (document_id, chunk_text, chunk_index, embedding)"
-                    " VALUES (%s, 'x', %s, %s::vector)",
-                    [(doc, k, near(centre)) for k in range(n_chunks)])
+                    "INSERT INTO document_chunks (document_id, chunk_text, chunk_index, embedding, embedding_model)"
+                    " VALUES (%s, 'x', %s, %s::vector, %s)",
+                    [(doc, k, near(centre), config.OLLAMA_EMBEDDING_MODEL) for k in range(n_chunks)])
         cur.execute("ANALYZE documents")
         cur.execute("ANALYZE document_chunks")
 counts = []
@@ -482,6 +483,8 @@ def global_tier(conn: Any, seeded: dict[str, str]) -> Iterator[dict[str, Any]]:
                   "workspace notes: lessons learned from the database migration,"
                   " rollback took two hours"),
     }
+    from src import config
+
     out: dict[str, Any] = {"suffix": suffix}
     with conn.transaction():
         for name, (workspace, contributed, archived, text) in docs.items():
@@ -493,9 +496,10 @@ def global_tier(conn: Any, seeded: dict[str, str]) -> Iterator[dict[str, Any]]:
                 (filename, text, workspace),
             ).fetchone()[0]
             conn.execute(
-                "INSERT INTO document_chunks (document_id, chunk_text, chunk_index, embedding)"
-                " VALUES (%s, %s, 0, %s::vector)",
-                (doc_id, text, "[" + ",".join(f"{v:.6f}" for v in embed(text)) + "]"),
+                "INSERT INTO document_chunks (document_id, chunk_text, chunk_index, embedding, embedding_model)"
+                " VALUES (%s, %s, 0, %s::vector, %s)",
+                (doc_id, text, "[" + ",".join(f"{v:.6f}" for v in embed(text)) + "]",
+                 config.OLLAMA_EMBEDDING_MODEL),
             )
             out[name] = {"id": doc_id, "filename": filename}
     yield out
@@ -607,13 +611,14 @@ def test_a_contributed_document_cannot_keep_a_workspace(conn: Any, seeded: dict[
 
 _KNOWLEDGE_PROBE = """
 import json, sys
+from src import config
 from src.db import Database
 from src.rag.processor import DocumentProcessor
 from tests.utils.fake_ollama import embed
 
 class Embedder:
     def get_embedding_model(self):
-        return "fake-embed"
+        return config.OLLAMA_EMBEDDING_MODEL
     def generate_embedding(self, model, text):
         return True, embed(text)
 
