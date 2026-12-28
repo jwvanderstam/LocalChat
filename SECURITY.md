@@ -124,7 +124,9 @@ exactly like one that is still true.
   ([CONFIGURATION.md](docs/CONFIGURATION.md)), which is **empty by default and so disables
   the type**. Paths are resolved with `realpath` and compared by whole components, so `..`
   and a symlink pointing out of an allowed root both fail. A file that links out of the
-  watched folder is skipped.
+  watched folder is skipped. One exception: a program on the server that
+  writes in the watched folder or its parent, swapping directories without pause, can still win
+  the moment between opening a file and checking it.
   Workspace ownership alone is no barrier here, because any user may create a workspace.
 - **`webhook`** is a public receiver by design — the connector id plus its secret is the
   whole credential. The secret is mandatory, at creation as well as at delivery, must be at
