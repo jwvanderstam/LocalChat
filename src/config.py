@@ -381,9 +381,7 @@ DIVERSITY_THRESHOLD: float = 0.70            # Jaccard similarity threshold — 
                                              # domain docs that share terminology across chapters
 
 # Processing Configuration
-MAX_WORKERS: int = 8                         # Parallel processing threads
 BATCH_SIZE: int = 512                        # Embeddings batch size
-BATCH_MAX_WORKERS: int = 8                   # Batch processor workers
 # Concurrent sub-batches sent to Ollama during embedding. Ollama serialises
 # GPU work internally, so >2 gives diminishing returns and risks starving
 # concurrent chat requests on memory-constrained machines.

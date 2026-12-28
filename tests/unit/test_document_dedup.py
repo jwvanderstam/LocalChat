@@ -94,7 +94,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "chunk", "metadata": {}}], "content", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "chunk"}], 0)),
         ):
             success, msg, doc_id = processor.ingest_document(txt_file)
@@ -120,7 +120,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "chunk", "metadata": {}}], "content", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "chunk"}], 0)),
         ):
             processor.ingest_document(txt_file, workspace_id="ws-1")
@@ -161,7 +161,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "chunk", "metadata": {}}], "content", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "chunk"}], 0)),
         ):
             success, msg, doc_id = processor.ingest_document(txt_file)
@@ -196,7 +196,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "chunk", "metadata": {}}], "content", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "chunk"}], 0)),
         ):
             success, msg, doc_id = processor.ingest_document(txt_file)
@@ -223,7 +223,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "chunk", "metadata": {}}], "content", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "chunk", "doc_id": 0}], 0)),
         ):
             processor.ingest_document(txt_file)
@@ -247,7 +247,7 @@ class TestIngestDocumentDedup:
             patch("src.rag.processor._compute_file_hash", return_value=FILE_HASH),
             patch.object(processor, "_load_document_chunks",
                          return_value=(True, None, [{"text": "c", "metadata": {}}], "c", "TXT", "text-v1")),
-            patch.object(processor, "_run_embedding_pipeline",
+            patch.object(processor, "_build_embeddings_batch",
                          return_value=([{"chunk_text": "c"}], 0)),
         ):
             processor.ingest_document(txt_file, progress_callback=progress_calls.append)

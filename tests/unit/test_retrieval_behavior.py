@@ -62,31 +62,31 @@ class TestMergeSemanticAndLexical:
         """With no lexical results, combined_score stays exactly the semantic score
         (preserves non-hybrid ranking) — proves the blend is skipped, not applied
         with a zero lexical contribution."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6)]
+        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6, chunk_id=2)]
 
         merged = retriever._merge_semantic_and_lexical(semantic, [])
 
-        assert merged["a.pdf:0"]["combined_score"] == 0.8
-        assert merged["b.pdf:0"]["combined_score"] == 0.6
+        assert merged[1]["combined_score"] == 0.8
+        assert merged[2]["combined_score"] == 0.6
 
     def test_lexical_only_chunk_is_included(self, retriever):
         """A chunk found ONLY by lexical search (never returned by vector search
         at all) must survive into the merged set — this is the fix for hybrid
         search only ever reordering vector search's own candidates."""
         semantic = [_semantic_row("a.pdf", 0, 0.8)]
-        lexical = [_lexical_row("rare-code.pdf", 3, 0.9)]
+        lexical = [_lexical_row("rare-code.pdf", 3, 0.9, chunk_id=9)]
 
         merged = retriever._merge_semantic_and_lexical(semantic, lexical)
 
-        assert "rare-code.pdf:3" in merged
-        assert merged["rare-code.pdf:3"]["semantic_score"] == 0.0
-        assert merged["rare-code.pdf:3"]["lexical_score"] == 0.9
-        assert merged["rare-code.pdf:3"]["combined_score"] > 0.0
+        assert 9 in merged
+        assert merged[9]["semantic_score"] == 0.0
+        assert merged[9]["lexical_score"] == 0.9
+        assert merged[9]["combined_score"] > 0.0
 
     def test_combined_score_blends_at_configured_semantic_weight(self, retriever):
         """combined_score = SEMANTIC_WEIGHT * semantic + (1 - SEMANTIC_WEIGHT) * lexical."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6)]
-        lexical = [_lexical_row("a.pdf", 0, 0.5), _lexical_row("b.pdf", 0, 1.0)]
+        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6, chunk_id=2)]
+        lexical = [_lexical_row("a.pdf", 0, 0.5), _lexical_row("b.pdf", 0, 1.0, chunk_id=2)]
 
         with patch("src.rag.retrieval.config") as cfg:
             cfg.app_state.get_rag_param.return_value = 0.7
@@ -94,8 +94,8 @@ class TestMergeSemanticAndLexical:
 
         expected_a = 0.7 * 0.8 + 0.3 * 0.5
         expected_b = 0.7 * 0.6 + 0.3 * 1.0
-        assert abs(merged["a.pdf:0"]["combined_score"] - expected_a) < 1e-9
-        assert abs(merged["b.pdf:0"]["combined_score"] - expected_b) < 1e-9
+        assert abs(merged[1]["combined_score"] - expected_a) < 1e-9
+        assert abs(merged[2]["combined_score"] - expected_b) < 1e-9
 
     def test_chunk_in_both_arms_records_both_scores(self, retriever):
         """A chunk present in both result sets keeps its real semantic_score
@@ -107,8 +107,8 @@ class TestMergeSemanticAndLexical:
             cfg.app_state.get_rag_param.return_value = 0.7
             merged = retriever._merge_semantic_and_lexical(semantic, lexical)
 
-        assert merged["a.pdf:0"]["semantic_score"] == 0.8
-        assert merged["a.pdf:0"]["lexical_score"] == 0.4
+        assert merged[1]["semantic_score"] == 0.8
+        assert merged[1]["lexical_score"] == 0.4
 
     def test_semantic_only_chunk_gets_discounted_when_hybrid_active(self, retriever):
         """Once the lexical arm contributes anything, a chunk with NO lexical
@@ -116,15 +116,15 @@ class TestMergeSemanticAndLexical:
         semantic + 0), not keep its full undiluted semantic score — otherwise
         chunks with zero lexical evidence would rank artificially higher than
         chunks with some lexical evidence."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.8)]
-        lexical = [_lexical_row("b.pdf", 0, 1.0)]  # only b.pdf:0 has a lexical match
+        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.8, chunk_id=2)]
+        lexical = [_lexical_row("b.pdf", 0, 1.0, chunk_id=2)]  # only b.pdf:0 has a lexical match
 
         with patch("src.rag.retrieval.config") as cfg:
             cfg.app_state.get_rag_param.return_value = 0.7
             merged = retriever._merge_semantic_and_lexical(semantic, lexical)
 
         expected_a = 0.7 * 0.8 + 0.3 * 0.0
-        assert abs(merged["a.pdf:0"]["combined_score"] - expected_a) < 1e-9
+        assert abs(merged[1]["combined_score"] - expected_a) < 1e-9
 
 
 class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
@@ -139,8 +139,8 @@ class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
             cfg.app_state.get_rag_param.return_value = 0.7
             merged = retriever._merge_semantic_and_lexical([], lexical, {9: 0.6})
 
-        assert merged["sheet.xlsx:4"]["semantic_score"] == 0.6
-        assert abs(merged["sheet.xlsx:4"]["combined_score"] - (0.7 * 0.6 + 0.3 * 0.8)) < 1e-9
+        assert merged[9]["semantic_score"] == 0.6
+        assert abs(merged[9]["combined_score"] - (0.7 * 0.6 + 0.3 * 0.8)) < 1e-9
 
     def test_a_strong_lexical_only_chunk_now_outranks_a_weaker_semantic_hit(self, retriever):
         semantic = [_semantic_row("deck.pdf", 0, 0.65, chunk_id=1)]
@@ -151,7 +151,7 @@ class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
             merged = retriever._merge_semantic_and_lexical(semantic, lexical, {9: 0.6})
 
         # 0.7 * 0.6 + 0.3 * 0.8 = 0.66 against 0.7 * 0.65 = 0.455; scored 0.0 it was 0.24.
-        assert merged["sheet.xlsx:4"]["combined_score"] > merged["deck.pdf:0"]["combined_score"]
+        assert merged[9]["combined_score"] > merged[1]["combined_score"]
 
     def test_the_pipeline_asks_only_for_chunks_vector_search_did_not_return(self, retriever):
         retriever._db = MagicMock()
@@ -163,12 +163,12 @@ class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
         retriever._db.documents.similarity_for_chunks.return_value = {7: 0.55}
 
         filtered = retriever._run_retrieval_pipeline(
-            query_clean="query", query_embedding=[0.5] * 768, top_k=5, min_similarity=0.30,
-            file_type_filter=None, use_hybrid_search=True, scope="ws-1",
+            query_clean="query", query_embedding=[0.5] * 768, top_k=5,
+            use_hybrid_search=True, scope="ws-1",
         )
 
         retriever._db.documents.similarity_for_chunks.assert_called_once_with([0.5] * 768, [7], scope="ws-1")
-        assert filtered["b.docx:2"]["semantic_score"] == 0.55
+        assert filtered[7]["semantic_score"] == 0.55
 
     def test_a_failed_similarity_lookup_falls_back_to_semantic_zero(self, retriever):
         retriever._db = MagicMock()
@@ -177,11 +177,11 @@ class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
         retriever._db.documents.similarity_for_chunks.side_effect = RuntimeError("pool exhausted")
 
         filtered = retriever._run_retrieval_pipeline(
-            query_clean="query", query_embedding=[0.5] * 768, top_k=5, min_similarity=0.30,
-            file_type_filter=None, use_hybrid_search=True, scope="ws-1",
+            query_clean="query", query_embedding=[0.5] * 768, top_k=5,
+            use_hybrid_search=True, scope="ws-1",
         )
 
-        assert filtered["b.docx:2"]["semantic_score"] == 0.0
+        assert filtered[7]["semantic_score"] == 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -213,12 +213,10 @@ class TestRunRetrievalPipelineThreshold:
             query_clean="exact identifier",
             query_embedding=[0.0] * 768,
             top_k=5,
-            min_similarity=0.30,
-            file_type_filter=None,
             use_hybrid_search=True, scope=ALL_WORKSPACES,
         )
 
-        assert "only_lexical.pdf:0" in filtered
+        assert 1 in filtered
 
     def test_pure_semantic_chunk_not_punished_by_unrelated_lexical_hit(self, retriever):
         """A chunk found only by vector search, already above min_similarity
@@ -239,12 +237,10 @@ class TestRunRetrievalPipelineThreshold:
             query_clean="query",
             query_embedding=[0.0] * 768,
             top_k=5,
-            min_similarity=0.30,
-            file_type_filter=None,
             use_hybrid_search=True, scope=ALL_WORKSPACES,
         )
 
-        assert "semantic_only.pdf:0" in filtered
+        assert 2 in filtered
 
     def test_chunk_below_both_thresholds_is_still_dropped(self, retriever):
         """The fix must not turn the filter into a no-op — a chunk with
@@ -260,12 +256,10 @@ class TestRunRetrievalPipelineThreshold:
             query_clean="query",
             query_embedding=[0.0] * 768,
             top_k=5,
-            min_similarity=0.30,
-            file_type_filter=None,
             use_hybrid_search=True, scope=ALL_WORKSPACES,
         )
 
-        assert "weak.pdf:0" not in filtered
+        assert 4 not in filtered
         assert filtered == {}
 
 

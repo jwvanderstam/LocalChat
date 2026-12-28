@@ -101,7 +101,6 @@ class Retriever:
         self,
         query_clean: str,
         top_k: int,
-        file_type_filter: str | None,
         filename_filter: list[str] | None,
         source_ids: list[str] | None,
         *,
@@ -113,7 +112,6 @@ class Retriever:
             results = self._db.documents.search_lexical(
                 query_clean,
                 top_k=top_k,
-                file_type_filter=file_type_filter,
                 filename_filter=filename_filter or [],
                 source_ids=source_ids or [],
                 scope=scope,
@@ -146,19 +144,18 @@ class Retriever:
         semantic_results: list[_SearchRow],
         lexical_results: list[_SearchRow],
         lexical_only_similarity: dict[int, float] | None = None,
-    ) -> dict[str, _Candidate]:
-        """Merge two independently-retrieved candidate sets into a new one.
+    ) -> dict[int, _Candidate]:
+        """Merge two independently-retrieved candidate sets into a new one, by chunk id.
 
         A chunk found only by lexical search is kept, and blended with its real
         similarity from *lexical_only_similarity*: scored 0.0 it would rank below
         every semantic hit and never reach the context.
         """
         filled = lexical_only_similarity or {}
-        merged: dict[str, _Candidate] = {}
+        merged: dict[int, _Candidate] = {}
 
         for chunk_text, filename, chunk_index, similarity, metadata, chunk_id in semantic_results:
-            key = f"{filename}:{chunk_index}"
-            merged[key] = {
+            merged[chunk_id] = {
                 'chunk_text': chunk_text, 'filename': filename, 'chunk_index': chunk_index,
                 'semantic_score': similarity, 'lexical_score': 0.0,
                 'combined_score': similarity,
@@ -166,12 +163,11 @@ class Retriever:
             }
 
         for chunk_text, filename, chunk_index, lexical_score, metadata, chunk_id in lexical_results:
-            key = f"{filename}:{chunk_index}"
-            if key in merged:
-                merged[key]['lexical_score'] = lexical_score
+            if chunk_id in merged:
+                merged[chunk_id]['lexical_score'] = lexical_score
             else:
                 semantic_score = filled.get(chunk_id, 0.0)
-                merged[key] = {
+                merged[chunk_id] = {
                     'chunk_text': chunk_text, 'filename': filename, 'chunk_index': chunk_index,
                     'semantic_score': semantic_score, 'lexical_score': lexical_score,
                     'combined_score': semantic_score,
@@ -191,11 +187,12 @@ class Retriever:
 
     def _deduplicate_results(self, sorted_results: list[_Candidate]) -> list[_Candidate]:
         """Remove exact duplicates and adjacent chunks (within 2 positions)."""
-        # Keyed by tier too: a global document may share its filename with one in the workspace.
-        seen: dict[tuple[str, str], set[int]] = {}  # (tier, filename) -> set of seen chunk indices
+        # Keyed by origin too: documents in two workspaces, or in one and the global tier,
+        # may share a filename.
+        seen: dict[tuple[str | None, str], set[int]] = {}  # (origin, filename) -> seen chunk indices
         deduped: list[_Candidate] = []
         for r in sorted_results:
-            fname, cidx = (r.get('tier', 'workspace'), r['filename']), r['chunk_index']
+            fname, cidx = (r.get('origin'), r['filename']), r['chunk_index']
             indices = seen.setdefault(fname, set())
             # O(1): intersect with a fixed-size 5-element window set
             if not (indices & {cidx - 2, cidx - 1, cidx, cidx + 1, cidx + 2}):
@@ -204,7 +201,7 @@ class Retriever:
         return deduped
 
     def _log_similarity_miss(
-        self, all_results: dict[str, _Candidate], min_similarity: float
+        self, all_results: dict[int, _Candidate], min_similarity: float
     ) -> None:
         """Warn that no chunks passed the similarity threshold and log the best score."""
         logger.warning(f"[RAG] No chunks passed similarity threshold {min_similarity}")
@@ -217,26 +214,24 @@ class Retriever:
         query_clean: str,
         query_embedding: list[float],
         top_k: int,
-        min_similarity: float,
-        file_type_filter: str | None,
         use_hybrid_search: bool,
         filename_filter: list[str] | None = None,
         source_ids: list[str] | None = None,
         *,
         scope: Scope,
         global_tier: bool = False,
-    ) -> dict[str, _Candidate]:
+    ) -> dict[int, _Candidate]:
         """Run semantic search, an independent lexical search, merge, and filter.
 
         Returns:
             Filtered results dict mapping chunk_id to result data, or empty dict
             when nothing passes the similarity threshold.
         """
+        min_similarity = config.MIN_SIMILARITY_THRESHOLD
         semantic_results = self._db.documents.search_similar(
             query_embedding,
             top_k=top_k * 2,
             min_similarity=min_similarity,
-            file_type_filter=file_type_filter,
             filename_filter=filename_filter or [],
             source_ids=source_ids or [],
             scope=scope,
@@ -247,7 +242,7 @@ class Retriever:
         lexical_results: list[_SearchRow] = []
         if use_hybrid_search:
             lexical_results = self._run_lexical_search(
-                query_clean, top_k * 2, file_type_filter, filename_filter, source_ids,
+                query_clean, top_k * 2, filename_filter, source_ids,
                 scope=scope, global_tier=global_tier,
             )
             logger.debug(f"[RAG] Lexical search returned {len(lexical_results)} results")
@@ -274,7 +269,7 @@ class Retriever:
         # lexical arm exists to surface, and punish pure-semantic matches whenever
         # any lexical result exists. combined_score only ranks what survives.
         filtered = {
-            k: v for k, v in all_results.items()
+            k: {**v, 'origin': 'global' if global_tier else str(scope)} for k, v in all_results.items()
             if v['semantic_score'] >= min_similarity or v['lexical_score'] > 0
         }
         if not filtered:
@@ -340,7 +335,7 @@ class Retriever:
     def _rank_and_finalize(
         self,
         query_clean: str,
-        filtered_results: dict[str, _Candidate],
+        filtered_results: dict[int, _Candidate],
     ) -> list[RetrievalResult]:
         """Apply diversity filter, re-ranking, deduplication, and convert to output tuples.
 
@@ -381,7 +376,7 @@ class Retriever:
                     'combined_score': r.get('combined_score', r['semantic_score']),
                     'rerank_score': r.get('rerank_score'),
                     'low_relevance': r.get('low_relevance', False),
-                    **({'knowledge_tier': 'global'} if r.get('tier') == 'global' else {}),
+                    **({'knowledge_tier': 'global'} if r.get('origin') == 'global' else {}),
                 },
                 chunk_id=r.get('chunk_id', 0),
             )
@@ -394,10 +389,7 @@ class Retriever:
         self,
         query: str,
         top_k: int | None = None,
-        min_similarity: float | None = None,
-        file_type_filter: str | None = None,
         use_hybrid_search: bool = True,
-        expand_context: bool = True,  # NOSONAR — reserved public API parameter
         filename_filter: list[str] | None = None,
         additional_workspace_ids: list[str] | None = None,
         source_ids: list[str] | None = None,
@@ -411,11 +403,8 @@ class Retriever:
         Args:
             query: User's question
             top_k: Number of chunks to retrieve (default from config)
-            min_similarity: Minimum similarity threshold (0.0-1.0)
-            file_type_filter: Filter by file extension (e.g., '.pdf', '.docx')
             use_hybrid_search: Enable the independent full-text lexical search
                 arm, merged with semantic search (see _merge_semantic_and_lexical)
-            expand_context: Enable context window expansion
             knowledge_scope: ``local`` reads *scope*'s documents, ``global`` the global
                 tier, ``hybrid`` both, ranked together. The global tier is skipped when a
                 filename or source filter names the documents to answer from.
@@ -430,10 +419,9 @@ class Retriever:
         """
         start_time = time.time()
         top_k = top_k or config.app_state.get_rag_param("TOP_K_RESULTS")
-        min_similarity = min_similarity if min_similarity is not None else config.MIN_SIMILARITY_THRESHOLD
 
         logger.info("[RAG] Retrieve context for a query of %d characters", len(query))
-        logger.debug(f"[RAG] Parameters: top_k={top_k}, min_sim={min_similarity}, hybrid={use_hybrid_search}")
+        logger.debug(f"[RAG] Parameters: top_k={top_k}, hybrid={use_hybrid_search}")
 
         query_clean = self._preprocess_query(query)
         if not query_clean:
@@ -453,10 +441,10 @@ class Retriever:
 
         logger.debug(f"[RAG] Embedding generated in {time.time() - start_time:.3f}s")
 
-        filtered_results: dict[str, _Candidate] = {}
+        filtered_results: dict[int, _Candidate] = {}
         if knowledge_scope != "global":
             filtered_results = self._run_retrieval_pipeline(
-                query_clean, query_embedding, top_k, min_similarity, file_type_filter, use_hybrid_search,
+                query_clean, query_embedding, top_k, use_hybrid_search,
                 filename_filter=filename_filter,
                 source_ids=source_ids,
                 scope=scope,
@@ -466,22 +454,17 @@ class Retriever:
             # was authorised by the route (check_additional_workspace_access) before this.
             for extra_ws_id in (additional_workspace_ids or []):
                 extra_results = self._run_retrieval_pipeline(
-                    query_clean, query_embedding, top_k, min_similarity, file_type_filter,
-                    use_hybrid_search, filename_filter=filename_filter,
+                    query_clean, query_embedding, top_k, use_hybrid_search,
+                    filename_filter=filename_filter,
                     source_ids=source_ids, scope=extra_ws_id,
                 )
                 filtered_results.update(extra_results)
 
         if knowledge_scope != "local" and not (filename_filter or source_ids):
             global_results = self._run_retrieval_pipeline(
-                query_clean, query_embedding, top_k, min_similarity, file_type_filter,
-                use_hybrid_search, scope=scope, global_tier=True,
+                query_clean, query_embedding, top_k, use_hybrid_search, scope=scope, global_tier=True,
             )
-            # Keyed apart from the workspace's results, which are keyed filename:index —
-            # a global document may share its filename with one in the workspace.
-            filtered_results.update(
-                {f"global:{k}": {**v, 'tier': 'global'} for k, v in global_results.items()}
-            )
+            filtered_results.update(global_results)
 
         if not filtered_results:
             return []
@@ -515,9 +498,9 @@ class Retriever:
 
     def _apply_diversity_filter_dict(
         self,
-        results: dict[str, _Candidate],
+        results: dict[int, _Candidate],
         limit: int,
-    ) -> dict[str, _Candidate]:
+    ) -> dict[int, _Candidate]:
         """
         Remove near-duplicate chunks to increase diversity.
 
@@ -537,7 +520,7 @@ class Retriever:
             reverse=True
         )
 
-        diverse_results: dict[str, _Candidate] = {}
+        diverse_results: dict[int, _Candidate] = {}
         selected_words: list[set[str]] = []
 
         for chunk_id, data in sorted_items:
@@ -572,8 +555,8 @@ class Retriever:
     def _rerank_with_signals(
         self,
         query: str,
-        results: dict[str, _Candidate]
-    ) -> dict[str, _Candidate]:
+        results: dict[int, _Candidate]
+    ) -> dict[int, _Candidate]:
         """
         Re-rank results using multiple relevance signals.
 

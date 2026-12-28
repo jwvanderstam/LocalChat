@@ -498,8 +498,7 @@ def app_with_documents(client, monkeypatch):
     monkeypatch.setattr('src.rag.doc_processor.ingest_document', mock_ingest)
 
     # Mock retrieval to return sample data
-    def mock_retrieve(query, top_k=None, min_similarity=None, file_type_filter=None,
-                      use_hybrid_search=True, expand_context=True):
+    def mock_retrieve(query, top_k=None, use_hybrid_search=True):
         return [
             ("Sample chunk about the topic", "test_doc.pdf", 0, 0.95),
             ("More relevant information here", "test_doc.pdf", 1, 0.85),

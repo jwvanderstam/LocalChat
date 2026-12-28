@@ -363,7 +363,6 @@ class DocumentsRepository:
         query_embedding: list[float] | np.ndarray,
         top_k: int = 5,
         min_similarity: float = 0.0,
-        file_type_filter: str | None = None,
         filename_filter: list[str] | None = None,
         source_ids: list[str] | None = None,
         *,
@@ -382,10 +381,6 @@ class DocumentsRepository:
 
                 where_extra = ""
                 params: list[Any] = [embedding_str, config.OLLAMA_EMBEDDING_MODEL]
-                if file_type_filter:
-                    where_extra += "  AND d.filename LIKE %s\n"
-                    params.append(f'%{file_type_filter}')
-                    logger.debug(f"Searching with file type filter: {file_type_filter}")
                 if filename_filter:
                     where_extra += "  AND d.filename = ANY(%s)\n"
                     params.append(filename_filter)
@@ -451,7 +446,6 @@ class DocumentsRepository:
         self,
         query: str,
         top_k: int = 5,
-        file_type_filter: str | None = None,
         filename_filter: list[str] | None = None,
         source_ids: list[str] | None = None,
         *,
@@ -486,9 +480,6 @@ class DocumentsRepository:
             with conn.cursor() as cursor:
                 where_extra = ""
                 params: list[Any] = [" | ".join(terms)]
-                if file_type_filter:
-                    where_extra += "  AND d.filename LIKE %s\n"
-                    params.append(f'%{file_type_filter}')
                 if filename_filter:
                     where_extra += "  AND d.filename = ANY(%s)\n"
                     params.append(filename_filter)
