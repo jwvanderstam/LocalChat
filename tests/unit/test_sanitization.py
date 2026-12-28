@@ -131,13 +131,11 @@ class TestSanitizeModelName:
 
     def test_removes_special_characters(self):
         """Should remove special characters except dots, dashes, colons."""
-        result = sanitize_model_name("model<>name!@#")
-        assert all(c not in result for c in ['<', '>', '!', '@', '#'])
+        assert sanitize_model_name("model<>name!@#") == "modelname"
 
     def test_handles_empty_string(self):
         """Should handle empty strings."""
-        result = sanitize_model_name("")
-        assert isinstance(result, str)
+        assert sanitize_model_name("") == ""
 
 
 # ============================================================================

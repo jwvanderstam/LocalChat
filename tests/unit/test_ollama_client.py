@@ -22,6 +22,7 @@ import pytest
 # Async stream helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_async_stream_cm(lines: list[str], status_code: int = 200):
     """Build a mock async context manager for httpx.AsyncClient.stream()."""
     mock_response = Mock()
@@ -197,18 +198,6 @@ class TestEmbeddingGeneration:
             assert len(embedding) == 768
             assert all(isinstance(x, float) for x in embedding)
 
-    def test_generate_embedding_validates_input(self):
-        """Test embedding validation."""
-        from src.ollama_client import OllamaClient
-
-        client = OllamaClient(base_url="http://localhost:11434")
-
-        # Empty text should fail gracefully
-        success, result = client.generate_embedding("nomic-embed-text", "")
-
-        # Either succeeds with empty result or fails gracefully
-        assert isinstance(success, bool)
-
     def test_generate_embedding_handles_api_error(self):
         """Test handling of embedding API error."""
         from src.ollama_client import OllamaClient
@@ -362,17 +351,12 @@ class TestErrorHandling:
             assert success is False or success is True
 
     def test_handles_http_error_codes(self):
-        """Test handling of HTTP error codes in sync path."""
+        """Ollama answered, but not with its version: that is no connection."""
         from src.ollama_client import OllamaClient
 
         client = OllamaClient(base_url="http://localhost:11434")
-
-        mock_response = Mock()
-        mock_response.status_code = 404
-
-        with patch.object(client._session, 'get', return_value=mock_response):
-            success, message = client.check_connection()
-            assert isinstance(success, bool)
+        with patch.object(client._session, 'get', return_value=Mock(status_code=404)):
+            assert client.check_connection()[0] is False
 
 
 class TestGenerateEmbeddingsBatch:
@@ -544,3 +528,32 @@ async def test_a_model_ollama_does_not_have_tells_the_user_where_to_get_one():
     assert refused.value.message == (
         "Model 'gone:7b' is not available. Go to Model Management to pull or select an installed model."
     )
+
+
+@pytest.mark.parametrize(("failure", "reason"), [
+    (httpx.TimeoutException("slow"), "Ollama did not respond within 120 s (model: llama3.2). "
+     "The model may still be loading — try again shortly."),
+    (httpx.ConnectError("refused"), "Cannot reach Ollama at http://ollama:11434: refused"),
+])
+async def test_a_completion_that_cannot_reach_ollama_says_why(failure, reason):
+    from src.ollama_client import OllamaClient
+
+    client = OllamaClient(base_url="http://ollama:11434")
+    client._async_client = Mock(post=AsyncMock(side_effect=failure))
+
+    with pytest.raises(RuntimeError) as refused:
+        await client.generate_chat_completion("llama3.2", [{"role": "user", "content": "hi"}])
+
+    assert str(refused.value) == reason
+
+
+async def test_a_completion_offers_the_model_its_tools():
+    from src.ollama_client import OllamaClient
+
+    client = OllamaClient(base_url="http://ollama:11434")
+    client._async_client = Mock(post=AsyncMock(return_value=Mock(status_code=200, json=lambda: {})))
+    tools = [{"type": "function", "function": {"name": "calculate"}}]
+
+    await client.generate_chat_completion("llama3.2", [], tools=tools)
+
+    assert client._async_client.post.call_args.kwargs["json"]["tools"] == tools

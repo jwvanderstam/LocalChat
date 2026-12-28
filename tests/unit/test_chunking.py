@@ -28,6 +28,7 @@ def chunker():
 # chunk_text — basic paths
 # ===========================================================================
 
+
 class TestChunkText:
     def test_empty_string_returns_empty_list(self, chunker):
         assert chunker.chunk_text("") == []
@@ -78,6 +79,7 @@ class TestChunkText:
 # _split_large_table
 # ===========================================================================
 
+
 class TestSplitLargeTable:
     def test_single_row_table_returns_one_chunk(self, chunker):
         header = "| A | B |"
@@ -100,6 +102,7 @@ class TestSplitLargeTable:
 # ===========================================================================
 # chunk_pages_with_metadata
 # ===========================================================================
+
 
 class TestChunkPagesWithMetadata:
     def test_empty_pages_returns_empty(self, chunker):
@@ -136,6 +139,7 @@ class TestChunkPagesWithMetadata:
 # chunk_slides
 # ===========================================================================
 
+
 class TestChunkSlides:
     def test_empty_slides_returns_empty(self, chunker):
         assert chunker.chunk_slides([]) == []
@@ -164,6 +168,7 @@ class TestChunkSlides:
 # chunk_code_python
 # ===========================================================================
 
+
 class TestChunkCodePython:
     def test_empty_returns_empty(self, chunker):
         assert chunker.chunk_code_python("") == []
@@ -187,11 +192,8 @@ class TestChunkCodePython:
         assert 'gamma' in names
 
     def test_syntax_error_falls_back_to_chunk_text(self, chunker):
-        # Broken Python — should not raise, falls back to generic chunking
         code = "def broken(:\n    pass\n"
-        result = chunker.chunk_code_python(code)
-        # Should return something (no crash)
-        assert isinstance(result, list)
+        assert [c["text"] for c in chunker.chunk_code_python(code)] == chunker.chunk_text(code)
 
     def test_class_definition_captured(self, chunker):
         code = "class MyClass:\n    def method(self):\n        pass\n"
@@ -202,6 +204,7 @@ class TestChunkCodePython:
 # ===========================================================================
 # chunk_code_js_ts
 # ===========================================================================
+
 
 class TestChunkCodeJsTs:
     def test_empty_returns_empty(self, chunker):
@@ -224,13 +227,13 @@ class TestChunkCodeJsTs:
 
     def test_no_boundaries_falls_back_to_chunk_text(self, chunker):
         code = "const x = 1;\nconst y = 2;\n"
-        result = chunker.chunk_code_js_ts(code)
-        assert isinstance(result, list)
+        assert [c["text"] for c in chunker.chunk_code_js_ts(code)] == chunker.chunk_text(code)
 
 
 # ===========================================================================
 # chunk_email
 # ===========================================================================
+
 
 class TestChunkEmail:
     def test_empty_returns_empty(self, chunker):
@@ -248,3 +251,10 @@ class TestChunkEmail:
         result = chunker.chunk_email(email)
         # Standard chunking will split it
         assert len(result) >= 1
+
+
+def test_a_paragraph_before_an_oversized_one_becomes_its_own_chunk(chunker):
+    """The oversized part is cut by characters, with the overlap repeated."""
+    chunks = chunker.chunk_text("Short introduction.\n\n" + "x" * 60, chunk_size=40, overlap=10)
+
+    assert chunks == ["Short introduction.", "x" * 40, "x" * 30]

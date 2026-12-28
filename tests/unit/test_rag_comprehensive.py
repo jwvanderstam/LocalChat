@@ -36,6 +36,7 @@ def mock_env_vars():
 # FIXTURES
 # ============================================================================
 
+
 @pytest.fixture
 def doc_processor(mock_db, mock_ollama):
     """Create a fresh DocumentProcessor instance with mocked dependencies."""
@@ -112,6 +113,7 @@ def mock_ollama():
 # ============================================================================
 # DOCUMENT LOADING TESTS (6 tests)
 # ============================================================================
+
 
 class TestDocumentLoading:
     """Test document loading functionality."""
@@ -252,6 +254,7 @@ class TestDocumentLoading:
 # TEXT CHUNKING TESTS (10 tests)
 # ============================================================================
 
+
 class TestTextChunking:
     """Test text chunking functionality."""
 
@@ -275,16 +278,10 @@ class TestTextChunking:
             assert len(chunk) <= chunk_size * 1.5  # Allow some flexibility
 
     def test_chunk_text_with_overlap(self, doc_processor):
-        """Should create overlapping chunks."""
-        text = "This is sentence one. This is sentence two. This is sentence three."
-
-        chunks = doc_processor.chunk_text(text, chunk_size=30, overlap=10)
-
-        assert len(chunks) >= 2
-        # Check for some overlap (not exact due to word boundaries)
-        if len(chunks) >= 2:
-            # Some content should appear in multiple chunks
-            assert len(chunks) > 1
+        """A chunk starts with the end of the one before it."""
+        text = " ".join(f"word{i}" for i in range(40))
+        first, second, *_ = doc_processor.chunk_text(text, chunk_size=60, overlap=20)
+        assert any(second.startswith(first[-n:]) for n in range(10, 21))
 
     def test_chunk_text_empty_input(self, doc_processor):
         """Should handle empty text."""
@@ -309,17 +306,6 @@ class TestTextChunking:
         assert len(chunks) > 0
         assert all(chunk.strip() for chunk in chunks)
 
-    def test_chunk_text_handles_unicode(self, doc_processor):
-        """Should handle Unicode characters."""
-        text = "Hello world! This is a test with emojis and special characters."
-
-        chunks = doc_processor.chunk_text(text, chunk_size=50, overlap=10)
-
-        assert len(chunks) > 0
-        # Verify text is preserved
-        full_text = "".join(chunks)
-        assert "world" in full_text or len(chunks) > 0
-
     def test_chunk_text_respects_separators(self, doc_processor):
         """Should use paragraph breaks as primary separator."""
         text = "Paragraph 1\n\nParagraph 2\n\nParagraph 3"
@@ -339,25 +325,16 @@ class TestTextChunking:
         assert all(len(chunk) <= 1000 for chunk in chunks)  # Reasonable max
 
     def test_chunk_text_with_tables(self, doc_processor):
-        """Should handle table-like text."""
-        text = """[Table 1 on page 1]
-Header1 | Header2 | Header3
-Value1 | Value2 | Value3
-Value4 | Value5 | Value6
-
-This is regular text after the table."""
-
-        chunks = doc_processor.chunk_text(text, chunk_size=200, overlap=20)
-
-        assert len(chunks) > 0
-        # Table should be in chunks
-        table_found = any("[Table" in chunk for chunk in chunks)
-        assert table_found or len(chunks) > 0
+        """A table that fits is kept in one chunk."""
+        table = "[Table 1 on page 1]\nHeader1 | Header2 | Header3\nValue1 | Value2 | Value3\nValue4 | Value5 | Value6"
+        chunks = doc_processor.chunk_text(f"{table}\n\nThis is regular text after the table.", chunk_size=200, overlap=20)
+        assert any("Header1" in chunk and "Value6" in chunk for chunk in chunks)
 
 
 # ============================================================================
 # EMBEDDING GENERATION TESTS (5 tests)
 # ============================================================================
+
 
 class TestEmbeddingGeneration:
     """Test embedding generation functionality."""
@@ -367,6 +344,7 @@ class TestEmbeddingGeneration:
 # ============================================================================
 # CONTEXT RETRIEVAL TESTS (8 tests)
 # ============================================================================
+
 
 class TestContextRetrieval:
     """Test context retrieval functionality."""
@@ -386,26 +364,10 @@ class TestContextRetrieval:
 
         assert results == []
 
-    @patch('src.rag.retrieval.config.RERANK_RESULTS', True)
-    def test_retrieve_context_with_reranking(self, doc_processor, mock_db, mock_ollama):
-        """Should apply re-ranking when enabled."""
-        mock_db.documents.search_similar.return_value = [
-            ("chunk 1", "doc.pdf", 0, 0.85, {}, 1),
-            ("chunk 2", "doc.pdf", 1, 0.90, {}, 2),
-            ("chunk 3", "doc.pdf", 2, 0.80, {}, 3),
-        ]
-
-        results = doc_processor.retrieve_context("test query", scope=ALL_WORKSPACES)
-
-        # Results should be returned (re-ranking applied internally)
-        assert len(results) > 0
-
     def test_retrieve_context_query_preprocessing(self, doc_processor, mock_db, mock_ollama):
-        """Should preprocess query."""
-        results = doc_processor.retrieve_context("What's   the  answer?", scope=ALL_WORKSPACES)
-
-        # Should clean up whitespace and contractions and return a list
-        assert isinstance(results, list)
+        """Whitespace and contractions are cleaned before anything is searched."""
+        doc_processor.retrieve_context("What's   the  answer?", scope=ALL_WORKSPACES)
+        assert mock_db.documents.search_lexical.call_args.args[0] == "what is the answer?"
 
     def test_retrieve_context_no_embedding_model(self, doc_processor, mock_db, mock_ollama):
         """Nothing was searched, so the answer is an error rather than an empty list."""
@@ -427,6 +389,7 @@ class TestContextRetrieval:
 # ============================================================================
 # DOCUMENT INGESTION TESTS (6 tests)
 # ============================================================================
+
 
 class TestDocumentIngestion:
     """Test document ingestion pipeline."""
@@ -535,6 +498,7 @@ class TestDocumentIngestion:
 # ============================================================================
 # UTILITY METHODS TESTS (2 tests)
 # ============================================================================
+
 
 class TestUtilityMethods:
     """Test utility methods."""

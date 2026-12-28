@@ -79,7 +79,7 @@ class TestDocumentDeleteRoute:
 
     def test_delete_document_invalid_id_returns_404(self, client):
         response = client.delete('/api/documents/not-an-id')
-        assert response.status_code in (404, 422)
+        assert response.status_code == 422
 
 
 class TestDocumentPurgeRoute:
@@ -138,18 +138,18 @@ class TestDocumentClearRoute:
 class TestDocumentUploadRoute:
     def test_upload_no_files_returns_400(self, client):
         response = client.post('/api/documents/upload')
-        assert response.status_code in (400, 200)
+        assert response.status_code == 400
 
     def test_upload_empty_filename_returns_400(self, client):
         import io
         data = {'files': (io.BytesIO(b""), '')}
         response = client.post('/api/documents/upload',
                                data=data)
-        assert response.status_code in (400, 200, 422)
+        assert response.status_code == 400
 
     def test_upload_get_not_allowed(self, client):
         response = client.get('/api/documents/upload')
-        assert response.status_code in (405, 404)
+        assert response.status_code == 405
 
     def test_upload_path_traversal_rejected(self, client):
         """validate_path returning False should silently skip the file."""
@@ -159,7 +159,7 @@ class TestDocumentUploadRoute:
         with patch('src.routes_fastapi.document_routes.validate_path', return_value=False):
             response = client.post('/api/documents/upload',
                                    data=data)
-        assert response.status_code in (200, 400, 422)
+        assert response.status_code == 400
 
 
 class TestDocumentStatsRoute:
@@ -211,22 +211,22 @@ class TestDocumentSearchRoute:
     def test_search_returns_results(self, client, app, monkeypatch):
         # monkeypatch, not assignment: app.state.doc_processor *is* the module
         # singleton, so a plain assignment left every later test in the run calling
-        # a MagicMock instead of the real retrieve_context. Two retrieval tests in
-        # test_rag_edge_cases.py were the first to notice, a suite later.
+        # a MagicMock instead of the real retrieve_context. Two retrieval tests
+        # were the first to notice, a suite later.
         monkeypatch.setattr(
             app.state.doc_processor, "retrieve_context",
             MagicMock(return_value=[("chunk text", "doc.pdf", 0, 0.9, {}, 1)]),
         )
         response = client.post('/api/documents/search-text',
                                json={'query': 'test query'})
-        assert response.status_code in (200, 400, 404)
+        assert response.status_code == 400
 
     def test_search_missing_query(self, client):
         response = client.post('/api/documents/search-text',
                                json={})
-        assert response.status_code in (400, 200, 404)
+        assert response.status_code == 400
 
     def test_search_empty_query(self, client):
         response = client.post('/api/documents/search-text',
                                json={'query': ''})
-        assert response.status_code in (400, 200, 404)
+        assert response.status_code == 400

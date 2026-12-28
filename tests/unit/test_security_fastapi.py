@@ -44,10 +44,13 @@ class TestCreateAccessToken:
         assert len(token) > 20
 
     def test_with_additional_claims(self):
+        import jwt
+
         from src.security_fastapi import create_access_token
 
         token = create_access_token("user-abc", {"role": "admin"})
-        assert isinstance(token, str)
+        claims = jwt.decode(token, options={"verify_signature": False})
+        assert (claims["sub"], claims["role"]) == ("user-abc", "admin")
 
 
 @pytest.mark.unit
@@ -433,6 +436,7 @@ class TestSetupCors:
         with patch("src.security_fastapi.config") as mc:
             mc.CORS_ENABLED = False
             setup_cors(app)
+        assert app.user_middleware == []
         # No middleware added — just checking no exception is raised
 
     def test_cors_enabled_adds_middleware(self):
@@ -445,4 +449,6 @@ class TestSetupCors:
             mc.CORS_ENABLED = True
             mc.CORS_ORIGINS = ["http://localhost:3000"]
             setup_cors(app)
+        [cors] = app.user_middleware
+        assert cors.kwargs["allow_origins"] == ["http://localhost:3000"]
         # CORSMiddleware registered — no exception is sufficient

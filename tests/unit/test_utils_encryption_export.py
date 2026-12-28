@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -95,23 +96,22 @@ class TestEncryption:
 
 @pytest.mark.unit
 class TestExportDocx:
-    def test_export_empty_conversation(self):
-        from src.utils.export import export_conversation_docx
+    def test_the_document_holds_the_title_and_every_message(self):
+        from docx import Document
 
-        result = export_conversation_docx("Empty Chat", [])
-        assert isinstance(result, bytes)
-        assert len(result) > 0
-
-    def test_export_with_messages(self):
         from src.utils.export import export_conversation_docx
 
         messages = [
             {"role": "user", "content": "What is the revenue?", "timestamp": "2026-01-01 10:00"},
-            {"role": "assistant", "content": "The revenue is $1M.", "timestamp": "2026-01-01 10:01"},
+            {"role": "assistant", "content": "The revenue is $1M."},
         ]
-        result = export_conversation_docx("Q1 Review", messages)
-        assert isinstance(result, bytes)
-        assert len(result) > 100
+        document = Document(io.BytesIO(export_conversation_docx("Q1 Review", messages)))
+
+        assert [p.text for p in document.paragraphs if p.text] == [
+            "Q1 Review",
+            "User: What is the revenue?", "2026-01-01 10:00",
+            "Assistant: The revenue is $1M.",
+        ]
 
     def test_export_pdf_missing_reportlab(self):
         from src.utils.export import export_conversation_pdf

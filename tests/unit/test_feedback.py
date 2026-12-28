@@ -27,6 +27,7 @@ from tests.utils.auth import admin_headers, authorise_db
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 class _Host:
     """The connection a repository runs over, holding it as ``Database`` does."""
 
@@ -54,6 +55,7 @@ def _make_app(db=None, db_ok=True):
 # ===========================================================================
 # FeedbackRepository — insert_feedback
 # ===========================================================================
+
 
 class TestInsertFeedback:
     def _mixin(self, connected=True):
@@ -85,18 +87,17 @@ class TestInsertFeedback:
     def test_returns_uuid_string(self):
         m = self._mixin()
         result = m.feedback.insert(1, message_id=42, conversation_id="conv-1")
-        assert isinstance(result, str)
-        uuid.UUID(result)  # must be valid UUID
+        assert str(uuid.UUID(result)) == result
 
     def test_thumbs_down_accepted(self):
         m = self._mixin()
-        result = m.feedback.insert(-1)
-        assert isinstance(result, str)
+        uuid.UUID(m.feedback.insert(-1))
 
 
 # ===========================================================================
 # FeedbackRepository — chunk stats
 # ===========================================================================
+
 
 class TestChunkStats:
     def _mixin(self, connected=True):
@@ -138,6 +139,7 @@ class TestChunkStats:
 # ===========================================================================
 # FeedbackRepository — read operations
 # ===========================================================================
+
 
 class TestFeedbackReadOps:
     def _mixin_with_result(self, query_result, connected=True):
@@ -191,6 +193,7 @@ class TestFeedbackReadOps:
 # Route test helpers — minimal FastAPI app per the testing standard
 # ---------------------------------------------------------------------------
 
+
 def _make_fastapi_app(db_ok=True, insert_raises=False, stats=None, trend=None, stale=None):
     """Minimal FastAPI app wired for feedback route tests."""
     from unittest.mock import MagicMock
@@ -228,6 +231,7 @@ def _make_fastapi_app(db_ok=True, insert_raises=False, stats=None, trend=None, s
 # ===========================================================================
 # POST /api/feedback
 # ===========================================================================
+
 
 class TestFeedbackRoute:
     def test_valid_thumbs_up_returns_201(self):
@@ -302,6 +306,7 @@ class TestFeedbackRoute:
 # GET /api/feedback/stats
 # ===========================================================================
 
+
 class TestFeedbackBodyIsTyped:
     """Each id is looked up in Postgres; one of the wrong type reached it and answered 500."""
 
@@ -356,6 +361,7 @@ class TestFeedbackStatsRoute:
 # ===========================================================================
 # feedback_pipeline helpers
 # ===========================================================================
+
 
 class TestFeedbackPipeline:
     def test_ndcg_at_k_perfect_ranking(self):
@@ -439,6 +445,7 @@ class TestFeedbackPipeline:
 # ===========================================================================
 # FeedbackRepository.feedback.insert_reranker_version
 # ===========================================================================
+
 
 class TestInsertRerankerVersion:
     """Returns the new id, or None on error — that is the documented contract.

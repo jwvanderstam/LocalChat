@@ -21,6 +21,7 @@ from tests.utils.helpers import (
 # DOCUMENT LOADING TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestDocumentLoading:
@@ -76,18 +77,11 @@ class TestDocumentLoading:
 # TEXT CHUNKING TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestTextChunking:
     """Tests for text chunking operations."""
-
-    def test_chunk_text_returns_list(self, sample_text):
-        """Should return list of chunks."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        chunks = processor.chunk_text(sample_text)
-        assert isinstance(chunks, list)
 
     def test_chunk_text_with_short_text(self):
         """Should handle text shorter than chunk size."""
@@ -152,6 +146,7 @@ class TestTextChunking:
 # EMBEDDING GENERATION TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestEmbeddingGeneration:
@@ -162,6 +157,7 @@ class TestEmbeddingGeneration:
 # ============================================================================
 # DOCUMENT INGESTION TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 @pytest.mark.rag
@@ -250,35 +246,20 @@ class TestDocumentIngestion:
         mock_ollama.generate_embeddings_batch.side_effect = lambda model, texts: [generate_mock_embedding() for _ in texts]
 
         callback = Mock()
-        success, _, _ = processor.ingest_document(sample_txt_path, progress_callback=callback)
+        processor.ingest_document(sample_txt_path, progress_callback=callback)
 
-        # Should have called callback
-        assert callback.call_count > 0
+        assert callback.call_args_list[0].args[0].startswith("Loading")
 
 
 # ============================================================================
 # RETRIEVAL TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestRetrieval:
     """Tests for context retrieval."""
-
-    @patch('src.rag.processor.db')
-    @patch('src.rag.processor.ollama_client')
-    def test_retrieve_context_returns_list(self, mock_ollama, mock_db):
-        """Should return list of results."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-        mock_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
-        mock_db.documents.search_similar.return_value = generate_mock_search_results(5)
-
-        results = processor.retrieve_context("test query", scope=ALL_WORKSPACES)
-
-        assert isinstance(results, list)
 
     @patch('src.rag.processor.db')
     @patch('src.rag.processor.ollama_client')
@@ -314,6 +295,7 @@ class TestRetrieval:
 # RE-RANKING TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestReranking:
@@ -340,6 +322,7 @@ class TestReranking:
 # ============================================================================
 # INTEGRATION TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 @pytest.mark.rag
@@ -374,30 +357,11 @@ class TestRAGIntegration:
 # EDGE CASES
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.rag
 class TestRAGEdgeCases:
     """Edge case tests for RAG operations."""
-
-    def test_chunk_text_with_unicode(self):
-        """Should handle Unicode text."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        unicode_text = "Hello ?? ?? " * 100
-        chunks = processor.chunk_text(unicode_text)
-
-        assert isinstance(chunks, list)
-
-    def test_chunk_text_with_special_characters(self):
-        """Should handle special characters."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        special_text = "Text with <tags> & symbols! @ # $ % ^ *" * 10
-        chunks = processor.chunk_text(special_text)
-
-        assert isinstance(chunks, list)
 
     @pytest.mark.parametrize("query", ["", "👍", "$$$"])
     def test_a_query_with_nothing_to_search_for_matches_nothing(self, query):

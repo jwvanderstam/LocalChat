@@ -26,19 +26,19 @@ class TestActiveModel:
     def test_set_active_model_missing_body(self, client):
         response = client.post('/api/models/active',
                                json={})
-        assert response.status_code in (400, 200, 500)
+        assert response.status_code == 400
 
     def test_set_active_model_missing_key(self, client):
         response = client.post('/api/models/active',
                                json={"not_model": "x"})
-        assert response.status_code in (400, 200, 500)
+        assert response.status_code == 400
 
     def test_set_active_model_success(self, client, app):
         with patch.object(app.state.ollama_client, 'list_models',
                           return_value=(True, [{'name': 'llama3.2', 'size': 1}])):
             response = client.post('/api/models/active',
                                    json={"model": "llama3.2"})
-            assert response.status_code in (200, 404)
+            assert response.status_code == 200
 
     def test_set_active_model_says_so_when_it_could_not_be_saved(self, client, app):
         with patch.object(app.state.ollama_client, 'list_models',
@@ -53,21 +53,21 @@ class TestActiveModel:
                           return_value=(True, [{'name': 'other-model', 'size': 1}])):
             response = client.post('/api/models/active',
                                    json={"model": "nonexistent-model"})
-            assert response.status_code in (404, 400, 200, 500)
+            assert response.status_code == 404
 
 
 class TestModelPull:
     def test_pull_model_missing_name(self, client):
         response = client.post('/api/models/pull',
                                json={})
-        assert response.status_code in (400, 200, 500)
+        assert response.status_code == 400
 
     def test_pull_model_streams_or_responds(self, client, app):
         with patch.object(app.state.ollama_client, 'pull_model',
                           return_value=iter(['{"status":"success"}'])):
             response = client.post('/api/models/pull',
                                    json={"model": "llama3.2"})
-            assert response.status_code in (200, 400)
+            assert response.status_code == 200
 
 
 class TestModelDelete:
@@ -76,7 +76,7 @@ class TestModelDelete:
         response = client.request('DELETE', '/api/models/delete',
                                   content=_json.dumps({}),
                                   headers={"Content-Type": "application/json"})
-        assert response.status_code in (400, 200, 405, 500)
+        assert response.status_code == 400
 
     def test_delete_model_success(self, client, app):
         import json as _json
@@ -85,13 +85,13 @@ class TestModelDelete:
             response = client.request('DELETE', '/api/models/delete',
                                       content=_json.dumps({"model": "old-model"}),
                                       headers={"Content-Type": "application/json"})
-            assert response.status_code in (200, 400)
+            assert response.status_code == 200
 
 
 class TestModelUnload:
     def test_unload_model_missing_name(self, client):
         response = client.post('/api/models/unload', json={})
-        assert response.status_code in (400, 200, 500)
+        assert response.status_code == 400
 
     def test_unload_model_success(self, client, app):
         with patch.object(app.state.ollama_client, 'unload_model',
@@ -116,12 +116,12 @@ class TestModelTest:
                           return_value=(True, 'OK')):
             response = client.post('/api/models/test',
                                    json={"model": "llama3.2"})
-            assert response.status_code in (200, 400)
+            assert response.status_code == 200
 
     def test_test_model_missing_name(self, client):
         response = client.post('/api/models/test',
                                json={})
-        assert response.status_code in (400, 200, 500)
+        assert response.status_code == 400
 
 
 class TestModelRoutesOllamaDown:
@@ -129,4 +129,4 @@ class TestModelRoutesOllamaDown:
         with patch.object(app.state.ollama_client, 'list_models',
                           return_value=(False, [])):
             response = client.get('/api/models')
-            assert response.status_code in (200, 503)
+            assert response.status_code == 200

@@ -671,7 +671,7 @@ class TestLogViewerRoute:
     so the route is admin-only and takes no path from the caller."""
 
     def test_unauthenticated_caller_is_refused(self, unauthenticated_client):
-        assert unauthenticated_client.get("/api/logs").status_code in (401, 403)
+        assert unauthenticated_client.get("/api/logs").status_code == 401
 
     def test_admin_gets_the_tail(self, client, tmp_path, monkeypatch):
         from src import config

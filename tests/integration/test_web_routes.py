@@ -22,7 +22,7 @@ class TestFaviconRoute:
         response = client.get('/favicon.ico')
 
         # Should return 204 No Content if not found, or 200 if exists
-        assert response.status_code in [200, 204, 404]
+        assert response.status_code == 204
 
     def test_favicon_serves_file_when_exists(self, client, tmp_path, monkeypatch):
         """Test favicon serves file when it exists."""
@@ -30,7 +30,7 @@ class TestFaviconRoute:
         response = client.get('/favicon.ico')
 
         # Either serves file or returns 204
-        assert response.status_code in [200, 204]
+        assert response.status_code == 204
 
 
 class TestIndexRoute:

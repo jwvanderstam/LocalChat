@@ -18,6 +18,7 @@ import pytest
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_async_stream_cm(lines: list[str], status_code: int = 200):
     """Build a mock async context manager for httpx.AsyncClient.stream()."""
     mock_response = Mock()
@@ -55,6 +56,7 @@ def _make_pull_cm(lines: list[str], status_code: int = 200):
 # Tests
 # ---------------------------------------------------------------------------
 
+
 class TestLongTextHandling:
     """Test handling of very long text inputs."""
 
@@ -75,21 +77,6 @@ class TestLongTextHandling:
 
             assert success is True
             assert len(embedding) == 768
-
-    def test_generate_embedding_with_empty_string(self):
-        """Test embedding with empty string edge case."""
-        from src.ollama_client import OllamaClient
-
-        client = OllamaClient(base_url="http://localhost:11434")
-
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {'embeddings': [[0.0] * 768]}
-
-        with patch.object(client._session, 'post', return_value=mock_response):
-            success, embedding = client.generate_embedding("nomic-embed-text", "")
-
-            assert isinstance(success, bool)
 
 
 class TestChatTokenLimits:
@@ -113,8 +100,7 @@ class TestChatTokenLimits:
         )]
         assert len(chunks) >= 1
 
-    async def test_generate_chat_handles_token_limit_exceeded(self):
-        """Test handling when response spans multiple chunks."""
+    async def test_an_answer_in_parts_arrives_in_parts(self):
         from src.ollama_client import OllamaClient
 
         client = OllamaClient(base_url="http://localhost:11434")
@@ -124,12 +110,10 @@ class TestChatTokenLimits:
             '{"done": true}',
         ])
         client._async_client.stream = Mock(return_value=cm)
-
         chunks = [c async for c in client.generate_chat_response(
-            model="llama3.2",
-            messages=[{"role": "user", "content": "Long question"}],
+            model="llama3.2", messages=[{"role": "user", "content": "Long question"}],
         )]
-        assert isinstance(chunks, list)
+        assert chunks == ["Part 1", " Part 2"]
 
 
 class TestModelPullProgress:
@@ -168,15 +152,12 @@ class TestStreamingEdgeCases:
     """Test streaming response edge cases (async, uses _async_client)."""
 
     async def test_streaming_with_empty_response(self):
-        """Test streaming that returns no content."""
         from src.ollama_client import OllamaClient
 
         client = OllamaClient(base_url="http://localhost:11434")
         cm, _ = _make_async_stream_cm(['{"done": true}'])
         client._async_client.stream = Mock(return_value=cm)
-
-        chunks = [c async for c in client.generate_chat_response(model="llama3.2", messages=[])]
-        assert isinstance(chunks, list)
+        assert [c async for c in client.generate_chat_response(model="llama3.2", messages=[])] == []
 
     async def test_streaming_with_malformed_json(self):
         """Test streaming with invalid JSON chunks raises an exception."""

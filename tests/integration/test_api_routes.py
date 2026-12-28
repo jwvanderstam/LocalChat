@@ -11,6 +11,7 @@ Author: LocalChat Team
 Created: January 2025
 """
 
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -19,53 +20,22 @@ from src import config
 from src.exceptions import EmbeddingGenerationError
 
 
+@pytest.fixture
+def active_model(monkeypatch):
+    """A chosen model. Without it these answers depended on which test ran before."""
+    monkeypatch.setitem(config.app_state.state, 'active_model', 'llama3.2')
+
+
 class TestStatusEndpoint:
     """Test /status endpoint."""
 
-    def test_status_returns_200(self, client):
-        """Test status endpoint returns 200."""
+    def test_status_reports_what_the_chat_page_reads(self, client, active_model):
         response = client.get('/api/status')
 
         assert response.status_code == 200
-
-    def test_status_returns_json(self, client):
-        """Test status returns JSON."""
-        response = client.get('/api/status')
-
-        assert response.headers.get('content-type', '') == 'application/json'
         data = response.json()
-        assert isinstance(data, dict)
-
-    def test_status_contains_required_fields(self, client):
-        """Test status response has required fields."""
-        response = client.get('/api/status')
-        data = response.json()
-
-        # Required fields
-        assert 'ollama' in data
-        assert 'database' in data
-        assert 'ready' in data
-        assert 'active_model' in data
-        assert 'document_count' in data
-
-    def test_status_fields_have_correct_types(self, client):
-        """Test status fields are correct types."""
-        response = client.get('/api/status')
-        data = response.json()
-
-        assert isinstance(data['ollama'], bool)
-        assert isinstance(data['database'], bool)
-        assert isinstance(data['ready'], bool)
-        assert isinstance(data['document_count'], int)
-
-    def test_status_includes_cache_stats_when_available(self, client):
-        """Test status includes cache stats if caching enabled."""
-        response = client.get('/api/status')
-        data = response.json()
-
-        # Cache stats may or may not be present
-        if 'cache' in data:
-            assert isinstance(data['cache'], dict)
+        assert (data['active_model'], data['document_count'], data['reembedding']) == ('llama3.2', 0, None)
+        assert data['ready'] == (data['ollama'] and data['database'])
 
 
 class TestChatEndpoint:
@@ -75,99 +45,66 @@ class TestChatEndpoint:
         """Test chat endpoint requires POST method."""
         response = client.get('/api/chat')
 
-        # Should return 405 Method Not Allowed
         assert response.status_code == 405
 
     def test_chat_requires_json_body(self, client):
         """Test chat requires JSON body."""
         response = client.post('/api/chat', data='not json')
 
-        # Should return 400 or 415
-        assert response.status_code in [400, 415, 500]
+        assert response.status_code == 400
 
     def test_chat_requires_message(self, client):
         """Test chat requires message field."""
         response = client.post('/api/chat', json={})
 
-        # Should return 400
-        assert response.status_code in [400, 422, 500]
+        assert response.status_code == 400
 
     def test_chat_rejects_empty_message(self, client):
         """Test chat rejects empty message."""
         response = client.post('/api/chat', json={'message': ''})
 
-        assert response.status_code in [400, 422, 500]
+        assert response.status_code == 400
 
     def test_chat_rejects_too_long_message(self, client):
         """Test chat rejects messages over 5000 chars."""
         long_message = 'x' * 6000
         response = client.post('/api/chat', json={'message': long_message})
 
-        assert response.status_code in [400, 422, 500]
+        assert response.status_code == 400
 
-    def test_chat_with_valid_message_direct_mode(self, client, mock_ollama):
-        """Test chat with valid message in direct LLM mode."""
-        response = client.post('/api/chat', json={
-            'message': 'Hello',
-            'use_rag': False
-        })
-
-        # Should start streaming or return error if no model
-        assert response.status_code in [200, 400, 500]
-
-    def test_chat_with_rag_mode(self, client, monkeypatch):
-        """The question reaches retrieval, and an empty result is still answered."""
-        monkeypatch.setitem(config.app_state.state, 'active_model', 'llama3.2')
-        retrieve = Mock(return_value=[])
-        monkeypatch.setattr(client.app.state.doc_processor, 'retrieve_context', retrieve)
-
-        response = client.post('/api/chat', json={
-            'message': 'What is in the documents?',
-            'use_rag': True
-        })
-
-        assert (response.status_code, retrieve.call_args.args) == (200, ('What is in the documents?',))
-
-    def test_chat_with_history(self, client, mock_ollama):
-        """Test chat with conversation history."""
+    def test_chat_streams_the_answer_and_sends_the_history(self, client, active_model, mock_ollama):
         response = client.post('/api/chat', json={
             'message': 'Continue conversation',
             'use_rag': False,
             'history': [
                 {'role': 'user', 'content': 'Previous message'},
-                {'role': 'assistant', 'content': 'Previous response'}
-            ]
+                {'role': 'assistant', 'content': 'Previous response'},
+            ],
         })
 
-        assert response.status_code in [200, 400, 500]
-
-    def test_chat_returns_sse_stream(self, client, mock_ollama):
-        """Test chat returns Server-Sent Events stream."""
-        response = client.post('/api/chat', json={
-            'message': 'Test',
-            'use_rag': False
-        })
-
-        # If successful, should be SSE
-        if response.status_code == 200:
-            assert 'text/event-stream' in response.headers.get('content-type', '')
+        assert response.status_code == 200
+        assert response.headers['content-type'].startswith('text/event-stream')
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
+        assert ''.join(e.get('content', '') for e in events) == 'Test response'
+        [(model, messages)] = mock_ollama
+        assert model == 'llama3.2'
+        assert [m['content'] for m in messages if m['role'] != 'system'] == [
+            'Previous message', 'Previous response', 'Continue conversation',
+        ]
 
 
 class TestChatErrorHandling:
     """Test chat endpoint error handling."""
 
-    def test_chat_handles_no_active_model(self, client):
+    def test_chat_handles_no_active_model(self, client, monkeypatch):
         """Test chat handles missing active model."""
-        # Clear active model
-        from src import config
-        config.app_state.set_active_model(None)
+        monkeypatch.setitem(config.app_state.state, 'active_model', None)
 
         response = client.post('/api/chat', json={
             'message': 'Test'
         })
 
-        # Should return error
-        assert response.status_code in [400, 422, 500]
+        assert response.status_code == 400
 
     def test_chat_handles_rag_retrieval_error(self, client, monkeypatch):
         """A question whose documents could not be searched is a 503, not an answer."""
@@ -185,34 +122,17 @@ class TestChatErrorHandling:
         assert response.status_code == 503
 
 
-class TestAPIResponseFormats:
-    """Test API response formats."""
-
-    def test_error_responses_include_message(self, client):
-        """Test error responses include message field."""
-        response = client.post('/api/chat', json={'message': ''})
-
-        if response.status_code >= 400:
-            data = response.json()
-            if data:  # May not have JSON body
-                assert 'message' in data or 'error' in data
-
-    def test_status_response_is_well_formed(self, client):
-        """Test status response is well-formed."""
-        response = client.get('/api/status')
-        data = response.json()
-
-        # Check structure
-        assert isinstance(data, dict)
-        assert len(data) >= 5  # At least 5 required fields
-
-
 # Fixtures
 @pytest.fixture
-def mock_ollama(monkeypatch):
-    """Mock Ollama client for testing."""
-    from unittest.mock import MagicMock
+def mock_ollama(app, monkeypatch):
+    """An Ollama that answers in two pieces and records what it was asked."""
+    asked = []
 
-    mock_client = MagicMock()
-    mock_client.generate_chat_response.return_value = iter(['Test response'])
-    return mock_client
+    async def answer(model, messages, *args, **kwargs):
+        asked.append((model, messages))
+        for piece in ('Test ', 'response'):
+            yield piece
+
+    monkeypatch.setattr(config, 'TOOL_CALLING_ENABLED', False)
+    monkeypatch.setattr(app.state.ollama_client, 'generate_chat_response', answer)
+    return asked

@@ -426,5 +426,5 @@ class TestClearRetiresWithinOneWorkspace:
 
         client = _client(router, "/api/documents", "owner")
         resp = client.delete("/api/documents/purge-all", headers=_auth())
-        assert resp.status_code in (401, 403)
+        assert resp.status_code == 403
         assert not client.app.state.db.documents.purge_all.called

@@ -89,16 +89,10 @@ class TestSanitizeQuery:
 
 class TestSanitizeModelName:
     def test_valid_model_name_passes(self):
-        result = sanitize_model_name("llama3.2")
-        assert "llama3.2" in result
+        assert sanitize_model_name("llama3.2") == "llama3.2"
 
     def test_strips_whitespace(self):
-        result = sanitize_model_name("  llama3  ")
-        assert result == result.strip()
-
-    def test_empty_returns_empty_or_default(self):
-        result = sanitize_model_name("")
-        assert result == "" or result is not None
+        assert sanitize_model_name("  llama3  ") == "llama3"
 
     def test_removes_path_separator(self):
         result = sanitize_model_name("../../model")

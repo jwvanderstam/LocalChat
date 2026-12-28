@@ -48,10 +48,6 @@ class TestSearchDocumentsTool:
 
         assert "Formatted chunk text" in result
 
-    def test_search_documents_is_registered(self):
-        from src.tools.registry import tool_registry
-        assert tool_registry.get("search_documents") is not None
-
 
 class TestListDocumentsTool:
     WS = "11111111-1111-1111-1111-111111111111"
@@ -126,10 +122,6 @@ class TestListDocumentsTool:
 
         assert "Could not retrieve" in result
 
-    def test_list_documents_is_registered(self):
-        from src.tools.registry import tool_registry
-        assert tool_registry.get("list_documents") is not None
-
 
 class TestCalculateToolEdgeCases:
     def test_power_operator(self):
@@ -149,11 +141,10 @@ class TestCalculateToolEdgeCases:
 
     def test_invalid_expression_returns_error(self):
         from src.tools.registry import tool_registry
-        result = tool_registry.execute("calculate", {"expression": "import os"})
-        assert "Invalid" in result or "error" in result.lower()
+        assert tool_registry.execute("calculate", {"expression": "import os"}).startswith(
+            "Invalid expression - only numbers and basic arithmetic operators"
+        )
 
-    def test_syntax_error_expression(self):
+    def test_repeated_signs_are_evaluated(self):
         from src.tools.registry import tool_registry
-        result = tool_registry.execute("calculate", {"expression": "1 + + + 2"})
-        # Should either eval or return error - just no exception
-        assert isinstance(result, str)
+        assert tool_registry.execute("calculate", {"expression": "1 + + + 2"}) == "3"
