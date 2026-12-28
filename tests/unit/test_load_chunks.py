@@ -60,7 +60,7 @@ def _text(content: str) -> Callable[[Path], None]:
 
 # has_text: whether the type has one text, which the language and the preview are read from.
 @pytest.mark.parametrize(("extension", "write", "doc_type", "version", "has_text"), [
-    (".pdf", _pdf, DocType.PDF, "pdf-v1", False),
+    (".pdf", _pdf, DocType.PDF, "pdf-v2", False),
     (".docx", _docx, DocType.DOCX, "docx-v1", True),
     (".txt", _text(_TEXT), DocType.TXT, "text-v1", True),
     (".MD", _text(_TEXT), DocType.MD, "text-v1", True),

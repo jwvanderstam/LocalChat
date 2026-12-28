@@ -137,17 +137,14 @@ class TestDocumentLoading:
 
     @patch('src.rag.loaders.PDF_AVAILABLE', True)
     @patch('src.rag.loaders._pypdf')
-    def test_load_pdf_with_pages_falls_back_to_pypdf_when_no_pdfplumber(self, mock_pypdf2, temp_file):
-        """When pdfplumber isn't installed, load_pdf_pages must fall back to
-        pypdf's page-by-page extraction (_load_pages_pypdf2)."""
+    def test_load_pdf_pages_returns_the_text_of_each_page(self, mock_pypdf2, temp_file):
         mock_page = Mock()
         mock_page.extract_text.return_value = "Page content"
         mock_reader = Mock()
         mock_reader.pages = [mock_page]
         mock_pypdf2.PdfReader.return_value = mock_reader
 
-        with patch.object(Loader, '_try_pdfplumber_import', return_value=None):
-            success, pages = Loader().load_pdf_pages(temp_file)
+        success, pages = Loader().load_pdf_pages(temp_file)
 
         assert success is True
         assert len(pages) == 1
@@ -194,6 +191,7 @@ class TestDocumentLoading:
         mock_doc = Mock()
         mock_doc.paragraphs = [mock_para1, mock_para2]
         mock_doc.tables = []
+        mock_doc.styles = []
 
         mock_docx.return_value = mock_doc
 
@@ -308,11 +306,6 @@ class TestTextChunking:
         assert len(chunks) > 10  # Should create many chunks
         assert all(len(chunk) <= 1000 for chunk in chunks)  # Reasonable max
 
-    def test_chunk_text_with_tables(self):
-        """A table that fits is kept in one chunk."""
-        table = "[Table 1 on page 1]\nHeader1 | Header2 | Header3\nValue1 | Value2 | Value3\nValue4 | Value5 | Value6"
-        chunks = Chunker().chunk_text(f"{table}\n\nThis is regular text after the table.", chunk_size=200, overlap=20)
-        assert any("Header1" in chunk and "Value6" in chunk for chunk in chunks)
 
 
 # ============================================================================

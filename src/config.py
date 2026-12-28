@@ -336,10 +336,6 @@ CHUNK_SEPARATORS: list[str] = [
     ''             # Character-level (last resort)
 ]
 
-# Table-specific settings - Keep tables intact
-TABLE_CHUNK_SIZE: int = 3000       # Even larger to keep more tables intact
-KEEP_TABLES_INTACT: bool = True    # Always try to keep tables together
-
 # Retrieval Configuration - OPTIMIZED FOR SYNTHESIS
 TOP_K_RESULTS: int = int(os.environ.get("TOP_K_RESULTS", "30"))  # Wider candidate pool for reranker
 MIN_SIMILARITY_THRESHOLD: float = 0.30       # Slightly higher for quality
@@ -377,6 +373,9 @@ DIVERSITY_THRESHOLD: float = 0.70            # Jaccard similarity threshold — 
                                              # domain docs that share terminology across chapters
 
 # Processing Configuration
+# A longer document is refused: each chunk is held in memory with its vector until the
+# whole document is stored.
+MAX_DOCUMENT_CHUNKS: int = 10_000
 BATCH_SIZE: int = 512                        # Embeddings batch size
 # Concurrent sub-batches sent to Ollama during embedding. Ollama serialises
 # GPU work internally, so >2 gives diminishing returns and risks starving
@@ -503,7 +502,7 @@ MAX_CONTENT_LENGTH: int = int(os.environ.get('MAX_CONTENT_LENGTH', str(16 * 1024
 # An Office file is a zip, and MAX_CONTENT_LENGTH bounds only the compressed bytes.
 # These bound what it unpacks to before a loader opens it. Ordinary Office
 # XML compresses about 10-30x; a zip bomb reaches 1000x and more.
-OOXML_MAX_UNCOMPRESSED_BYTES: int = 200 * 1024 * 1024
+OOXML_MAX_UNCOMPRESSED_BYTES: int = 50 * 1024 * 1024
 OOXML_MAX_COMPRESSION_RATIO: int = 200
 
 # Directories the local_folder connector may be pointed at. Empty — the default —

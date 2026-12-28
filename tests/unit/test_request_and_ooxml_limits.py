@@ -37,7 +37,7 @@ def _client() -> TestClient:
         return {"length": len(await request.body())}
 
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=_LIMIT,
-                       exempt_paths=frozenset({"/api/documents/upload"}))
+                       path_limits={"/api/documents/upload": 1000})
     return TestClient(app)
 
 
@@ -59,9 +59,13 @@ class TestTheRequestBodyCap:
         resp = _client().post("/api/echo", content=chunks())
         assert (resp.status_code, resp.json()) == (413, _REFUSAL)
 
-    def test_the_upload_route_keeps_its_own_per_file_cap_instead(self):
+    def test_the_upload_route_has_its_own_larger_ceiling(self):
         resp = _client().post("/api/documents/upload", content=b"x" * (_LIMIT * 3))
         assert (resp.status_code, resp.json()) == (200, {"length": _LIMIT * 3})
+
+    def test_an_upload_over_its_own_ceiling_is_refused(self):
+        resp = _client().post("/api/documents/upload", content=b"x" * 1001)
+        assert resp.status_code == 413
 
     def test_the_application_answers_a_chunked_body_over_the_limit_with_a_413(self, monkeypatch):
         from src.app_fastapi import create_app
@@ -73,13 +77,13 @@ class TestTheRequestBodyCap:
         assert response.status_code == 413
         assert response.headers["x-content-type-options"] == "nosniff"
 
-    def test_the_application_mounts_it_at_max_content_length_exempting_only_upload(self):
+    def test_the_application_allows_an_upload_ten_files_worth_and_others_one(self):
         os.environ.setdefault("APP_ENV", "development")
         from src.app_fastapi import create_app
 
         mounted = [m for m in create_app().user_middleware if m.cls is BodySizeLimitMiddleware]
-        assert [(m.kwargs["max_bytes"], m.kwargs["exempt_paths"]) for m in mounted] == [
-            (config.MAX_CONTENT_LENGTH, frozenset({"/api/documents/upload"}))]
+        assert [(m.kwargs["max_bytes"], m.kwargs["path_limits"]) for m in mounted] == [
+            (config.MAX_CONTENT_LENGTH, {"/api/documents/upload": 10 * config.MAX_CONTENT_LENGTH})]
 
 
 def _ooxml(tmp_path, name: str, parts: dict[str, bytes]) -> str:
@@ -133,8 +137,24 @@ class TestTheOfficeFileBounds:
             False, "File has a part compressed more than 200x, which ordinary documents never are")
 
 
+def _understated(path, method=zipfile.ZIP_DEFLATED) -> str:
+    """A .docx whose one part claims 1,000 bytes and unpacks to 4 MB."""
+    with zipfile.ZipFile(path, "w", method) as archive:
+        archive.writestr("word/document.xml", b"\0" * (4 * 1024 * 1024))
+    data = bytearray(path.read_bytes())
+    central = data.rfind(b"PK\x01\x02")
+    data[central + 24:central + 28] = (1000).to_bytes(4, "little")
+    path.write_bytes(bytes(data))
+    return str(path)
+
+
 @pytest.mark.unit
-class TestAPartIsUnpackedInPieces:
+class TestADeclaredSizeIsNotBelieved:
+    def test_a_part_larger_than_it_declares_is_refused(self, tmp_path):
+        ok, reason = check_ooxml_bounds(_understated(tmp_path / "a.docx"))
+        assert not ok
+        assert "larger than it declares" in reason
+
     def test_a_method_that_cannot_be_unpacked_in_bounded_pieces_is_refused(self, tmp_path):
         path = tmp_path / "a.docx"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_BZIP2) as archive:

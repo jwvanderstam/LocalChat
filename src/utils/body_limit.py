@@ -1,9 +1,9 @@
 """A ceiling on how many bytes a request body may carry.
 
 Every JSON route reads its body whole with ``await request.json()``, so a large enough
-body would exhaust memory. The upload route is exempt: it may carry several
-files, each held to ``MAX_CONTENT_LENGTH`` while it streams to disk, so a total cap
-equal to one file's limit would refuse a legitimate multi-file upload.
+body would exhaust memory. The upload route has its own, larger ceiling: it may carry
+several files, each held to ``MAX_CONTENT_LENGTH``, and they are all received before
+the first is looked at.
 """
 
 from __future__ import annotations
@@ -31,18 +31,19 @@ class BodySizeLimitMiddleware:
     or send chunked with no length at all.
     """
 
-    def __init__(self, app: ASGIApp, max_bytes: int, exempt_paths: frozenset[str]) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, path_limits: dict[str, int]) -> None:
         self.app = app
         self.max_bytes = max_bytes
-        self.exempt_paths = exempt_paths
+        self.path_limits = path_limits
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"] in self.exempt_paths:
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
-        if self._declared_length(scope) > self.max_bytes:
-            await self._refuse(scope, receive, send)
+        max_bytes = self.path_limits.get(scope["path"], self.max_bytes)
+        if self._declared_length(scope) > max_bytes:
+            await self._refuse(scope, receive, send, max_bytes)
             return
 
         received = 0
@@ -53,7 +54,7 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > max_bytes:
                     raise _BodyTooLarge
             return message
 
@@ -68,7 +69,7 @@ class BodySizeLimitMiddleware:
         except _BodyTooLarge:
             if started:
                 raise
-            await self._refuse(scope, receive, send)
+            await self._refuse(scope, receive, send, max_bytes)
 
     @staticmethod
     def _declared_length(scope: Scope) -> int:
@@ -80,9 +81,9 @@ class BodySizeLimitMiddleware:
                     return 0  # malformed: the server's own parser refuses it
         return 0
 
-    async def _refuse(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def _refuse(self, scope: Scope, receive: Receive, send: Send, max_bytes: int) -> None:
         response = JSONResponse(
-            {"success": False, "message": f"Request body larger than {self.max_bytes} bytes"},
+            {"success": False, "message": f"Request body larger than {max_bytes} bytes"},
             status_code=413,
         )
         await response(scope, receive, send)

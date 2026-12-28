@@ -163,6 +163,9 @@ class DocumentProcessor:
 
         file_hash = _compute_file_hash(file_path)
         exists, current = self._db.documents.exists(filename, workspace_id)
+        # A connector picks a name nothing holds, but an upload can take it before this runs.
+        if exists and source_id and not current.get('source_id'):
+            raise CannotIngest(f"'{filename}' was uploaded by a user; a connector does not replace it")
         # A document without chunks is one whose ingest died half-way: its hash matches, and
         # skipping it would leave it empty for good.
         if exists and current.get('content_hash') == file_hash and current.get('chunk_count', 0) > 0:
@@ -239,7 +242,9 @@ class DocumentProcessor:
                 # The row keeps its id, so that citations of it stay valid.
                 doc_id = replaces
                 self._db.documents.retire_chunks(doc_id, conn=conn, scope=scope)
-                self._db.documents.update(doc_id, conn=conn, scope=scope, **row)
+                if not self._db.documents.update(doc_id, conn=conn, scope=scope, **row):
+                    # Raised inside the transaction, so the retired chunks come back.
+                    raise CannotIngest(f"'{filename}' was uploaded by a user while it was being read")
             for chunk in chunks:
                 chunk['doc_id'] = doc_id
             self._db.documents.insert_chunks(chunks, conn=conn, scope=scope)

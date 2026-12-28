@@ -282,7 +282,7 @@ class TestWebhookConnector:
 
     def test_poll_empty(self):
         c = self._make()
-        assert c.poll() == []
+        assert list(c.poll()) == []
 
     def test_push_event_valid_added(self):
         c = self._make()
@@ -293,7 +293,7 @@ class TestWebhookConnector:
             "fetch_url": "https://example.com/report.pdf",
         })
         assert errors == []
-        events = c.poll()
+        events = list(c.poll())
         assert len(events) == 1
         assert events[0].event_type == EventType.ADDED
         assert events[0].source.filename == "report.pdf"
@@ -305,7 +305,7 @@ class TestWebhookConnector:
             "source_id": "doc-456",
         })
         assert errors == []
-        events = c.poll()
+        events = list(c.poll())
         assert events[0].event_type == EventType.DELETED
 
     def test_push_event_missing_source_id(self):
@@ -331,9 +331,9 @@ class TestWebhookConnector:
                 "source_id": f"doc-{i}",
                 "fetch_url": "https://x.com",
             })
-        events = c.poll()
+        events = list(c.poll())
         assert len(events) == 3
-        assert c.poll() == []  # drained
+        assert list(c.poll()) == []  # drained
 
     def test_fetch_goes_through_safe_fetch(self):
         """It used to call urlopen directly, past a hostname-string check (audit M4)."""
@@ -499,6 +499,7 @@ class TestSyncWorker:
         w._db.connectors.interval.return_value = 0
         connector = MagicMock(connector_id="c-1")
         connector.poll.return_value = []
+        connector.has_pending.return_value = False
         w._sync_one(connector)
         assert (connector.poll.call_count, w._is_due(connector)) == (1, False)
 
@@ -561,9 +562,8 @@ class TestSyncWorker:
         mock_processor = MagicMock()
         w = self._make_worker(processor=mock_processor)
         connector = MagicMock()
-        # Return more than _MAX_FILE_MB megabytes
-        from src.connectors.worker import _MAX_FILE_MB
-        connector.fetch.return_value = b"x" * (_MAX_FILE_MB * 1024 * 1024 + 1)
+        from src.connectors.base import MAX_FILE_BYTES
+        connector.fetch.return_value = b"x" * (MAX_FILE_BYTES + 1)
         source = DocumentSource(source_id="huge.pdf", filename="huge.pdf")
         event = DocumentEvent(EventType.ADDED, source)
         w._handle_event(connector, event, {"added": 0, "updated": 0, "deleted": 0})
@@ -579,3 +579,29 @@ class TestSyncWorker:
         # Should not raise
         w._handle_event(connector, event, {"added": 0, "updated": 0, "deleted": 0})
         mock_processor.ingest_document.assert_not_called()
+
+
+class TestManualSync:
+
+    def test_a_requested_sync_is_due_at_once_and_only_once(self):
+        w = SyncWorker(MagicMock(), MagicMock(), MagicMock())
+        w._db.connectors.remove_abandoned.return_value = []
+        w._db.connectors.interval.return_value = 900
+        connector = MagicMock(connector_id="c-1")
+        connector.poll.return_value = []
+        connector.has_pending.return_value = False
+        w._sync_one(connector)
+        w.request_sync("c-1")
+        due = w._is_due(connector)
+        w._sync_one(connector)
+        assert (due, w._is_due(connector)) == (True, False)
+
+    def test_a_connector_with_events_left_over_is_due_again_at_once(self):
+        w = SyncWorker(MagicMock(), MagicMock(), MagicMock())
+        w._db.connectors.remove_abandoned.return_value = []
+        w._db.connectors.interval.return_value = 900
+        connector = MagicMock(connector_id="c-1")
+        connector.poll.return_value = []
+        connector.has_pending.return_value = True
+        w._sync_one(connector)
+        assert w._is_due(connector) is True

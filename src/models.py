@@ -428,12 +428,12 @@ class UpdateConnectorRequest(BaseModel):
 class WebhookEventRequest(BaseModel):
     """Body of a webhook delivery. The connector says which fields its event type needs."""
 
-    event_type: str | None = None
-    source_id: str | None = None
-    filename: str | None = None
-    content_type: str | None = None
-    fetch_url: str | None = None
-    metadata: dict[str, Any] | None = None  # Any: the sender's own, stored as it came
+    # Bounded because an accepted event waits in memory for the next sync.
+    event_type: str | None = Field(None, max_length=20)
+    source_id: str | None = Field(None, max_length=1000)
+    filename: str | None = Field(None, max_length=255)
+    content_type: str | None = Field(None, max_length=255)
+    fetch_url: str | None = Field(None, max_length=4000)
 
 
 class RetrievalTestRequest(BaseModel):

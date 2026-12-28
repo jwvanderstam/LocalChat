@@ -118,7 +118,7 @@ class DocumentsRepository:
         *,
         source_id: str | None,
         scope: Scope,
-    ) -> None:
+    ) -> bool:
         """Update an existing document's content in place — used when re-ingesting
         a changed file under the same filename. The document id is preserved so
         citations that reference it stay valid; only the chunks underneath are
@@ -127,31 +127,33 @@ class DocumentsRepository:
         ``source_id`` is the connector the new content came from; None makes the document
         an upload, which no connector may replace or retire.
 
-        Pass ``conn`` to run as part of a caller-owned transaction.
+        False, with nothing changed, when a connector writes to a document that has meanwhile
+        become an upload. Pass ``conn`` to run as part of a caller-owned transaction.
         """
         content = content.replace('\x00', '')
 
-        def _update(cursor: Any) -> None:
+        def _update(cursor: Any) -> bool:
             cursor.execute(
                 "UPDATE documents SET content = %s, metadata = %s, content_hash = %s,"
-                " doc_type = %s, chunker_version = %s, language = %s, source_id = %s WHERE id = %s",
+                " doc_type = %s, chunker_version = %s, language = %s, source_id = %s WHERE id = %s"
+                " AND (%s::text IS NULL OR source_id IS NOT NULL)",
                 (content, Jsonb(metadata or {}), content_hash, doc_type, chunker_version, language,
-                 source_id, doc_id),
+                 source_id, doc_id, source_id),
             )
+            return bool(cursor.rowcount)
 
         if conn is not None:
             with conn.cursor() as cursor:
-                _update(cursor)
-            logger.info(f"Document {doc_id} updated in place")
-            return
+                return _update(cursor)
 
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot update document: Database is not connected")
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cursor:
-                _update(cursor)
+                updated = _update(cursor)
             conn.commit()
         logger.info(f"Document {doc_id} updated in place")
+        return updated
 
     def retire_chunks(
         self,
@@ -683,7 +685,7 @@ class DocumentsRepository:
         filename: str,
         workspace_id: str | None = None,
     ) -> tuple[bool, dict[str, Any]]:
-        """Return ``(exists, doc_info)``; doc_info has id, created_at, chunk_count, content_hash.
+        """Return ``(exists, doc_info)``; doc_info has id, created_at, chunk_count, content_hash, source_id.
 
         Scoped to ``workspace_id`` — filename uniqueness is per-workspace, not
         global. ``IS NOT DISTINCT FROM`` matches NULL-workspace_id documents
@@ -698,13 +700,13 @@ class DocumentsRepository:
         with self._db.get_connection(scope=workspace_id or ALL_WORKSPACES) as conn:
             with conn.cursor() as cursor:
                 cursor.execute("""
-                    SELECT d.id, d.created_at, COUNT(dc.id) AS chunk_count, d.content_hash
+                    SELECT d.id, d.created_at, COUNT(dc.id) AS chunk_count, d.content_hash, d.source_id
                     FROM documents d
                     LEFT JOIN document_chunks dc ON d.id = dc.document_id AND dc.deleted_at IS NULL
                     WHERE d.filename = %s AND d.deleted_at IS NULL
                       AND d.workspace_id IS NOT DISTINCT FROM %s
                       AND d.contributed_at IS NULL
-                    GROUP BY d.id, d.created_at, d.content_hash
+                    GROUP BY d.id, d.created_at, d.content_hash, d.source_id
                 """, (filename, workspace_id))
                 row = cursor.fetchone()
                 if row:
@@ -713,6 +715,7 @@ class DocumentsRepository:
                         'created_at': row[1].isoformat() if row[1] else None,
                         'chunk_count': row[2],
                         'content_hash': row[3],
+                        'source_id': row[4],
                     }
                     logger.debug(f"Document exists: {filename} (ID: {row[0]})")
                     return True, doc_info

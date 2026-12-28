@@ -244,9 +244,7 @@ DB_POOL_MAX_CONN = 10
 #### Processing Configuration
 ```python
 BATCH_SIZE = 512             # Embeddings batch size (512 chunks per call)
-
-# Table Extraction
-KEEP_TABLES_INTACT = True     # Don't split tables across chunks
+MAX_DOCUMENT_CHUNKS = 10_000  # A longer document is refused
 ```
 
 ---

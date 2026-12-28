@@ -22,7 +22,7 @@ logger = get_logger(__name__)
 # still publish into the connector's workspace as an editor or owner. A deactivated account
 # can come back, so ``interval`` pauses its connectors instead.
 _CREATOR_LOST_ACCESS = """
-    c.deleted_at IS NULL AND c.created_by IS NOT NULL AND NOT EXISTS (
+    c.deleted_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM users u
         LEFT JOIN workspace_members wm
                ON wm.user_id = u.id AND wm.workspace_id = c.workspace_id
@@ -234,7 +234,7 @@ class ConnectorsRepository:
         A connector publishes on its creator's authority, so it goes with the account or
         the right to publish. Its sync log cascades. Its documents stay and keep its id,
         by which ``find_document`` knows them when the connection is made again. A
-        connector older than ``created_by`` names nobody to check.
+        connector older than ``created_by`` names nobody with that authority, and goes too.
         """
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot check connector creators: DB not connected")

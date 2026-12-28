@@ -1,11 +1,16 @@
 """How each type of document becomes chunks: one row per type, one path through them."""
 
+import ctypes
+import gc
+import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from .. import config
 from .chunking import Chunker
 from .loaders import Loader
 
@@ -62,7 +67,7 @@ class _Recipe(NamedTuple):
 
 
 _RECIPES: dict[DocType, _Recipe] = {
-    DocType.PDF:         _Recipe(Loader.load_pdf_pages,  Chunker.chunk_pages_with_metadata, "pdf-v1"),
+    DocType.PDF:         _Recipe(Loader.load_pdf_pages,  Chunker.chunk_pages_with_metadata, "pdf-v2"),
     DocType.DOCX:        _Recipe(Loader.load_docx_file,  _chunk_plain,                "docx-v1", 10),
     DocType.TXT:         _Recipe(Loader.load_text_file,  _chunk_plain,                "text-v1", 10),
     DocType.MD:          _Recipe(Loader.load_text_file,  _chunk_plain,                "text-v1", 10),
@@ -88,8 +93,30 @@ class LoadedDocument:
     chunker_version: str
 
 
+# Reading one document can take over a gigabyte, so several at once exceed the container.
+_READING = threading.Lock()
+
+
+def _give_back_memory() -> None:
+    """Return what the last read freed: glibc otherwise keeps it with the thread that read."""
+    gc.collect()
+    if sys.platform == "linux" and (trim := getattr(ctypes.CDLL(None), "malloc_trim", None)):
+        trim(0)
+
+
 def load_chunks(file_path: str, progress: Progress | None = None) -> LoadedDocument:
-    """Load a document and split it the way its type asks for."""
+    """Load a document and split it the way its type asks for, one document at a time."""
+    # An image takes little memory and waits minutes on the vision model, so it does not queue.
+    if _TYPE_BY_EXTENSION.get(Path(file_path).suffix.lower()) is DocType.IMAGE:
+        return _load(file_path, progress)
+    with _READING:
+        try:
+            return _load(file_path, progress)
+        finally:
+            _give_back_memory()
+
+
+def _load(file_path: str, progress: Progress | None) -> LoadedDocument:
     path = Path(file_path)
     doc_type = _TYPE_BY_EXTENSION.get(path.suffix.lower())
     if doc_type is None:
@@ -110,4 +137,8 @@ def load_chunks(file_path: str, progress: Progress | None = None) -> LoadedDocum
     chunks = recipe.chunk(Chunker(), content)
     if not chunks:
         raise CannotIngest(f"No chunks generated from {path.name}")
+    if len(chunks) > config.MAX_DOCUMENT_CHUNKS:
+        raise CannotIngest(
+            f"{path.name} is too long: {len(chunks)} chunks, the limit is {config.MAX_DOCUMENT_CHUNKS}"
+        )
     return LoadedDocument(chunks, text, doc_type, recipe.version)

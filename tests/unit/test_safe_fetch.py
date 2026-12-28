@@ -219,7 +219,22 @@ class TestTheWebhookSecretIsMandatory:
 
 @pytest.mark.unit
 class TestTheHostCheckedIsTheHostConnectedTo:
-    """The name resolved is the name the request will carry."""
+    """Two URL parsers can read two hosts from one string."""
+
+    @pytest.mark.parametrize("url", [
+        "http://127.0.0.1:8080\\@public.example/",
+        "https://10.0.0.5\\@public.example/doc",
+    ])
+    def test_the_host_the_request_would_use_is_the_one_judged(self, url):
+        def answer(host, port, *args, **kwargs):
+            address = "93.184.216.34" if host == "public.example" else host
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+        session = MagicMock()
+        with patch("src.utils.safe_fetch.socket.getaddrinfo", side_effect=answer):
+            with pytest.raises(UnsafeUrlError, match="non-public"):
+                safe_fetch(url, session=session)
+        session.get.assert_not_called()
 
     def test_an_international_name_is_resolved_in_the_form_it_is_requested_in(self):
         with _resolves_to("93.184.216.34") as resolve:
