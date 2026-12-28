@@ -43,7 +43,6 @@ def _clear_probe_cache():
 def _app(*, boot_ok=True, query=None):
     app = MagicMock()
     app.startup_status = {"database": boot_ok, "ollama": False}
-    app.embedding_cache = None
     app.ollama_client = MagicMock()
     app.ollama_client.check_connection.side_effect = OSError("no ollama")
 

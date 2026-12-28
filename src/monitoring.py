@@ -332,8 +332,6 @@ def compute_health_status(app: State) -> tuple[str, int, dict[str, Any]]:
         checks['ollama'] = {'status': _status(ollama_up), 'healthy': ollama_up}
         if not ollama_up:
             checks['ollama']['message'] = 'Ollama unavailable - direct LLM mode disabled'
-    if getattr(app, 'embedding_cache', None) is not None:
-        checks['cache'] = {'status': 'up', 'healthy': True, 'stats': app.embedding_cache.get_stats().to_dict()}
     if overall_healthy:
         return 'healthy', 200, checks
     if checks.get('database', {}).get('healthy', False):

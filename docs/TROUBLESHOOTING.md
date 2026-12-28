@@ -156,24 +156,19 @@ If there is no row at all, check that `PG_DB` names the database you are looking
 
 ## Redis
 
-### The app will not start: "Redis cache unavailable and REDIS_STRICT=true"
+### The app will not start: "Redis is switched on but unavailable"
 
-**Cause:** Redis is enabled but unreachable, and `REDIS_STRICT` (default `true`) makes that
-fatal rather than silently falling back to in-process memory. The shipped
-`docker-compose.yml` sets `REDIS_ENABLED=true` for the app, so in the Docker stack this
-means the `redis` service is down or misaddressed.
+**Cause:** `REDIS_ENABLED` is `true`, no Redis answers, and `REDIS_STRICT` (default `true`) makes
+that fatal rather than silently counting in memory.
 
-**Fix:** start it (`docker compose up -d redis`) and check `REDIS_HOST`/`REDIS_PORT` — in
-Docker those come from the compose file, not `.env`. On a dev box that runs without Redis,
-set `REDIS_ENABLED=false`, or `REDIS_STRICT=false` to allow the memory fallback.
+**Fix:** in Docker, check `docker compose logs redis`, or [leave Redis out](CONFIGURATION.md#redis).
+Outside Docker, check `REDIS_HOST` and `REDIS_PORT`, or set `REDIS_ENABLED=false`.
 
-### Cache or rate limits do not survive a restart
+### Rate limits start over at a restart
 
-**Cause:** Redis is not enabled. `REDIS_ENABLED` defaults to `false` outside the compose
-stack — setting `REDIS_HOST` alone does not turn it on — and then both the cache and the
-rate-limit counters live in process memory.
+**Cause:** Redis is off, which is the default outside Docker, so the counts live in the app's memory.
 
-**Fix:** `REDIS_ENABLED=true`, with `REDIS_HOST`/`REDIS_PORT` pointing at a running Redis.
+**Fix:** [switch Redis on](CONFIGURATION.md#redis).
 
 ---
 

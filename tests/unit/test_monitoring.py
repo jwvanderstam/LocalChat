@@ -26,7 +26,6 @@ def monitoring_app():
     app = route_app()
     app.add_middleware(MetricsMiddleware)
     app.state.startup_status = {"database": True, "ollama": True}
-    app.state.embedding_cache = None
 
     @app.get("/api/health")
     def health(request: Request) -> JSONResponse:
@@ -504,7 +503,6 @@ class TestComputeHealthStatus:
 
         app = Mock()
         app.startup_status = {'database': True, 'ollama': True}
-        app.embedding_cache = None
         app.db = self._answering_db()
         self._reset_probe()
 
@@ -522,7 +520,6 @@ class TestComputeHealthStatus:
 
         app = Mock()
         app.startup_status = {'database': False, 'ollama': True}
-        app.embedding_cache = None
 
         status, code, checks = compute_health_status(app)
         assert status == 'unhealthy'
@@ -538,7 +535,6 @@ class TestComputeHealthStatus:
         app.startup_status = {'database': True, 'ollama': False}
         app.db = self._answering_db()
         self._reset_probe()
-        app.embedding_cache = None
 
         status, code, checks = compute_health_status(app)
         assert 'message' in checks['ollama']
@@ -555,24 +551,6 @@ class TestComputeHealthStatus:
         assert status == 'healthy'
         assert code == 200
         assert checks == {}
-
-    def test_embedding_cache_included_when_present(self):
-        """Cache stats appear in checks when embedding_cache is attached."""
-        from unittest.mock import Mock
-
-        from src.monitoring import compute_health_status
-
-        mock_stats = Mock()
-        mock_stats.to_dict.return_value = {'hits': 10, 'misses': 5}
-        app = Mock()
-        app.startup_status = {'database': True, 'ollama': True}
-        app.embedding_cache = Mock()
-        app.embedding_cache.get_stats.return_value = mock_stats
-
-        status, code, checks = compute_health_status(app)
-        assert 'cache' in checks
-        assert checks['cache']['healthy'] is True
-        assert checks['cache']['stats'] == {'hits': 10, 'misses': 5}
 
 
 class TestBaseMetricName:

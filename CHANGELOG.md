@@ -22,8 +22,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   LocalChat used to call itself. How to connect, and when passages leave the machine:
   [docs/MCP.md](docs/MCP.md).
 
+### Changed
+
+- **One setting runs the Docker stack without Redis:** [how](docs/CONFIGURATION.md#redis). Redis
+  stays on by default and keeps the counters of the rate limits. `.env.example` no longer carries
+  `REDIS_ENABLED=False`, which started the container and left it unused. **Upgrading:** that line
+  still means off in an existing `.env`; delete it to let the app use Redis.
+
 ### Removed
 
+- **The two caches that kept nothing.** An embedding cache and a query cache were created at the
+  start and never read or written. Gone with them are their cards on the Settings page and `cache`
+  in the replies of `/api/status` and `/api/health`.
 - **The Google Drive, OneDrive and SharePoint connectors,** with the `/api/oauth/*` and
   `/api/connectors/available` routes and the `GOOGLE_*` and `MICROSOFT_*` settings. Google Drive
   imported files from outside the folder you chose. OneDrive asked for the whole drive from its

@@ -994,6 +994,16 @@ jobs:
           fi
           echo "OK: the forged header did not move the bucket"
 
+      - name: Those attempts were counted in Redis, and the stack can do without it
+        run: |
+          keys=$(docker compose \
+            -f docker-compose.yml -f docker-compose.nginx.yml -f docker-compose.ci.yml \
+            exec -T redis redis-cli -n 1 --scan)
+          echo "$keys"
+          grep -q "api/auth/login" <<<"$keys" || { echo "::error::the app did not count sign-ins in Redis"; exit 1; }
+          services=$(docker compose -f docker-compose.yml -f docker-compose.no-redis.yml config --services | sort | xargs)
+          [ "$services" = "app db ollama" ] || { echo "::error::without Redis the stack is: $services"; exit 1; }
+
       - name: Stack logs
         if: always()
         run: |

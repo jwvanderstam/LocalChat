@@ -99,12 +99,12 @@ for an ARM build.
 <details>
 <summary>Running the app outside Docker</summary>
 
-PostgreSQL, Redis and Ollama stay in Docker; only the app moves to the host, with Python
+PostgreSQL and Ollama stay in Docker; only the app moves to the host, with Python
 3.12. Useful for a debugger or a fast edit loop, and needs no Docker account.
 
 ```bash
 pip install -r requirements.txt
-docker compose up -d db redis ollama
+docker compose up -d db ollama
 python app.py
 ```
 
@@ -145,7 +145,7 @@ flowchart LR
     Repos --> PG
     RAG --> Ollama["Ollama<br/>chat · embeddings"]
     Services -->|SSE stream| Client
-    Services -.-> Redis[("Redis<br/>cache")]
+    Routes -.-> Redis[("Redis<br/>rate limits")]
 ```
 
 Routes parse, authorise and hand off to a service; all SQL lives in repositories

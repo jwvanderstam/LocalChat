@@ -75,8 +75,6 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     # Placeholders overwritten by bootstrap
     app.state.sync_worker = None
     app.state.connector_registry = None
-    app.state.embedding_cache = None
-    app.state.query_cache = None
     app.state.plugin_loader = None
     app.state.startup_status = {"ollama": False, "database": False, "ready": False}
 

@@ -33,9 +33,12 @@ _PLACEHOLDERS = {
     "PG_APP_PASSWORD",  # code: "" (single identity); the example asks for one (S2)
 }
 
+#: Read by the `docker compose` command itself, to choose its files.
+_READ_BY_COMPOSE = {"COMPOSE_FILE", "COMPOSE_PATH_SEPARATOR"}
+
 
 def _variables_read() -> set[str]:
-    found: set[str] = set()
+    found = set(_READ_BY_COMPOSE)
     for path in _READERS:
         src = path.read_text(encoding="utf-8")
         found |= set(re.findall(r"os\.(?:environ\.get|getenv)\(\s*['\"]([A-Z0-9_]+)['\"]", src))

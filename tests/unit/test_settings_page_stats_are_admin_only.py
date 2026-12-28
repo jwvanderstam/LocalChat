@@ -108,7 +108,6 @@ def test_an_administrator_gets_the_admin_tabs_with_their_stats(monkeypatch):
                    "demo_mode": False, "gpu_info": [], "loaded_models": []},
         "metrics": {"uptime_seconds": 3600, "request_count": 1},
         "health": {}, "documents": {"db_available": False},
-        "cache": {k: {"available": False} for k in ("embedding_cache", "query_cache")},
     }
     html = _render_page(monkeypatch, db_role="admin", headers=admin_headers(), stats=stats)
     assert [tab for tab in _ADMIN_TABS if tab not in html] == []

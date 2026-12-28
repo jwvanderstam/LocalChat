@@ -87,7 +87,6 @@ All SQL. One repository per aggregate, held on `Database`: `annotations`, `conne
 | `src/plugins/` | `loader.py`, `manifest.py`, `services.py`: the [plugin contract](plugins.md) |
 | `src/connectors/` | One connector per source, `base.py`, `registry.py`, `worker.py` (sync) |
 | `src/memory/` | `extractor.py` and `retriever.py` for long-term memory |
-| `src/cache/` | Redis or in-memory cache; `managers.py` picks one |
 | `src/performance/batch_processor.py` | Parallel embedding |
 | `src/docs/service.py` | The in-app documentation catalogue |
 

@@ -9,6 +9,10 @@ src/app_bootstrap.py — every subsystem is I/O, mocked at its boundary here.
 from unittest.mock import MagicMock, patch
 
 import pytest
+import redis
+
+from src import config
+from src.app_bootstrap import _check_redis
 
 pytestmark = pytest.mark.unit
 
@@ -437,66 +441,38 @@ class TestInitConnectors:
         assert app.state.connector_registry is None
 
 
-class TestInitCaching:
-    """Test _init_caching (src/app_bootstrap.py)."""
+class TestCheckRedis:
+    """A Redis that is switched on is asked for an answer before anything else starts."""
 
-    def test_initializes_memory_backend_when_redis_disabled(self):
-        from src.app_bootstrap import _init_caching
+    @pytest.fixture
+    def ping(self, monkeypatch):
+        monkeypatch.setattr(config, "REDIS_ENABLED", True)
+        monkeypatch.setattr(config, "REDIS_STRICT", True)
+        monkeypatch.setattr(config, "RATELIMIT_STORAGE_URI", "redis://redis:6379/1")
+        with patch("src.app_bootstrap.redis.Redis.from_url") as from_url:
+            yield from_url.return_value.ping
 
-        app = MagicMock()
-        with patch("src.app_bootstrap.config") as mock_config:
-            mock_config.REDIS_ENABLED = False
-            with patch("src.cache.create_cache_backend") as mock_create_backend, \
-                 patch("src.cache.managers.init_caches") as mock_init_caches:
-                mock_create_backend.side_effect = [MagicMock(), MagicMock()]
-                mock_init_caches.return_value = (MagicMock(), MagicMock())
-                _init_caching(app)
+    def test_it_is_not_asked_while_switched_off(self, ping, monkeypatch):
+        monkeypatch.setattr(config, "REDIS_ENABLED", False)
+        ping.side_effect = redis.ConnectionError("refused")
+        _check_redis()
+        ping.assert_not_called()
 
-        assert mock_create_backend.call_count == 2
-        assert mock_create_backend.call_args_list[0].args[0] == "memory"
-        assert app.state.embedding_cache is not None
-        assert app.state.query_cache is not None
+    def test_an_answer_lets_the_start_continue(self, ping):
+        _check_redis()
+        ping.assert_called_once_with()
 
-    def test_initializes_redis_backend_when_enabled(self):
-        from src.app_bootstrap import _init_caching
+    def test_no_answer_stops_the_start(self, ping):
+        ping.side_effect = redis.ConnectionError("refused")
+        with pytest.raises(SystemExit) as stopped:
+            _check_redis()
+        assert stopped.value.code == 1
 
-        app = MagicMock()
-        with patch("src.app_bootstrap.config") as mock_config:
-            mock_config.REDIS_ENABLED = True
-            mock_config.REDIS_HOST = "localhost"
-            mock_config.REDIS_PORT = 6379
-            mock_config.REDIS_PASSWORD = None
-            with patch("src.cache.create_cache_backend") as mock_create_backend, \
-                 patch("src.cache.managers.init_caches") as mock_init_caches:
-                mock_create_backend.side_effect = [MagicMock(), MagicMock()]
-                mock_init_caches.return_value = (MagicMock(), MagicMock())
-                _init_caching(app)
-
-        assert mock_create_backend.call_args_list[0].args[0] == "redis"
-
-    def test_falls_back_to_no_cache_when_init_fails_and_not_strict(self):
-        from src.app_bootstrap import _init_caching
-
-        app = MagicMock()
-        with patch("src.app_bootstrap.config") as mock_config:
-            mock_config.REDIS_ENABLED = True
-            mock_config.REDIS_STRICT = False
-            with patch("src.cache.create_cache_backend", side_effect=RuntimeError("conn refused")):
-                _init_caching(app)
-
-        assert app.state.embedding_cache is None
-        assert app.state.query_cache is None
-
-    def test_exits_when_redis_unavailable_and_strict(self):
-        from src.app_bootstrap import _init_caching
-
-        app = MagicMock()
-        with patch("src.app_bootstrap.config") as mock_config:
-            mock_config.REDIS_ENABLED = True
-            mock_config.REDIS_STRICT = True
-            with patch("src.cache.create_cache_backend", side_effect=RuntimeError("conn refused")):
-                with pytest.raises(SystemExit):
-                    _init_caching(app)
+    def test_no_answer_is_allowed_when_not_strict(self, ping, monkeypatch, caplog):
+        monkeypatch.setattr(config, "REDIS_STRICT", False)
+        ping.side_effect = redis.ConnectionError("refused")
+        _check_redis()
+        assert "rate limits are counted in memory: refused" in caplog.text
 
 
 class TestSetupCleanupHandlers:
@@ -573,7 +549,7 @@ class TestBootstrapApp:
 
         with patch("src.app_bootstrap.setup_logging") as mock_setup_logging, \
              patch("src.app_bootstrap._clear_upload_staging") as mock_clear_staging, \
-             patch("src.app_bootstrap._init_caching") as mock_init_caching, \
+             patch("src.app_bootstrap._check_redis") as mock_check_redis, \
              patch("src.app_bootstrap._init_ollama_service", side_effect=_mark_ollama_ready) as mock_init_ollama, \
              patch("src.app_bootstrap._init_database_service", side_effect=_mark_db_ready) as mock_init_db, \
              patch("src.app_bootstrap._seed_admin_user") as mock_seed_admin, \
@@ -586,7 +562,7 @@ class TestBootstrapApp:
 
         mock_setup_logging.assert_called_once()
         mock_clear_staging.assert_called_once()
-        mock_init_caching.assert_called_once_with(app)
+        mock_check_redis.assert_called_once_with()
         mock_init_ollama.assert_called_once()
         mock_init_db.assert_called_once()
         assert app.state.startup_status["ready"] is True
@@ -608,7 +584,7 @@ class TestBootstrapApp:
 
         with patch("src.app_bootstrap.setup_logging"), \
              patch("src.app_bootstrap._clear_upload_staging"), \
-             patch("src.app_bootstrap._init_caching"), \
+             patch("src.app_bootstrap._check_redis"), \
              patch("src.app_bootstrap._init_ollama_service"), \
              patch("src.app_bootstrap._init_database_service"), \
              patch("src.app_bootstrap._seed_admin_user") as mock_seed_admin, \

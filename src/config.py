@@ -91,19 +91,14 @@ TRUSTED_PROXY_IPS: list[str] = [
     p.strip() for p in os.environ.get('TRUSTED_PROXY_IPS', '').split(',') if p.strip()
 ]
 
-# Redis settings (shared by cache layer and rate limiting storage)
+# Redis keeps the rate-limit counters across restarts; without it they live in this process.
 REDIS_ENABLED: bool = os.environ.get('REDIS_ENABLED', 'False').lower() == 'true'
 REDIS_HOST: str = str(os.environ.get('REDIS_HOST', 'localhost'))
 REDIS_PORT: int = int(os.environ.get('REDIS_PORT', '6379'))
 REDIS_PASSWORD: str | None = os.environ.get('REDIS_PASSWORD') or None
-# When REDIS_ENABLED=true, REDIS_STRICT=true (default) aborts startup if Redis is
-# unreachable rather than silently falling back to in-memory. Set REDIS_STRICT=false
-# to restore soft-fallback behaviour (useful for dev boxes that run without Redis).
+# Whether a Redis that is switched on but does not answer stops the start.
 REDIS_STRICT: bool = os.environ.get('REDIS_STRICT', 'true').lower() == 'true'
 
-# Rate limiting storage URI.
-# Uses Redis DB 1 (DB 0 is reserved for application caches) when Redis is
-# enabled.  Falls back to in-process memory when Redis is not configured.
 if REDIS_ENABLED:
     _redis_auth = f":{REDIS_PASSWORD}@" if REDIS_PASSWORD else ""
     RATELIMIT_STORAGE_URI: str = f"redis://{_redis_auth}{REDIS_HOST}:{REDIS_PORT}/1"

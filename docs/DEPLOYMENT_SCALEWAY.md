@@ -32,7 +32,7 @@ which also holds the measurements behind the choices below.
 | At most one container instance | Migrations, connector polling and the scheduler run in the process, and two instances race ([ADR-1](ADR.md)) | Nothing short of a new ADR-1. This is about correctness, not cost |
 | At least one instance | It keeps a cold start out of the test | A measured cold start that is acceptable |
 | Managed PostgreSQL | It has pgvector, and its user may create the roles that row-level security needs. Serverless SQL allows no roles, so LocalChat cannot run on it | Serverless SQL allowing `CREATE ROLE` |
-| No Redis | Off by default, and one instance has no cache to share | Outgrowing the cache in memory |
+| No Redis | One service less to run. Rate limits start over at a restart | Limits that must survive a restart |
 | Ollama on its own Instance | Serverless Containers have no GPU, and LocalChat speaks Ollama's own API | Leaving the local model, which is a product decision |
 | One shared rate limit for all callers | The client address that reaches the app cannot be trusted ([section 7](#7-rate-limiting)) | Anyone outside the test group getting a login |
 
@@ -44,7 +44,6 @@ which also holds the measurements behind the choices below.
 |---|---|---|
 | `app` | Serverless Container | 3 GB of memory, 1 vCPU, port 5000. Its disk is wiped on restart, which is harmless: uploads are only staged there |
 | `db` | Managed PostgreSQL 16, `db-dev-s` | pgvector 0.8.2 |
-| `redis` | Left out | The app caches in memory |
 | `ollama` | An Instance on a private network | A CPU for embeddings, a GPU for chat |
 
 Nothing in the application changes. The scripts set environment variables and create resources.
