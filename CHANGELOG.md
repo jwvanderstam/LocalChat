@@ -155,6 +155,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   `*_CPU_LIMIT` settings are removed; the memory limits stay.
 - **A model pulled after the app started shows up at once** under Models, not up to a minute later.
 - **The README no longer needs Python on your machine** to make the encryption key.
+- **The quick start pulls `llama3.2`,** 2 GB and usable without a GPU. `qwen2.5:14b` is the choice
+  for a 12 GB GPU; on a CPU it runs out of Ollama's memory limit.
 - **A question over two workspaces found only one of two documents with the same name.** Passages
   were matched on file name and position, so one workspace's passage replaced the other's. They
   are matched on their own id now, and neighbouring passages are dropped only within one document.

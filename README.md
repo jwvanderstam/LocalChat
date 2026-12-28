@@ -60,7 +60,7 @@ docker compose up -d --no-build
 Pull a chat model and the embedding model:
 
 ```bash
-docker compose exec ollama ollama pull qwen2.5:14b        # or llama3.2 on a small GPU or CPU
+docker compose exec ollama ollama pull llama3.2            # or qwen2.5:14b on a 12 GB GPU: stronger answers
 docker compose exec ollama ollama pull qwen3-embedding:0.6b
 ```
 
