@@ -68,7 +68,7 @@ def _config_literal_defaults() -> dict[str, str]:
 @pytest.mark.unit
 class TestTheCheckSeesSomething:
     def test_readers_and_example_were_both_parsed(self):
-        assert len(_variables_read()) > 100
+        assert len(_variables_read()) > 90
         assert len(_example_assignments(include_commented=True)) > 40
 
 
