@@ -94,12 +94,16 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Refusals and failures are answered in one place.** Every route returned its own refusals, and
   most caught every exception to answer a 500. Now a refusal is raised and one handler answers
   it, so a route cannot go on after one. The reason is always in `message`; conversations,
-  ratings and `/api/metrics.json` had it in `error`, which is gone. Status codes are unchanged
-  but for one: chat answers a refused field with a 400 whose `message` names the field, as every
-  route does, where it sent a 422 with `error` and `details`. A failure now always reads
+  ratings and `/api/metrics.json` had it in `error`, which is gone. A failure now always reads
   "Internal server error"; some routes said "Failed to ...". An uncaught one also carries the
   security headers, which it did not before. A chunked body over the limit is answered with a
   413; it used to be a 500.
+- **Chat names the field it refuses.** The answer is a 400 with the field in `message`, as on every
+  route; it was a 422 that said "Invalid request". **Upgrading:** an API client that tests for the
+  422, or reads `error` or `details` from a refused chat request, needs changing: `BadRequest`,
+  `NoModelConfigured` and `ValidationError` are gone, and so is `DocNotFoundError` from
+  `/api/repo-docs`. The body must be plain UTF-8, without a byte order mark. Errors inside the
+  answer's stream are unchanged, and so is the workflow in the n8n guide.
 - **The layer check covers retrieval, tools, plugins, memory and connectors** as well as routes,
   services and the database (ADR-7). It found retrieval and the tools importing the plugin
   package, and metrics importing the sign-in code. The hook bus is now `src/hooks.py`, the

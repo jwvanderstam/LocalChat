@@ -121,7 +121,6 @@ class TestOneKeyCannotStarveTheApplication:
         self, client, search, monkeypatch
     ):
         monkeypatch.setattr(mcp_routes, "_slots", anyio.CapacityLimiter(1))
-        monkeypatch.setattr(mcp_routes, "_SLOT_WAIT_SECONDS", 0.05)
         started, answer = threading.Event(), threading.Event()
 
         def hang(_query: str, _scope: str) -> str:
@@ -133,7 +132,11 @@ class TestOneKeyCannotStarveTheApplication:
         with client, ThreadPoolExecutor(1) as other:
             first = other.submit(_search, client, {"query": "first"})
             assert started.wait(10)
-            second = _search(client, {"query": "second"}).json()["result"]
+            # Only for the search that must be refused. A pause of the interpreter longer than the
+            # wait refuses a search although a slot is free, and that once hit the first one.
+            with monkeypatch.context() as impatient:
+                impatient.setattr(mcp_routes, "_SLOT_WAIT_SECONDS", 0.05)
+                second = _search(client, {"query": "second"}).json()["result"]
             answer.set()
             assert first.result(10).json()["result"]["content"][0]["text"] == "late"
             third = _search(client, {"query": "third"}).json()["result"]

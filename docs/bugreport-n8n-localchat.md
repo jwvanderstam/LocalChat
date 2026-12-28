@@ -49,12 +49,13 @@ the server when the fix was in their request.
 **Resolution** (PR #256):
 
 1. Error details are built without the context object, so a rejected field returns a real
-   422 with usable details.
+   422 with usable details (a 400 since the refusals of all routes were made alike).
 2. An empty or whitespace `conversation_id` is read as "no conversation yet" and starts a
    new one.
 
-The literal string `"null"` still returns 422. Silently starting a new conversation there
-would drop the thread on every turn and look like the model forgetting. **Fixed.**
+The literal string `"null"` is still refused, today with a 400 whose `message` names the field.
+Silently starting a new conversation there would drop the thread on every turn and look like the
+model forgetting. **Fixed.**
 
 ## Still open, on the n8n side
 

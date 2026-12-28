@@ -14,7 +14,7 @@ their file names say what they cover. For more than a line, read the module.
 | `src/config.py` | Every setting; the only reader of the environment |
 | `src/models.py` | Pydantic request and response models |
 | `src/security_fastapi.py` | Tokens, `resolve_principal()`, rate limiting, CORS, security headers |
-| `src/exceptions.py` | The exception hierarchy and its HTTP statuses |
+| `src/exceptions.py` | What the model side raises when it cannot answer |
 | `src/monitoring.py` | Metrics, request timing, health |
 | `src/hooks.py` | The hook bus and the scheduler |
 | `src/ollama_client.py` | The Ollama client singleton: chat, embeddings, models |

@@ -205,7 +205,7 @@ class OllamaClient:
         if not chat_models:
             # Never fall back to the unfiltered list. An embedding model made
             # active answers every chat request with an opaque generation
-            # failure; returning None reaches api_chat's NoModelConfigured 400,
+            # failure; returning None reaches api_chat's "No active model set" 400,
             # which names the remedy.
             logger.warning(
                 "No chat-capable model installed (%d embedding-only model(s) present). "
@@ -424,15 +424,9 @@ class OllamaClient:
         from .exceptions import InvalidModelError
 
         if response.status_code == 404:
-            try:
-                ollama_detail = response.json().get("error", "")
-            except Exception:  # noqa: BLE001 — the server's error body is opaque by definition; the raw text is the best available detail
-                ollama_detail = response.text[:200]
-
             raise InvalidModelError(
                 f"Model '{model}' is not available. "
-                "Go to Model Management to pull or select an installed model.",
-                details={"model": model, "ollama_error": ollama_detail},
+                "Go to Model Management to pull or select an installed model."
             )
 
         body = response.text[:200] if response.text else ""

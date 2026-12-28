@@ -150,9 +150,6 @@ async function uploadDocuments() {
                 const errData = await response.json();
                 if (errData.message) {
                     errorMessage = errData.message;
-                    if (errData.details?.max_size) {
-                        errorMessage += ` Maximum allowed size: ${errData.details.max_size}.`;
-                    }
                 }
             } catch (_) { /* ignore JSON parse errors */ }
             throw new Error(errorMessage);
