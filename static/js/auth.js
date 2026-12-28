@@ -63,12 +63,11 @@ function initLoginForm() {
                 localStorage.removeItem('localchat_active_workspace');
 
                 const params = new URLSearchParams(window.location.search);
-                const next = params.get('next');
-                // Only relative paths: an attacker-supplied absolute URL here would
-                // make this an open redirect off the back of a real login.
-                window.location.href = (next && next.startsWith('/') && !next.startsWith('//'))
-                    ? next
-                    : '/';
+                // Only this origin, judged as the browser will resolve it: `//host` and
+                // `/\host` both leave it, and either would make this an open redirect.
+                const home = window.location.origin;
+                const next = new URL(params.get('next') || '/', home);
+                window.location.href = next.origin === home ? next.href : `${home}/`;
                 return;
             }
 

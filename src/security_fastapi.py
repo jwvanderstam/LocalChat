@@ -29,9 +29,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from . import config
@@ -65,7 +67,8 @@ def create_access_token(identity: str, additional_claims: dict[str, Any] | None 
         "sub": identity,
         "jti": str(uuid.uuid4()),
         "exp": datetime.now(UTC) + timedelta(seconds=config.JWT_ACCESS_TOKEN_EXPIRES),
-        "iat": datetime.now(UTC),
+        # With its fraction, so that a password change in the same second still ends it.
+        "iat": datetime.now(UTC).timestamp(),
     }
     payload.update(additional_claims or {})
     return jwt.encode(payload, config.JWT_SECRET_KEY, algorithm=_ALGORITHM)
@@ -716,6 +719,40 @@ def setup_security_headers(app: Any) -> None:
         return response
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=_add_headers)
+
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _sent_by_another_origin(request: Request) -> bool:
+    """True when a browser says another origin sent this. Other clients say nothing."""
+    origin = request.headers.get("origin")
+    if config.CORS_ENABLED and origin in config.CORS_ORIGINS:
+        return False
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site not in ("same-origin", "none")
+    # Over plain HTTP a browser sends no Sec-Fetch-Site, only Origin.
+    return origin is not None and urlsplit(origin).netloc != request.headers.get("host")
+
+
+def setup_same_origin_writes(app: Any) -> None:
+    """Refuse a write that another origin's page made a browser send.
+
+    The session cookie's ``SameSite=Strict`` does not do this: another port or a sibling
+    host name is the same *site*, and such a page can post a form or a ``text/plain`` body
+    without a preflight.
+    """
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    async def _refuse(request: Request, call_next: Any) -> Any:
+        if request.method not in _SAFE_METHODS and _sent_by_another_origin(request):
+            return JSONResponse(
+                {"success": False, "message": "Cross-origin request refused"}, status_code=403
+            )
+        return await call_next(request)
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_refuse)
 
 
 def setup_cors(app: Any) -> None:

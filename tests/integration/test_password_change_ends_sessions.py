@@ -57,8 +57,6 @@ def people(database: Any) -> Iterator[SimpleNamespace]:
 
 
 def _earlier_session(user_id: str) -> str:
-    # A token's iat is whole seconds, and one issued in the same second as the change
-    # passes by design; five seconds back makes "before" unambiguous.
     return create_access_token(user_id, {"iat": int(time.time()) - 5})
 
 
@@ -90,6 +88,13 @@ def _change_own(database: Any, token: str):
 def test_a_session_from_before_the_change_is_admitted_until_it(database, people):
     # The control: without a change, the same earlier session works.
     assert _admitted(database, _earlier_session(people.user)) is True
+
+
+def test_a_session_of_the_same_second_ends_too(database, people):
+    time.sleep(1.0 - time.time() % 1)  # early in a second, so the change falls in the same one
+    session = create_access_token(people.user)
+    UsersService(database).update_user(people.user, {}, password="a-new-long-password")
+    assert _admitted(database, session) is False
 
 
 def test_changing_your_own_password_ends_your_other_sessions(database, people):

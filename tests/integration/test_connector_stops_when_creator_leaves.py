@@ -1,7 +1,7 @@
 """CONN-1 — a connector is removed once the user who created it has lost access.
 
-A connector publishes into its creator's workspace, so losing the membership or the account
-ends it: the next sync ingests nothing and deletes the connector and its sync log. The
+A connector publishes into its creator's workspace, so losing the right to publish there (the
+membership, the account, or a role above viewer) ends it: the next sync ingests nothing and deletes the connector and its sync log. The
 documents it already brought in stay. Deactivating the account can be undone, so that only
 pauses the connector. Drives the real `SyncWorker` and registry against Postgres.
 """
@@ -120,6 +120,12 @@ def test_a_deactivated_creator_pauses_the_connector_until_reactivated(
     assert (c.sync(), c.is_live(), c.registry.get(c.id) is not None) == (0, True, True)
     database.users.update(c.creator, is_active=True)
     assert c.sync() == 1
+
+
+def test_a_creator_who_may_now_only_read_loses_the_connector(database, connect):
+    c = connect()
+    database.members.add(c.workspace, c.creator, "viewer")
+    assert (c.sync(), c.is_live()) == (0, False)
 
 
 def test_leaving_the_workspace_while_deactivated_removes_the_connector(database, connect):

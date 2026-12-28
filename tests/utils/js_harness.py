@@ -94,7 +94,7 @@ const widget = () => Object.assign(function () { return { hide() {}, show() {} }
     { getInstance: () => ({ hide() {}, show() {} }),
       getOrCreateInstance: () => ({ hide() {}, show() {} }) });
 globalThis.bootstrap = new Proxy({}, { get: () => widget() });
-globalThis.location = { search: '', href: '/', pathname: '/' };
+globalThis.location = { search: SEARCH, href: '/', pathname: '/', origin: 'https://localchat.test' };
 globalThis.history = { replaceState() {}, pushState() {} };
 
 globalThis.fetch = (url, opts) => {
@@ -117,6 +117,7 @@ setTimeout(() => console.log('__RESULT__' + JSON.stringify({
     storage: Object.fromEntries(store),
     calls: calls,
     html: Object.fromEntries(Object.entries(nodes).map(([k, v]) => [k, v.innerHTML])),
+    href: location.href,
     values: Object.fromEntries(Object.entries(nodes).map(([k, v]) => [k, v.value])),
     // Checkbox state, which `values` does not carry. Without it a test of a toggle
     // can only read back the storage it seeded itself — an assertion that holds
@@ -158,6 +159,7 @@ def run_js(
     click: str | None = None,
     fields: dict[str, str] | None = None,
     delay: int = 60,
+    search: str = "",
 ) -> dict[str, Any]:
     """Execute ``static/js/<script>`` and return what it did.
 
@@ -165,7 +167,7 @@ def run_js(
     the first match wins. ``click`` names an element id whose click handler is fired
     after load. ``fields`` sets an element's ``value`` before the module runs, as a
     user typing into a form would. The result carries ``storage``, ``calls``,
-    ``html`` and ``values``.
+    ``html``, ``values`` and ``href``, where the page ended up. ``search`` is its query string.
     """
     source = (JS_DIR / script).read_text(encoding="utf-8")
     click_js = (
@@ -178,6 +180,7 @@ def run_js(
         f"const PRELOAD = {json.dumps(preload or {})};\n"
         f"const ROUTES = {json.dumps(routes or [])};\n"
         f"const DELAY = {delay};\n"
+        f"const SEARCH = {json.dumps(search)};\n"
         f"{_HARNESS}\n"
         f"for (const [id, v] of Object.entries({json.dumps(fields or {})})) el(id).value = v;\n"
     )
@@ -211,7 +214,7 @@ def run_js_snippet(body: str) -> Any:
     browser globals are installed first, so importing a module that touches them works.
     """
     preamble = (
-        "const PRELOAD = {};\nconst ROUTES = [];\nconst DELAY = 0;\n"
+        "const PRELOAD = {};\nconst ROUTES = [];\nconst DELAY = 0;\nconst SEARCH = '';\n"
         f"{_HARNESS}\n"
     )
     out = _run_beside_sources(

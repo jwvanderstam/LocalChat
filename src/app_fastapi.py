@@ -135,8 +135,15 @@ def _handle_rate_limit_exceeded(request: Request, exc: Exception) -> Response:
 def _init_security(app: FastAPI, testing: bool) -> None:
     from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-    from .security_fastapi import limiter, setup_cors, setup_security_headers
+    from .security_fastapi import (
+        limiter,
+        setup_cors,
+        setup_same_origin_writes,
+        setup_security_headers,
+    )
 
+    # Innermost of the three, so a refusal still carries the security headers.
+    setup_same_origin_writes(app)
     setup_security_headers(app)
     setup_cors(app)
 

@@ -131,3 +131,19 @@ class TestTheOfficeFileBounds:
         ok, message = getattr(Loader(), loader)(path)
         assert (ok, message) == (
             False, "File has a part compressed more than 200x, which ordinary documents never are")
+
+
+@pytest.mark.unit
+class TestAPartIsUnpackedInPieces:
+    def test_a_method_that_cannot_be_unpacked_in_bounded_pieces_is_refused(self, tmp_path):
+        path = tmp_path / "a.docx"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_BZIP2) as archive:
+            archive.writestr("word/document.xml", "<w/>")
+        assert not check_ooxml_bounds(str(path))[0]
+
+    def test_an_honest_deflated_file_passes(self, tmp_path):
+        path = tmp_path / "a.docx"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", "<w/>")
+            archive.writestr("word/media/empty", b"")
+        assert check_ooxml_bounds(str(path)) == (True, "")

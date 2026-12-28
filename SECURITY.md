@@ -48,6 +48,8 @@ exactly like one that is still true.
   revoked during an outage stays usable for up to 60 seconds after its last successful check.
 - All three guards resolve the caller through this one function, so the check covers every
   authenticated route.
+- During an outage the account is not read either, so a user removed or disabled within that
+  window still reaches the few routes that need only a session, such as status.
 - **Why this is accepted**: without the cache, any database blip becomes an authentication
   outage for every logged-in user. The window is bounded, in-process (correct under
   [ADR-1](docs/ADR.md), which fixes this at one node and one process), and the cache is
@@ -121,7 +123,8 @@ exactly like one that is still true.
   one, and the path must resolve inside `CONNECTOR_LOCAL_ROOTS`
   ([CONFIGURATION.md](docs/CONFIGURATION.md)), which is **empty by default and so disables
   the type**. Paths are resolved with `realpath` and compared by whole components, so `..`
-  and a symlink pointing out of an allowed root both fail.
+  and a symlink pointing out of an allowed root both fail. A file that links out of the
+  watched folder is skipped.
   Workspace ownership alone is no barrier here, because any user may create a workspace.
 - **`webhook`** is a public receiver by design — the connector id plus its secret is the
   whole credential. The secret is mandatory, at creation as well as at delivery, must be at
@@ -145,8 +148,9 @@ exactly like one that is still true.
   means pinning the connection to the validated address, which over HTTPS means taking over
   certificate verification for every outbound fetch.
 - **Why accepted**: the attacker has to control a DNS zone *and* win a race measured in
-  milliseconds, to reach a network where the interesting services already require
-  credentials. A name that simply resolves to a private address is refused.
+  milliseconds. The fetch is a GET, over plain HTTP only for web pages, which are not
+  fetched unless `WEB_SEARCH_FETCH_PAGES` is set. A name that simply resolves to a private
+  address is refused.
 - **Re-review trigger**: any deployment where the internal network holds something reachable
   without credentials, or the first time an outbound fetch is made on behalf of an untrusted
   tenant rather than an operator.
@@ -176,11 +180,11 @@ exactly like one that is still true.
 - **What**: setting a password, by the user or by an admin reset, refuses every token issued
   before it: `users.get_role` compares the token's issue time with `users.tokens_valid_after`
   on every request. Two things outlive the change.
-  - A token issued in the same second as the change, because issue times are whole seconds, or
-    by a sign-in with the old password that was already being checked when the change landed.
+  - A token from a sign-in with the old password that was already being checked when the
+    change landed.
   - A workspace API key, one minted from a stolen session included.
-- **Why accepted**: the first is a window of about a second. Revoking keys automatically would
-  silently break the integrations that use them.
+- **Why accepted**: the first needs a sign-in that races the change. Revoking keys
+  automatically would silently break the integrations that use them.
 - **Compensating control**: after changing their own password, a user sees the live keys they
   created in Settings → Account, each with a button to revoke it. Revoking needs ownership of
   the key's workspace; a creator who has lost it asks an owner or an admin.

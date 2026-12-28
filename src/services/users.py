@@ -26,15 +26,10 @@ logger = get_logger(__name__)
 
 
 def _new_password(password: str) -> dict[str, Any]:
-    """The columns a password change sets: the hash, and the end of every session before it.
-
-    Truncated to the second because a token's ``iat`` is whole seconds: a token issued
-    in the same second as the change, after it, must still pass. A token issued in that
-    second before it passes too, which is the one-second window this leaves open.
-    """
+    """The columns a password change sets: the hash, and the end of every session before it."""
     return {
         "hashed_password": hash_user_password(password),
-        "tokens_valid_after": datetime.now(UTC).replace(microsecond=0),
+        "tokens_valid_after": datetime.now(UTC),
     }
 
 

@@ -28,9 +28,9 @@ from __future__ import annotations
 import ipaddress
 import socket
 from dataclasses import dataclass
-from urllib.parse import urlparse
 
 import requests
+from urllib3.util import parse_url
 
 from .logging_config import get_logger
 
@@ -92,12 +92,17 @@ def resolve_and_validate(url: str, *, require_https: bool = False) -> list[str]:
     Raises when the scheme is wrong, the host names something internal, the name
     does not resolve, or **any** address it resolves to is not publicly routable.
     """
-    parsed = urlparse(url)
+    # Read the URL as the request will: another parser can name another host for the
+    # same text, and then what is checked is not what is connected to.
+    try:
+        parsed = parse_url(requests.Request("GET", url).prepare().url or "")
+    except (requests.RequestException, ValueError) as exc:
+        raise UnsafeUrlError("not a usable URL") from exc
     allowed_schemes = ("https",) if require_https else ("http", "https")
     if parsed.scheme not in allowed_schemes:
         raise UnsafeUrlError(f"scheme must be one of {allowed_schemes}, got {parsed.scheme!r}")
 
-    hostname = (parsed.hostname or "").lower()
+    hostname = (parsed.host or "").lower().strip("[]")
     if not hostname:
         raise UnsafeUrlError("URL has no hostname")
     if hostname in _BLOCKED_HOSTNAMES:

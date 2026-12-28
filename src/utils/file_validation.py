@@ -11,7 +11,9 @@ Only the minimum required bytes are read — no full file load.
 from __future__ import annotations
 
 import codecs
+import copy
 import zipfile
+import zlib
 from pathlib import Path
 
 from .. import config
@@ -77,12 +79,14 @@ def validate_file_content(file_path: str, extension: str) -> tuple[bool, str]:
 
 
 _RATIO_CHECK_FROM_BYTES = 1024 * 1024
+_PIECE = 1024 * 1024
 
 
 def check_ooxml_bounds(file_path: str) -> tuple[bool, str]:
     """Refuse an Office file whose zip would unpack to too much, before anything unpacks it.
 
-    Reads only the central directory: ``infolist()`` decompresses nothing.
+    The sizes in the central directory are the file's own claim, so each part is then
+    unpacked in pieces to see that it is what it says.
     """
     try:
         with zipfile.ZipFile(file_path, "r") as zf:
@@ -105,7 +109,35 @@ def check_ooxml_bounds(file_path: str) -> tuple[bool, str]:
                 f"File has a part compressed more than {config.OOXML_MAX_COMPRESSION_RATIO}x, "
                 "which ordinary documents never are"
             )
+    if not _parts_are_as_declared(file_path, entries):
+        return False, "File has a damaged part, or one larger than it declares"
     return True, ""
+
+
+def _parts_are_as_declared(file_path: str, entries: list[zipfile.ZipInfo]) -> bool:
+    """False unless every part unpacks to the size it declares.
+
+    ``zipfile`` cuts its output to the declared size only after unpacking, so a part that
+    understates it still fills memory when a loader reads it whole. Reading in pieces
+    bounds each step for deflate alone, so no other method is accepted; Office writes none.
+    """
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            for entry in entries:
+                if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    return False
+                # One byte more than declared, so that a longer part shows itself.
+                probe = copy.copy(entry)
+                probe.file_size = entry.file_size + 1
+                size = 0
+                with zf.open(probe) as part:
+                    while size <= entry.file_size and (piece := part.read(_PIECE)):
+                        size += len(piece)
+                if size != entry.file_size:
+                    return False
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, OSError):
+        return False
+    return True
 
 
 def _validate_zip_office(header: bytes, file_path: str, ext: str) -> tuple[bool, str]:
