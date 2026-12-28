@@ -191,6 +191,7 @@ class TestDocumentLoading:
         mock_doc = Mock()
         mock_doc.paragraphs = [mock_para1, mock_para2]
         mock_doc.tables = []
+        mock_doc.styles = []
 
         mock_docx.return_value = mock_doc
 

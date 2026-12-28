@@ -8,6 +8,7 @@ Handles loading of various document formats (text, PDF, DOCX, images).
 import base64
 import os
 import re
+import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -68,6 +69,8 @@ _PPTX_NOT_INSTALLED = "python-pptx not installed — run: pip install python-ppt
 _XLSX_NOT_INSTALLED = "openpyxl not installed — run: pip install openpyxl"
 VISION_MODEL_MISSING_ERROR = "No vision model available for image processing. Install a vision-capable model (e.g. llava) via the Models page."
 _DOCX_LOAD_ERROR = "Error loading DOCX: "
+# A file of a few kilobytes can hold hours of page reading. Asked between pages.
+_PDF_SECONDS = 120
 
 
 def _detect_language(text: str) -> str | None:
@@ -126,12 +129,15 @@ class Loader:
             raise AssertionError("caller must check PDF_AVAILABLE before calling")
         # Pages can share one stream, so a small file can hold any amount of text.
         limit = config.MAX_DOCUMENT_CHUNKS * config.CHUNK_SIZE
+        ends = time.monotonic() + _PDF_SECONDS
         total = 0
         pages_data = []
         with open(file_path, 'rb') as f:
             pdf_reader = _pypdf.PdfReader(f)
             logger.info(f"PDF has {len(pdf_reader.pages)} pages")
             for page_num, page in enumerate(pdf_reader.pages, 1):
+                if time.monotonic() > ends:
+                    raise ValueError(f"Reading the document took longer than {_PDF_SECONDS} seconds")
                 page_text = page.extract_text() or ""
                 total += len(page_text)
                 if total > limit:
@@ -188,13 +194,14 @@ class Loader:
     def _extract_docx_text(self, doc: "DocxFile") -> str:
         """Extract text from DOCX paragraphs (with heading hierarchy) and table cells."""
         _HEADING_PREFIX = {'Heading 1': '# ', 'Heading 2': '## ', 'Heading 3': '### '}
+        # Looked up once: paragraph.style searches the style sheet on every call.
+        style_names = {style.style_id: style.name or '' for style in doc.styles}
         parts = []
         for p in doc.paragraphs:
             text = p.text.strip()
             if not text:
                 continue
-            style_name = p.style.name if p.style else ''
-            prefix = _HEADING_PREFIX.get(style_name, '')
+            prefix = _HEADING_PREFIX.get(style_names.get(p._p.style, ''), '')
             parts.append(f"{prefix}{text}")
         cells = [
             cell.text.strip()

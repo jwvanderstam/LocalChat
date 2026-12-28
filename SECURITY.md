@@ -217,10 +217,13 @@ exactly like one that is still true.
 
 - **What**: `safe_fetch` gives a response body one minute. The wait for the response headers is
   bounded only per read, so a server that sends them very slowly can hold the connector worker,
-  and with it every connector's sync. It needs a webhook's secret.
+  and with it every connector's sync and manual syncs too. Any signed-in user can do this,
+  through a webhook in a workspace of their own. A webhook's turn otherwise ends after about a
+  minute and one more fetch, so many webhooks still delay the others.
 - **Why accepted**: bounding the headers means running every fetch in a thread that cannot be
   stopped, or replacing the HTTP client's connection. No data is exposed and a restart clears it.
-- **Re-review trigger**: webhook secrets are given to people the operator does not trust.
+- **Re-review trigger**: accounts are given to people the operator does not trust, or connector
+  syncs are seen to stall.
 
 ## Supply chain
 

@@ -153,6 +153,8 @@ class SyncWorker:
             events = connector.poll()
             for event in events:
                 self._handle_event(connector, event, counts)
+            if connector.has_pending():
+                self._requested.add(connector_id)
         except Exception as exc:
             error_msg = str(exc)
             logger.exception("[SyncWorker] Connector %s error", connector_id)

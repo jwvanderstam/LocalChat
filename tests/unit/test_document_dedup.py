@@ -268,3 +268,14 @@ class TestAConnectorAndAnUpload:
         assert (success, doc_id) == (False, None)
         assert "uploaded by a user" in message
         processor._db.documents.retire_chunks.assert_not_called()
+
+    def test_an_upload_that_arrived_while_the_connector_was_reading_is_kept(self, processor, txt_file):
+        processor._db.documents.exists.return_value = (
+            True, {"id": 7, "chunk_count": 1, "content_hash": "other", "source_id": "c-1"})
+        processor._db.documents.update.return_value = False
+        processor._ollama_client.get_embedding_model.return_value = "embed"
+        with patch.object(processor, "_build_embeddings_batch", return_value=([{"chunk_text": "a"}], 0)):
+            success, message, _ = processor.ingest_document(txt_file, workspace_id="ws-1", source_id="c-1")
+
+        assert (success, "while it was being read" in message) == (False, True)
+        processor._db.documents.insert_chunks.assert_not_called()

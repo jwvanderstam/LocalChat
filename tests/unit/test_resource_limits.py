@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +14,7 @@ from src import config
 from src.connectors.base import DocumentSource
 from src.connectors.local_folder import LocalFolderConnector
 from src.connectors.webhook import WebhookConnector
+from src.rag.chunking import Chunker
 from src.rag.doc_type import CannotIngest, load_chunks
 from src.rag.loaders import Loader
 from src.utils import safe_fetch as sf
@@ -61,14 +63,51 @@ def test_a_full_webhook_queue_takes_no_more(monkeypatch):
     connector = WebhookConnector({})
     connector.push_event(_deletion(1))
     connector.push_event(_deletion(2))
-    with pytest.raises(__import__("queue").Full):
+    with pytest.raises(queue.Full):
         connector.push_event(_deletion(3))
+
+
+def test_a_turn_takes_no_new_event_after_its_time_and_keeps_the_rest(monkeypatch):
+    monkeypatch.setattr("src.connectors.webhook._TURN_SECONDS", 0)
+    connector = WebhookConnector({})
+    connector.push_event(_deletion(1))
+    connector.push_event(_deletion(2))
+    taken = [event.source.source_id for event in connector.poll()]
+    assert (taken, connector.has_pending()) == (["1"], True)
+
+
+def test_a_pdf_that_takes_too_long_to_read_is_dropped(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "slow.pdf"
+    pdf = canvas.Canvas(str(path))
+    pdf.drawString(72, 700, "one page")
+    pdf.save()
+    monkeypatch.setattr("src.rag.loaders._PDF_SECONDS", -1)
+    ok, message = Loader().load_pdf_pages(str(path))
+    assert (ok, "took longer" in message) == (False, True)
+
+
+def test_a_large_python_file_is_split_without_being_parsed(monkeypatch):
+    monkeypatch.setattr("src.rag.chunking._MAX_PARSED_CODE", 10)
+    monkeypatch.setattr("ast.parse", MagicMock(side_effect=AssertionError("parsed")))
+    assert Chunker().chunk_code_python("def first():\n    return 1\n")[0]["section_title"] is None
+
+
+def test_a_heading_in_a_word_file_keeps_its_mark(tmp_path):
+    from docx import Document
+
+    document = Document()
+    document.add_heading("Notice", level=2)
+    document.add_paragraph("Ninety days apply.")
+    document.save(str(tmp_path / "a.docx"))
+    assert Loader().load_docx_file(str(tmp_path / "a.docx")) == (True, "## Notice\nNinety days apply.")
 
 
 def test_a_queued_event_keeps_nothing_the_connector_does_not_use():
     connector = WebhookConnector({})
     connector.push_event({**_deletion(1), "metadata": {"note": "x" * 1000}})
-    assert connector.poll()[0].source.metadata == {"fetch_url": ""}
+    assert next(iter(connector.poll())).source.metadata == {"fetch_url": ""}
 
 
 class _Trickle(BaseHTTPRequestHandler):

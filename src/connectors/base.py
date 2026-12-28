@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import enum
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -76,8 +77,12 @@ class BaseConnector(ABC):
         """Human-readable name shown in the admin UI."""
 
     @abstractmethod
-    def poll(self) -> list[DocumentEvent]:
+    def poll(self) -> Iterable[DocumentEvent]:
         """Return change events since the last call to ``poll()``."""
+
+    def has_pending(self) -> bool:
+        """Whether events are left over for a next turn."""
+        return False
 
     @abstractmethod
     def fetch(self, source: DocumentSource) -> bytes:

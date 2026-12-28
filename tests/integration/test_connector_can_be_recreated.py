@@ -217,3 +217,13 @@ def test_a_name_with_a_path_in_it_stays_inside_the_temporary_folder(database, wo
     world.sync(world.connect(world.leaver), EventType.ADDED, OLD, name=str(outside))
     stored = [d["filename"] for d in database.documents.list_all(scope=world.workspace)]
     assert (outside.exists(), stored) == (False, [NAME])
+
+
+def test_a_connector_cannot_write_over_an_upload(database, world):
+    """What the ingest meets when an upload arrived after it looked the document up."""
+    upload = database.documents.insert(
+        NAME, "uploaded", workspace_id=world.workspace, scope=world.workspace
+    )
+    written = database.documents.update(upload, "synced", source_id="c-1", scope=world.workspace)
+    assert written is False
+    assert database.documents.update(upload, "newer upload", source_id=None, scope=world.workspace) is True

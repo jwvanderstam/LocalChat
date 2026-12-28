@@ -258,7 +258,7 @@ class TestDocumentOperations:
 
             args, params = mock_cursor.execute.call_args[0]
             assert "UPDATE documents" in args
-            assert params[-1] == 3  # doc_id is the WHERE-clause parameter
+            assert params[-2] == 3  # doc_id, then the writer the condition asks about
             mock_conn.commit.assert_called_once()
 
     def test_update_document_with_conn_does_not_commit(self):

@@ -26,6 +26,8 @@ Config keys:
 from __future__ import annotations
 
 import queue
+import time
+from collections.abc import Iterator
 from typing import Any
 
 from ..utils.logging_config import get_logger
@@ -40,6 +42,10 @@ _MAX_FETCH_BYTES = 25 * 1024 * 1024
 
 #: Events waiting for the next sync, per connector. A sender past this is told to retry.
 _MAX_QUEUED = 1000
+
+#: One sync takes no more events once this many seconds have passed, so that one sender
+#: cannot keep the other connectors from their turn.
+_TURN_SECONDS = 60
 
 
 class WebhookConnector(BaseConnector):
@@ -97,15 +103,16 @@ class WebhookConnector(BaseConnector):
             return ["'secret' is too short (minimum 16 characters)"]
         return []
 
-    def poll(self) -> list[DocumentEvent]:
-        """Drain the event queue and return all pending events."""
-        events: list[DocumentEvent] = []
-        while True:
-            try:
-                events.append(self._queue.get_nowait())
-            except queue.Empty:
-                break
-        return events
+    def poll(self) -> Iterator[DocumentEvent]:
+        """The waiting events, for one turn; the rest stay queued."""
+        ends = time.monotonic() + _TURN_SECONDS
+        for _ in range(self._queue.qsize()):
+            yield self._queue.get_nowait()  # the caller handles it before the clock is read
+            if time.monotonic() >= ends:
+                return
+
+    def has_pending(self) -> bool:
+        return not self._queue.empty()
 
     def fetch(self, source: DocumentSource) -> bytes:
         """Download document bytes from the URL provided in the event payload."""

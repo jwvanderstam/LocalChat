@@ -118,7 +118,7 @@ class DocumentsRepository:
         *,
         source_id: str | None,
         scope: Scope,
-    ) -> None:
+    ) -> bool:
         """Update an existing document's content in place — used when re-ingesting
         a changed file under the same filename. The document id is preserved so
         citations that reference it stay valid; only the chunks underneath are
@@ -127,30 +127,32 @@ class DocumentsRepository:
         ``source_id`` is the connector the new content came from; None makes the document
         an upload, which no connector may replace or retire.
 
-        Pass ``conn`` to run as part of a caller-owned transaction.
+        False, with nothing changed, when a connector writes to a document that has meanwhile
+        become an upload. Pass ``conn`` to run as part of a caller-owned transaction.
         """
         content = content.replace('\x00', '')
 
-        def _update(cursor: Any) -> None:
+        def _update(cursor: Any) -> bool:
             cursor.execute(
                 "UPDATE documents SET content = %s, metadata = %s, content_hash = %s,"
-                " doc_type = %s, chunker_version = %s, language = %s, source_id = %s WHERE id = %s",
+                " doc_type = %s, chunker_version = %s, language = %s, source_id = %s WHERE id = %s"
+                " AND (%s::text IS NULL OR source_id IS NOT NULL)",
                 (content, Jsonb(metadata or {}), content_hash, doc_type, chunker_version, language,
-                 source_id, doc_id),
+                 source_id, doc_id, source_id),
             )
+            return bool(cursor.rowcount)
 
         if conn is not None:
             with conn.cursor() as cursor:
-                _update(cursor)
-            logger.info(f"Document {doc_id} updated in place")
-            return
+                return _update(cursor)
 
         if not self._db.is_connected:
             raise DatabaseUnavailableError("Cannot update document: Database is not connected")
         with self._db.get_connection(scope=scope) as conn:
             with conn.cursor() as cursor:
-                _update(cursor)
+                updated = _update(cursor)
             conn.commit()
+        return updated
         logger.info(f"Document {doc_id} updated in place")
 
     def retire_chunks(

@@ -29,6 +29,7 @@ def _is_cjk_dominant(text: str) -> bool:
     )
     return cjk / len(text) > 0.10
 
+_MAX_PARSED_CODE = 2 * 1024 * 1024  # characters
 
 
 class Chunker:
@@ -252,9 +253,12 @@ class Chunker:
         lines = text.splitlines(keepends=True)
 
         try:
-            tree = _ast.parse(text)
+            # A parse tree takes a few hundred times the memory of its source.
+            tree = _ast.parse(text) if len(text) <= _MAX_PARSED_CODE else None
         except SyntaxError:
-            logger.debug("chunk_code_python: SyntaxError — falling back to chunk_text")
+            tree = None
+        if tree is None:
+            logger.debug("chunk_code_python: not parsed — falling back to chunk_text")
             return [
                 {'text': c, 'page_number': None, 'section_title': None, 'chunk_index': i}
                 for i, c in enumerate(self.chunk_text(text))

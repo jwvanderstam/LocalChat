@@ -25,7 +25,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Limits on size and time.** A document of more than 10,000 chunks is refused, as is an upload
   request of more than ten times `MAX_CONTENT_LENGTH`. A webhook connector holds at most 1,000
   waiting events and answers 503 past that; the `metadata` field of a delivery is now ignored.
-  A fetch that has not delivered its body within a minute is given up.
+  A fetch that has not delivered its body within a minute is given up, and one webhook's sync
+  takes no new event after a minute. An Office file may unpack to 50 MB (was 200 MB). Reading a
+  PDF stops after two minutes. A Python file over 2 MB is split as plain text.
 - **A manual connector sync** is run by the background worker within a few seconds, so two syncs
   never run at once.
 - **A connector made before its creator was recorded is removed,** like one whose creator left.
