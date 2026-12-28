@@ -347,16 +347,31 @@ class TestWebhookConnector:
         fetched = FetchResult(
             url="https://example.com/f.txt",
             status_code=200,
-            content_type="text/plain",
-            text="content",
+            content_type="application/pdf",
+            content=b"%PDF-1.7\n\x93\xff\x00",
         )
         with patch("src.connectors.webhook.safe_fetch", return_value=fetched) as safe:
             data = c.fetch(source)
 
-        assert data == b"content"
+        assert data == b"%PDF-1.7\n\x93\xff\x00"  # byte for byte, never decoded
         # https only: a webhook fetch over plain HTTP is a document in clear text.
         assert safe.call_args.kwargs["require_https"] is True
         assert safe.call_args.kwargs["max_bytes"] > 0
+
+    def test_fetch_refuses_an_error_page(self):
+        from src.utils.safe_fetch import FetchResult
+
+        source = DocumentSource(
+            source_id="doc-1", filename="f.txt",
+            metadata={"fetch_url": "https://example.com/f.txt"},
+        )
+        fetched = FetchResult(
+            url="https://example.com/f.txt", status_code=404,
+            content_type="text/html", content=b"Not found",
+        )
+        with patch("src.connectors.webhook.safe_fetch", return_value=fetched):
+            with pytest.raises(ValueError, match="404"):
+                self._make().fetch(source)
 
     def test_fetch_raises_if_no_url(self):
         c = self._make()

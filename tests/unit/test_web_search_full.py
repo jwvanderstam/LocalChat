@@ -190,7 +190,7 @@ class TestWebSearchFetchPages:
             url="http://x.com",
             status_code=200,
             content_type="text/html",
-            text="<html><body><p>Hello world</p></body></html>",
+            content=b"<html><body><p>Hello world</p></body></html>",
         )
         # Fetching goes through safe_fetch now, which resolves the hostname and
         # refuses any non-public address at every redirect hop (audit M4).

@@ -61,7 +61,12 @@ class FetchResult:
     url: str
     status_code: int
     content_type: str
-    text: str
+    content: bytes
+    encoding: str | None = None
+
+    @property
+    def text(self) -> str:
+        return self.content.decode(self.encoding or "utf-8", errors="replace")
 
 
 def _address_is_reachable_externally(addr: str) -> bool:
@@ -197,7 +202,8 @@ def safe_fetch(
                 url=current,
                 status_code=response.status_code,
                 content_type=content_type,
-                text=body.decode(response.encoding or "utf-8", errors="replace"),
+                content=bytes(body),
+                encoding=response.encoding,
             )
         finally:
             response.close()

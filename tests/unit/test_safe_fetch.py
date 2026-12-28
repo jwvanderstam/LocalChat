@@ -181,6 +181,13 @@ class TestTheResponseIsBounded:
         with _resolves_to("93.184.216.34"):
             assert safe_fetch("https://example.com/ok", session=session).text == "small"
 
+    def test_a_binary_body_arrives_byte_for_byte(self):
+        session = MagicMock()
+        session.get.return_value = _response(chunks=(b"%PDF\x93", b"\xff\x00"))
+        with _resolves_to("93.184.216.34"):
+            result = safe_fetch("https://example.com/f.pdf", session=session)
+        assert result.content == b"%PDF\x93\xff\x00"
+
     def test_an_unexpected_content_type_is_refused_when_one_is_required(self):
         session = MagicMock()
         session.get.return_value = _response(headers={"Content-Type": "application/zip"})

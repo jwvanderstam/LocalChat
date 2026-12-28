@@ -122,7 +122,10 @@ class WebhookConnector(BaseConnector):
         # safe_fetch resolves the name and checks every address it answers with,
         # re-validates each redirect, and caps the body.
         result = safe_fetch(fetch_url, require_https=True, max_bytes=_MAX_FETCH_BYTES)
-        return result.text.encode("utf-8", errors="replace")
+        if result.status_code >= 400:
+            # An error page must not replace the document.
+            raise ValueError(f"fetch_url answered {result.status_code}")
+        return result.content
 
     # ------------------------------------------------------------------
 

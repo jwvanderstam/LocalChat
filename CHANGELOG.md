@@ -177,6 +177,9 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **PDF and Office files sent through a webhook arrive intact.** They were decoded as text on the
+  way and came in damaged. A `fetch_url` that answers with an error is now skipped instead of
+  stored as the document. Text files must be UTF-8, as for uploads.
 - **The quick start runs on a machine with fewer than 12 processors.** Compose refused to start
   Ollama and the app, because their CPU limits asked for more. The CPU limits and the four
   `*_CPU_LIMIT` settings are removed; the memory limits stay.
