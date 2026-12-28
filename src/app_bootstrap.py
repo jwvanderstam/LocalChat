@@ -7,9 +7,12 @@ Every function here performs network or filesystem I/O (Ollama, DB, Redis, plugi
 import os
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 from typing import Any
+
+import redis
 
 from . import config
 from .utils.logging_config import get_logger, setup_logging
@@ -80,7 +83,7 @@ def bootstrap_app(app: Any) -> None:
     """Start all services for a fully-wired LocalChat app.
 
     Assumes create_app() has already been called. Mutates app.state in-place:
-    sets startup_status, embedding_cache, query_cache, sync_worker, etc.
+    sets startup_status, sync_worker, etc.
     """
     log_level = "DEBUG" if config.APP_ENV != "production" else "INFO"
     setup_logging(
@@ -97,7 +100,7 @@ def bootstrap_app(app: Any) -> None:
 
     _clear_upload_staging()
 
-    _init_caching(app)
+    _check_redis()
 
     db = app.state.db
     ollama_client = app.state.ollama_client
@@ -369,59 +372,20 @@ def _init_connectors(app: Any, db: Any, doc_processor: Any) -> None:
         app.state.connector_registry = None
 
 
-def _init_caching(app: Any) -> None:
-    """Initialize caching layer (Redis or in-memory based on REDIS_ENABLED)."""
+def _check_redis() -> None:
+    """Stop the start when Redis is switched on and does not answer, unless REDIS_STRICT is off."""
+    if not config.REDIS_ENABLED:
+        return
     try:
-        from .cache import create_cache_backend
-        from .cache.managers import init_caches
-
-        if config.REDIS_ENABLED:
-            cache_backend_type = "redis"
-            backend_config: dict[str, Any] = {
-                "host": config.REDIS_HOST,
-                "port": config.REDIS_PORT,
-                "password": config.REDIS_PASSWORD,
-            }
-        else:
-            cache_backend_type = "memory"
-            backend_config = {"max_size": 5000}
-
-        embedding_backend = create_cache_backend(
-            cache_backend_type, namespace="embeddings", **backend_config
-        )
-
-        query_backend_config = dict(backend_config)
-        if cache_backend_type == "memory":
-            query_backend_config["max_size"] = 1000
-
-        query_backend = create_cache_backend(
-            cache_backend_type, namespace="queries", **query_backend_config
-        )
-
-        embedding_cache, query_cache = init_caches(
-            embedding_backend=embedding_backend,
-            query_backend=query_backend,
-            embedding_ttl=3600 * 24 * 7,
-            query_ttl=3600,
-        )
-
-        app.state.embedding_cache = embedding_cache
-        app.state.query_cache = query_cache
-
-        logger.info(f"Caching initialized ({type(embedding_backend).__name__})")
-
-    except Exception as e:  # noqa: BLE001 — REDIS_STRICT below decides whether this is fatal; that is the policy and not this handler
-        if config.REDIS_ENABLED and config.REDIS_STRICT:
-            import sys
+        redis.Redis.from_url(config.RATELIMIT_STORAGE_URI, socket_connect_timeout=5, socket_timeout=5).ping()
+    except redis.RedisError as e:
+        if config.REDIS_STRICT:
             logger.critical(
-                f"[!] Redis cache unavailable and REDIS_STRICT=true: {e}. "
-                "Fix Redis connectivity or set REDIS_STRICT=false to allow memory fallback."
+                f"[!] Redis is switched on but unavailable, and REDIS_STRICT=true: {e}. "
+                "Fix the connection, or set REDIS_STRICT=false to count rate limits in memory."
             )
             sys.exit(1)
-        logger.warning(f"[!] Caching initialization failed: {e}")
-        logger.warning("[!] Running without cache (will impact performance)")
-        app.state.embedding_cache = None
-        app.state.query_cache = None
+        logger.warning(f"[!] Redis is unavailable, rate limits are counted in memory: {e}")
 
 
 def _setup_cleanup_handlers(app: Any) -> None:

@@ -8,7 +8,7 @@
 
 LocalChat is a production RAG application. Users upload documents (PDF, DOCX, PPTX, XLSX, TXT, MD, EML, and `.py`/`.js`/`.ts` source — see `src/rag/loaders.py`) and chat with them using a locally-running LLM via Ollama. Documents are chunked, embedded, and stored in PostgreSQL with pgvector for hybrid semantic + lexical (tsvector full-text) search. The LLM supports tool/function-calling and optional live web search.
 
-**Runtime deps:** PostgreSQL + pgvector, Ollama (local LLM server), Redis (optional caching).
+**Runtime deps:** PostgreSQL + pgvector, Ollama (local LLM server), Redis (rate-limit counters; on in Docker, can be left out).
 
 **Deployment model: every component runs in Docker.** `docker compose up -d` brings up
 `app`, `db`, `redis` and `ollama` on the `backend` network, where they address each other
@@ -45,7 +45,6 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | HTTP client | httpx — `httpx.Client` (sync admin/embedding); `httpx.AsyncClient` (async inference) |
 | Validation | Pydantic v2 |
 | Auth / security | PyJWT (JWT), slowapi (rate limiting), Starlette CORSMiddleware |
-| Caching | Redis or in-memory fallback |
 | ML / NLP | cross-encoder reranker (on by default) |
 | Linter | `ruff` |
 | Tests | pytest + pytest-asyncio (`asyncio_mode = "auto"`) + pytest-cov; pytest-playwright for `tests/e2e` (browser installed separately: `playwright install chromium`) |
@@ -74,7 +73,6 @@ via `OLLAMA_BIND_PORT`). That is when `.env`'s `localhost` URLs apply. See
 | `src/plugins/` | Plugin loader, manifest and the services a plugin receives |
 | `src/memory/` | Long-term memory extraction + vector retrieval |
 | `src/connectors/` | Document sources: local folder, webhook |
-| `src/cache/` | Multi-backend caching with TTLs |
 
 Module index: [`.claude/rules/file-map.md`](.claude/rules/file-map.md)
 
@@ -332,7 +330,7 @@ Rules:
 ## Commands
 ```bash
 docker compose up -d                        # full stack — the supported deployment
-python app.py                               # dev server on the host; needs `docker compose up -d db redis ollama` first
+python app.py                               # dev server on the host; needs `docker compose up -d db ollama` first
 uvicorn "app:create_uvicorn_app" --factory --host 0.0.0.0 --port 5000 # production (FastAPI + Uvicorn)
 pytest                                      # all tests + coverage
 pytest -m "not (slow or ollama or db)"     # fast only

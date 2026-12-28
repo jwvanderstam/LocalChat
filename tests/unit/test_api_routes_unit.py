@@ -64,8 +64,6 @@ def _make_chat_app(active_model="llama3.2", db_ok=True, ollama_ok=True, chunks=N
     # side_effect = callable makes the MagicMock delegate to the async generator factory;
     # tests that need errors can replace side_effect with an Exception instance.
     test_app.state.ollama_client.generate_chat_response.side_effect = _default_generate
-    test_app.state.embedding_cache = None
-    test_app.state.query_cache = None
     test_app.state.connector_registry = None
     test_app._active_model = active_model
 

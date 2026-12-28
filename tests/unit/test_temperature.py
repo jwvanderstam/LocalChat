@@ -341,8 +341,6 @@ class TestStreamChatResponseTemperature:
                 yield chunk
 
         test_app.state.ollama_client.generate_chat_response.side_effect = _default_gen
-        test_app.state.embedding_cache = None
-        test_app.state.query_cache = None
         test_app.state.connector_registry = None
 
         client = TestClient(test_app, raise_server_exceptions=False)

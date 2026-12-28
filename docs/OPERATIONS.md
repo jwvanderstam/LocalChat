@@ -116,7 +116,7 @@ is right.
 
 ## Redis Persistence
 
-Redis is used for rate-limiting counters (DB 1) and the embedding/query cache (DB 0).
+Redis holds only the counters of the rate limits. [It can be left out](CONFIGURATION.md#redis).
 
 ### Shipped default: RDB snapshots
 
@@ -134,7 +134,7 @@ AOF with `everysec` loses at most 1 second of writes on crash.
 
 ### When Redis data loss is acceptable
 
-The embedding and query caches are warm-caches only — losing them causes a short performance dip (cache misses regenerated on next request) but no data loss.  Rate-limit counters reset on Redis restart, which briefly allows extra requests.  For most self-hosted deployments, RDB snapshots are sufficient.
+Always: the counters start over, which briefly allows extra requests. There is nothing to back up.
 
 ---
 
@@ -151,12 +151,6 @@ docker run --rm \
   -v localchat_postgres_data:/source:ro \
   -v $(pwd)/backups:/dest \
   busybox tar czf /dest/pgdata_$(date +%Y%m%d).tar.gz -C /source .
-
-# Back up Redis data volume
-docker run --rm \
-  -v localchat_redis_data:/source:ro \
-  -v $(pwd)/backups:/dest \
-  busybox tar czf /dest/redis_$(date +%Y%m%d).tar.gz -C /source .
 
 # Back up the active model, the settings page's values and the fine-tuned rerankers
 docker run --rm \
@@ -326,8 +320,7 @@ substitutes for another.
 `REDIS_MAXMEMORY` (default `384mb`) sits deliberately below `REDIS_MEM_LIMIT`
 (`512m`). Redis reaching its own limit evicts its coldest keys under
 `allkeys-lru` and keeps serving; Redis reaching the *container* limit is
-OOM-killed. Keep that ordering when tuning — this is a cache, so eviction is
-the correct failure mode.
+OOM-killed. Keep that ordering when tuning.
 
 ### Checking and tuning
 

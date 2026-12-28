@@ -308,65 +308,7 @@
         </div>
         {% endif %}
 
-        <!-- ── Row 4: Cache ── -->
-        <div class="row g-3 mb-3">
-            {% for cache_key, label, icon in [
-                ("embedding_cache", "Embedding Cache", "bi-database-fill-gear"),
-                ("query_cache",     "Query Cache",     "bi-search")
-            ] %}
-            {% set c = stats.cache[cache_key] %}
-            <div class="col-md-6">
-                <div class="card h-100">
-                    <div class="card-header">
-                        <i class="bi {{ icon }} me-2"></i>{{ label }}
-                        {% if c.available %}
-                        <span class="badge bg-success float-end">available</span>
-                        {% else %}
-                        <span class="badge bg-secondary float-end">unavailable</span>
-                        {% endif %}
-                    </div>
-                    <div class="card-body">
-                        {% if c.available %}
-                        <!-- Hit rate progress bar -->
-                        <div class="mb-3">
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="small">Hit rate</span>
-                                <span class="small fw-semibold">{{ c.hit_rate | round(1) }}%</span>
-                            </div>
-                            <div class="progress" style="height:8px;">
-                                <div class="progress-bar bg-success" style="width:{{ [c.hit_rate, 100] | min | round(1) }}%"></div>
-                            </div>
-                        </div>
-                        <!-- Usage progress bar -->
-                        <div class="mb-2">
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="small">Usage</span>
-                                <span class="small fw-semibold">{{ c.size }} / {{ c.max_size }}</span>
-                            </div>
-                            <div class="progress" style="height:8px;">
-                                <div class="progress-bar bg-info" style="width:{{ c.usage_percent }}%"></div>
-                            </div>
-                        </div>
-                        <div class="row text-center mt-2">
-                            <div class="col-6">
-                                <div class="text-muted small">Hits</div>
-                                <div class="fw-semibold">{{ c.hits }}</div>
-                            </div>
-                            <div class="col-6">
-                                <div class="text-muted small">Misses</div>
-                                <div class="fw-semibold">{{ c.misses }}</div>
-                            </div>
-                        </div>
-                        {% else %}
-                        <div class="text-muted small">Cache not initialised.</div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <!-- ── Row 5: Raw metrics snapshot ── -->
+        <!-- ── Row 4: Raw metrics snapshot ── -->
         <div class="row g-3">
             <div class="col-12">
                 <div class="card">

@@ -59,73 +59,6 @@ class TestCollectDocumentStats:
 
 
 # ---------------------------------------------------------------------------
-# _collect_cache_stats
-# ---------------------------------------------------------------------------
-
-class TestCollectCacheStats:
-    """Tests for _collect_cache_stats helper."""
-
-    def test_returns_unavailable_when_no_caches(self):
-        """Both caches report unavailable when absent from app."""
-        from src.services.admin_stats import _collect_cache_stats
-
-        app = Mock(spec=[])
-        result = _collect_cache_stats(app)
-
-        assert result["embedding_cache"]["available"] is False
-        assert result["query_cache"]["available"] is False
-
-    def test_returns_unavailable_when_cache_is_none(self):
-        """Reports unavailable when cache attributes are explicitly None."""
-        from src.services.admin_stats import _collect_cache_stats
-
-        app = Mock()
-        app.embedding_cache = None
-        app.query_cache = None
-
-        result = _collect_cache_stats(app)
-
-        assert result["embedding_cache"]["available"] is False
-        assert result["query_cache"]["available"] is False
-
-    def test_returns_stats_when_cache_available(self):
-        """Returns hit_rate, usage_percent and counts when cache is present."""
-        from src.services.admin_stats import _collect_cache_stats
-
-        mock_stats = Mock()
-        mock_stats.hit_rate = 75.0
-        mock_stats.usage_percent = 50.0
-        mock_stats.hits = 30
-        mock_stats.misses = 10
-        mock_stats.size = 50
-        mock_stats.max_size = 100
-
-        app = Mock()
-        app.embedding_cache = Mock()
-        app.embedding_cache.get_stats.return_value = mock_stats
-        app.query_cache = None
-
-        result = _collect_cache_stats(app)
-
-        ec = result["embedding_cache"]
-        assert ec["available"] is True
-        assert ec["hits"] == 30
-        assert ec["misses"] == 10
-
-    def test_returns_unavailable_when_cache_raises(self):
-        """Handles exception from get_stats gracefully."""
-        from src.services.admin_stats import _collect_cache_stats
-
-        app = Mock()
-        app.embedding_cache = Mock()
-        app.embedding_cache.get_stats.side_effect = RuntimeError("cache error")
-        app.query_cache = None
-
-        result = _collect_cache_stats(app)
-        assert result["embedding_cache"]["available"] is False
-
-
-# ---------------------------------------------------------------------------
 # _collect_system_info
 # ---------------------------------------------------------------------------
 
@@ -485,7 +418,6 @@ class TestGatherAdminStats:
         result = gather_admin_stats(app)
 
         assert "documents" in result
-        assert "cache" in result
         assert "health" in result
         assert "system" in result
         assert "metrics" in result
@@ -518,7 +450,6 @@ class TestSettingsRouteEndpoints:
         assert response.status_code == 200
         data = response.json()
         assert "documents" in data
-        assert "cache" in data
         assert "health" in data
         assert "system" in data
         assert "metrics" in data

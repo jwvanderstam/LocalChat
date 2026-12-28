@@ -135,8 +135,6 @@ def _status_payload(active_model):
     app.state.db = authorise_db(MagicMock())
     app.state.doc_processor = MagicMock()
     app.state.ollama_client = MagicMock()
-    app.state.embedding_cache = None
-    app.state.query_cache = None
     client = TestClient(app, raise_server_exceptions=True)
 
     with (

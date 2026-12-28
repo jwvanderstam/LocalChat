@@ -361,8 +361,6 @@ class TestSettingsRoutesExtended:
         state.db.documents.chunk_count.return_value = 50
         state.ollama_client.get_running_models.return_value = []
         state.ollama_client.get_gpu_info.return_value = []
-        state.embedding_cache = None
-        state.query_cache = None
         return _make_client(router, "/api", state)
 
     def test_rag_params_get(self):

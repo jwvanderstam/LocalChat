@@ -39,12 +39,6 @@ export OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b  # a change re-embeds every d
 # GPU layer offload: -1 = all layers on GPU (default), 0 = CPU only
 export OLLAMA_NUM_GPU=-1
 
-# Redis Configuration (Optional)
-export REDIS_ENABLED=False          # Set to True to enable Redis
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=                # Leave empty if no password
-
 # Application Configuration
 export SECRET_KEY=your_secret_key_here
 export JWT_SECRET_KEY=your_jwt_secret_here
@@ -158,42 +152,32 @@ that reason — set `OLLAMA_BIND_PORT` if a natively installed Ollama already ow
 To repoint a containerised service, change it in `docker-compose.yml` or supply an
 override file — not in `.env`.
 
-## Cache
+## Redis
 
-LocalChat supports two caching backends:
+Redis keeps the counters of the rate limits, so that a restart does not hand out a fresh budget
+for guessing passwords. Nothing else is stored there, and LocalChat works without it: it then
+counts in its own memory.
 
-The code defaults to the memory cache (`REDIS_ENABLED=false`); the shipped
-`docker-compose.yml` turns Redis on for the app, and `REDIS_STRICT` (default `true`) then
-makes an unreachable Redis abort the boot rather than fall back.
-
-#### Memory Cache (code default)
-- **Pros**: No external dependencies, fast, simple setup
-- **Cons**: Lost on restart, limited capacity, single-process only
-- **Best for**: Development, testing, light loads
+**In Docker** it is on by default. To leave the container out, put this in `.env` and run
+`docker compose up -d`:
 
 ```bash
-# Enable memory cache (default)
-export REDIS_ENABLED=False
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=docker-compose.yml,docker-compose.no-redis.yml
 ```
 
-#### Redis Cache (Production)
-- **Pros**: Persistent, distributed, large capacity
-- **Cons**: Requires Redis server
-- **Best for**: Production, high load, multi-process deployments
+With `COMPOSE_FILE` set, Compose no longer reads a `docker-compose.override.yml` by itself: add
+yours to the list. Remove the two lines to switch Redis on again. `REDIS_ENABLED=false` alone also stops the app from
+using it, but the container still runs.
 
-```bash
-# Enable Redis cache
-export REDIS_ENABLED=True
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=your_password  # Optional
+**Outside Docker** it is off by default. Point the app at a Redis of your own:
 
-# Start Redis
-redis-server
-
-# Or with Docker
-docker run -d -p 6379:6379 redis:alpine
-```
+| Variable | Default | Effect |
+|---|---|---|
+| `REDIS_ENABLED` | `false` | Count the rate limits in Redis |
+| `REDIS_HOST`, `REDIS_PORT` | `localhost`, `6379` | Where it is |
+| `REDIS_PASSWORD` | empty | In Docker, also the password the container asks for |
+| `REDIS_STRICT` | `true` | Refuse to start when Redis is switched on but does not answer. `false` counts in memory instead |
 
 ## RAG parameters
 
@@ -293,7 +277,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `PLUGINS_ENABLED` | `True` | Load `.py` plugins from `PLUGINS_DIR` at startup |
 | `DOCS_ENABLED` | `True` | The in-app `/docs` viewer and the Settings help text |
 | `REINGEST_ENABLED` | `false` | Re-ingest documents older than `REINGEST_MAX_AGE_HOURS` |
-| `REDIS_STRICT` | `true` | Refuse to start if `REDIS_ENABLED=True` and Redis is unreachable, rather than silently falling back to the in-memory cache |
 | `REQUIRE_DATABASE` | `false` | Refuse to start without PostgreSQL instead of degrading |
 
 ### Web search

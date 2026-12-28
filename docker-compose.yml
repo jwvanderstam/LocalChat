@@ -6,7 +6,7 @@
 # --------
 #   app      — LocalChat FastAPI/Uvicorn application
 #   db       — PostgreSQL 16 with pgvector extension
-#   redis    — Optional cache (set REDIS_ENABLED=true in app)
+#   redis    — Rate-limit counters (docker-compose.no-redis.yml leaves it out)
 #   ollama   — Local LLM inference (CPU by default)
 #
 # Quick start
@@ -61,14 +61,14 @@ services:
       - backend
 
   # ----------------------------------------------------------
-  # Redis (optional cache layer)
+  # Redis — rate-limit counters that survive a restart
   # ----------------------------------------------------------
   redis:
     image: redis:7-alpine
     restart: unless-stopped
     # maxmemory must stay below the container limit below: Redis then evicts
     # its own coldest keys and keeps serving, instead of growing until Docker
-    # OOM-kills it. This is a cache — eviction is the correct failure mode.
+    # OOM-kills it.
     command: >
       redis-server
         --save 60 1
@@ -202,6 +202,7 @@ services:
       REDIS_HOST:      redis
       REDIS_PORT:      6379
       REDIS_PASSWORD:  ${REDIS_PASSWORD:-}
+      REDIS_STRICT:    ${REDIS_STRICT:-true}
 
       # ── Ollama ───────────────────────────────────────────
       OLLAMA_BASE_URL: http://ollama:11434

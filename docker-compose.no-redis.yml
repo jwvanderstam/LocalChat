@@ -1,0 +1,15 @@
+# Runs the stack without Redis — use with:
+#   docker compose -f docker-compose.yml -f docker-compose.no-redis.yml up -d
+# To keep it off, see docs/CONFIGURATION.md#redis.
+
+services:
+  app:
+    environment:
+      REDIS_ENABLED: "false"
+    depends_on:
+      redis: !reset null
+
+  redis:
+    # Not a profile: Compose leaves the running container of a switched-off profile alone.
+    deploy:
+      replicas: 0

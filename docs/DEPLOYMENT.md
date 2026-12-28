@@ -41,7 +41,7 @@ serving a half-migrated database could serve it without isolation. The error is 
 |---|---|---|
 | `app` | FastAPI + Uvicorn | `127.0.0.1:5000` |
 | `db` | PostgreSQL 16 + pgvector | `127.0.0.1:5432` |
-| `redis` | Cache and rate-limit backend | internal |
+| `redis` | Rate limits that survive a restart ([can be left out](CONFIGURATION.md#redis)) | internal |
 | `ollama` | Local LLM inference | `127.0.0.1:11434` (`OLLAMA_BIND_PORT`) |
 
 Ports bind to `127.0.0.1` deliberately. Put a TLS proxy in front rather than binding
@@ -67,7 +67,7 @@ The published ports exist for **the host**, not for the containers:
 | `OLLAMA_BIND_PORT` | `11434` | Ollama |
 
 `ollama` is published so the host-run dev path (`python app.py` against
-`docker compose up -d db redis ollama`) can reach it, the same reason `db` is. A fork that
+`docker compose up -d db ollama`) can reach it, the same reason `db` is. A fork that
 already runs Ollama natively on 11434 sets `OLLAMA_BIND_PORT` rather than editing compose.
 The containerised app needs neither the `db` nor the `ollama` port published — unpublish
 both and the stack still works; only the host-run path breaks. The app's own port is
@@ -330,7 +330,7 @@ flowchart LR
     subgraph host["One host — everything below binds to 127.0.0.1"]
         N -->|"backend network"| A["app<br/>uid 65532, no shell<br/>UVICORN_WORKERS=1"]
         A --> D[("db<br/>Postgres 16 + pgvector")]
-        A --> R[("redis<br/>cache, rate limits")]
+        A --> R[("redis<br/>rate limits")]
         A --> O["ollama<br/>holds the GPU"]
     end
 

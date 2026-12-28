@@ -131,15 +131,6 @@ def _build_context_prompt(
     return messages, final_message
 
 
-def _collect_cache_stats(app_state: Any) -> dict[str, Any]:
-    stats: dict[str, Any] = {}
-    if hasattr(app_state, "embedding_cache") and app_state.embedding_cache:
-        stats["embedding"] = app_state.embedding_cache.get_stats().to_dict()
-    if hasattr(app_state, "query_cache") and app_state.query_cache:
-        stats["query"] = app_state.query_cache.get_stats().to_dict()
-    return stats
-
-
 def _build_user_message(message: str, images: list[Any]) -> dict[str, Any]:
     msg: dict[str, Any] = {"role": "user", "content": message}
     if images:
@@ -250,7 +241,7 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
 
     active_model = config.app_state.get_active_model()
 
-    response: dict[str, Any] = {
+    return {
         "ollama": ollama_available,
         "database": db_available,
         # Chat is what this application is for, so readiness includes having a
@@ -266,12 +257,6 @@ def api_status(request: Request, chat_svc: Chat) -> Any:
             "long_term_memory": config.LONG_TERM_MEMORY_ENABLED,
         },
     }
-
-    cache_stats = _collect_cache_stats(app_state)
-    if cache_stats:
-        response["cache"] = cache_stats
-
-    return response
 
 
 @router.post("/chat")

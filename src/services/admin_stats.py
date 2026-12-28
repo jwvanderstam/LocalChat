@@ -1,4 +1,4 @@
-"""Admin statistics for the settings page: documents, caches, health, system, metrics.
+"""Admin statistics for the settings page: documents, health, system, metrics.
 
 Each part degrades on its own, so the page renders with what could be determined.
 """
@@ -29,31 +29,6 @@ def _collect_document_stats(app_state: Any) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 — the panel renders with zeros and db_available=False rather than failing
         logger.warning("Settings: could not fetch document stats: %s", exc)
         return {"document_count": 0, "chunk_count": 0, "db_available": False}
-
-
-def _collect_cache_stats(app_state: Any) -> dict[str, Any]:
-    result = {
-        "embedding_cache": {"available": False, "hit_rate": 0.0, "usage_percent": 0.0},
-        "query_cache":     {"available": False, "hit_rate": 0.0, "usage_percent": 0.0},
-    }
-    for attr, key in (("embedding_cache", "embedding_cache"), ("query_cache", "query_cache")):
-        cache = getattr(app_state, attr, None)
-        if cache is None:
-            continue
-        try:
-            stats = cache.get_stats()
-            result[key] = {
-                "available": True,
-                "hit_rate": round(stats.hit_rate, 4),
-                "usage_percent": round(stats.usage_percent, 2),
-                "hits": stats.hits,
-                "misses": stats.misses,
-                "size": stats.size,
-                "max_size": stats.max_size,
-            }
-        except Exception as exc:  # noqa: BLE001 — one stats block out of several; the others still render
-            logger.warning("Settings: could not fetch %s stats: %s", key, exc)
-    return result
 
 
 def _get_loaded_models(ollama_client: Any) -> list[dict[str, Any]]:
@@ -114,7 +89,6 @@ def gather_admin_stats(app_state: Any) -> dict[str, Any]:
 
     return {
         "documents": _collect_document_stats(app_state),
-        "cache":     _collect_cache_stats(app_state),
         "health":    health_checks,
         "system":    _collect_system_info(app_state),
         "metrics": {
