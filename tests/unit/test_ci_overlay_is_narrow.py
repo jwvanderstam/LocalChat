@@ -1,8 +1,7 @@
 """The CI overlay replaces what a runner cannot provide, and nothing else.
 
 `docker-compose.ci.yml` exists so the `security-smoke` job can boot the shipped stack
-on a GitHub-hosted runner: there is no NVIDIA runtime for the `app` and `ollama` device
-reservations, no disk for a 9.7 GB Ollama image on top of a ~10 GB app image, and on some
+on a GitHub-hosted runner: there is no disk for a 9.7 GB Ollama image on top of a ~10 GB app image, and on some
 runners no port 443 free on every address.
 
 That is a standing hazard. The job's whole value is that it attacks the configuration
@@ -59,22 +58,12 @@ def test_overlay_declares_only_services() -> None:
     assert set(_overlay()) == {"services"}
 
 
-def test_overlay_touches_only_app_ollama_and_nginx() -> None:
-    assert set(_overlay()["services"]) == {"app", "ollama", "nginx"}
+def test_overlay_touches_only_ollama_and_nginx() -> None:
+    assert set(_overlay()["services"]) == {"ollama", "nginx"}
 
 
-def test_overlay_changes_nothing_about_app_but_its_device_reservation() -> None:
-    app = _overlay()["services"]["app"]
-    assert app == {"deploy": {"resources": {"reservations": {"devices": []}}}}
-
-
-def test_overlay_changes_only_ollamas_image_command_healthcheck_and_devices() -> None:
-    assert set(_overlay()["services"]["ollama"]) == {
-        "image",
-        "command",
-        "healthcheck",
-        "deploy",
-    }
+def test_overlay_changes_only_ollamas_image_command_and_healthcheck() -> None:
+    assert set(_overlay()["services"]["ollama"]) == {"image", "command", "healthcheck"}
 
 
 def test_overlay_publishes_nginxs_shipped_ports_on_loopback_and_changes_nothing_else() -> None:
@@ -92,8 +81,17 @@ def test_overlay_names_nothing_the_security_smoke_job_probes() -> None:
     assert named == []
 
 
-def test_the_shipped_stack_still_reserves_a_gpu_for_app_and_ollama() -> None:
-    """The overlay's whole reason. If this fails, delete the overlay rather than fix it."""
-    services = _shipped()["services"]
-    drivers = {name: [d["driver"] for d in _devices(services[name])] for name in ("app", "ollama")}
+def test_the_shipped_stack_starts_without_a_gpu() -> None:
+    """Compose refuses to start a service that reserves a device the host does not have."""
+    reserving = [
+        name
+        for name, service in _shipped()["services"].items()
+        if "reservations" in service.get("deploy", {}).get("resources", {})
+    ]
+    assert reserving == []
+
+
+def test_the_gpu_file_gives_the_card_to_app_and_ollama() -> None:
+    services = _load(_ROOT / "docker-compose.gpu.yml")["services"]
+    drivers = {name: [d["driver"] for d in _devices(service)] for name, service in services.items()}
     assert drivers == {"app": ["nvidia"], "ollama": ["nvidia"]}

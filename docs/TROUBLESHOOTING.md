@@ -72,6 +72,8 @@ names the model you expect.
 **Symptom:** Generation is slow; `nvidia-smi` shows 0% GPU utilisation.
 
 **Fix:**
+0. In Docker, check that `.env` lists `docker-compose.gpu.yml`: see
+   [NVIDIA GPU](DEPLOYMENT.md#nvidia-gpu).
 1. Confirm Ollama sees your GPU: `ollama run llama3.2 "hello"` — watch `nvidia-smi`.
 2. Check `OLLAMA_NUM_GPU` is not `0`, which forces CPU. The default, `-1`, offloads every
    layer; the value is sent to Ollama as `num_gpu` on each request.

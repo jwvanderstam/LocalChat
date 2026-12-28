@@ -28,7 +28,7 @@ already trust.
 
 ## Quick start
 
-You need Docker with Compose. A GPU helps but is not required.
+You need Docker with Compose. A GPU is not required.
 
 ```bash
 git clone https://github.com/jwvanderstam/LocalChat
@@ -36,19 +36,22 @@ cd LocalChat
 cp .env.example .env
 ```
 
-Fill in these six values in `.env`; compose refuses to start without them:
-
-| Variable | What it is |
-|---|---|
-| `PG_PASSWORD` | The database superuser; only used to build the schema at boot |
-| `PG_APP_PASSWORD` | The database login every request runs as |
-| `SECRET_KEY`, `JWT_SECRET_KEY` | Random strings of 32+ characters |
-| `ADMIN_PASSWORD` | The first admin's password, 16+ characters |
-| `ENCRYPTION_KEY` | A Fernet key, generated as shown below |
+Compose refuses to start without six secrets. This prints all six, using the app's own image,
+so you need no Python on your machine:
 
 ```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+docker run --rm --entrypoint python ghcr.io/jwvanderstam/localchat -c "
+import secrets; from cryptography.fernet import Fernet
+for name in ('PG_PASSWORD', 'PG_APP_PASSWORD', 'SECRET_KEY', 'JWT_SECRET_KEY', 'ADMIN_PASSWORD'):
+    print(name + '=' + secrets.token_urlsafe(32))
+print('ENCRYPTION_KEY=' + Fernet.generate_key().decode())
+"
 ```
+
+Replace those six lines in `.env` with the output. You sign in with `ADMIN_PASSWORD`.
+
+With an NVIDIA card and its Container Toolkit, also uncomment the two `COMPOSE_FILE` lines at
+the top of `.env`. Without them the models run on the CPU.
 
 Start it with the prebuilt image (public, signed, `linux/amd64`):
 
@@ -60,7 +63,7 @@ docker compose up -d --no-build
 Pull a chat model and the embedding model:
 
 ```bash
-docker compose exec ollama ollama pull qwen2.5:14b        # or llama3.2 on a small GPU or CPU
+docker compose exec ollama ollama pull llama3.2            # or qwen2.5:14b on a 12 GB GPU: stronger answers
 docker compose exec ollama ollama pull qwen3-embedding:0.6b
 ```
 

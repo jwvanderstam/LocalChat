@@ -7,7 +7,7 @@
 #   app      — LocalChat FastAPI/Uvicorn application
 #   db       — PostgreSQL 16 with pgvector extension
 #   redis    — Rate-limit counters (docker-compose.no-redis.yml leaves it out)
-#   ollama   — Local LLM inference (CPU by default)
+#   ollama   — Local LLM inference (CPU; docker-compose.gpu.yml adds an NVIDIA card)
 #
 # Quick start
 # -----------
@@ -50,7 +50,6 @@ services:
       resources:
         limits:
           memory: ${DB_MEM_LIMIT:-2g}
-          cpus: "${DB_CPU_LIMIT:-4}"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres} -d ${PG_DB:-rag_db}"]
       interval: 10s
@@ -82,7 +81,6 @@ services:
       resources:
         limits:
           memory: ${REDIS_MEM_LIMIT:-512m}
-          cpus: "${REDIS_CPU_LIMIT:-2}"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -98,8 +96,6 @@ services:
     image: ollama/ollama:latest
     restart: unless-stopped
     environment:
-      NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
       # MM-2 (runtime resource isolation): cap concurrent loaded models at 2.
       # RAG needs a dedicated embedding model (nomic-embed-text) resident
       # alongside the active chat model on every retrieval turn -- capping
@@ -133,12 +129,6 @@ services:
       resources:
         limits:
           memory: ${OLLAMA_MEM_LIMIT:-8g}
-          cpus: "${OLLAMA_CPU_LIMIT:-12}"
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
     networks:
       - backend
     healthcheck:
@@ -208,15 +198,6 @@ services:
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
 
-      # ── GPU detection (MM-1) ─────────────────────────────
-      # The app itself doesn't run inference, but src/gpu/backends.py needs
-      # nvidia-smi visible in this container to report real VRAM budget for
-      # the model-fit check on /models. Without this, detect() silently
-      # falls back to CpuBackend (container RAM), producing a budget_mb
-      # that has nothing to do with the actual GPU the ollama service uses.
-      NVIDIA_VISIBLE_DEVICES:     all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
-
       # ── Security ─────────────────────────────────────────
       RATELIMIT_ENABLED: ${RATELIMIT_ENABLED:-true}
       CORS_ENABLED:      ${CORS_ENABLED:-false}
@@ -251,12 +232,6 @@ services:
       resources:
         limits:
           memory: ${APP_MEM_LIMIT:-3g}
-          cpus: "${APP_CPU_LIMIT:-8}"
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health', timeout=5)"]
       interval: 30s

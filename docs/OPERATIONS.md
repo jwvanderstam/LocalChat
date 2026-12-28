@@ -280,18 +280,18 @@ docker compose exec ollama ollama pull llama3.1   # DEFAULT_MODEL, or your confi
 
 ## Container Resource Limits
 
-Every `docker-compose.yml` service declares a memory and CPU ceiling, so no
+Every `docker-compose.yml` service declares a memory ceiling, so no
 single container can exhaust the host.
 
 All values are `.env` overrides (see `.env.example`), sized by default for a
 ~16 GB host:
 
-| Service | Memory | CPUs |
-|---|---|---|
-| `ollama` | `8g` | 12 |
-| `app` | `3g` | 8 |
-| `db` | `2g` | 4 |
-| `redis` | `512m` | 2 |
+| Service | Memory |
+|---|---|
+| `ollama` | `8g` |
+| `app` | `3g` |
+| `db` | `2g` |
+| `redis` | `512m` |
 
 Limits are ceilings, not allocations — a container only uses what it needs.
 

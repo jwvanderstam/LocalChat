@@ -12,7 +12,7 @@
 ## Prerequisites
 
 - Docker Engine 24+ with the Compose plugin
-- An NVIDIA GPU with the Container Toolkit for GPU inference (optional — `GPU_BACKEND=cpu` works)
+- Optional: an NVIDIA GPU with the Container Toolkit, switched on as described [below](#nvidia-gpu)
 - ~20 GB disk for models, images and Postgres data
 
 ## Quick start
@@ -22,6 +22,22 @@ cp .env.example .env         # then edit — see "Required secrets" below
 docker compose up -d
 docker compose logs -f app   # watch migrations apply and the app come up
 ```
+
+### NVIDIA GPU
+
+The stack runs on the CPU as it is. To give it an NVIDIA card, put this in `.env` and run
+`docker compose up -d`:
+
+```bash
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml
+```
+
+Other compose files you use go on the same list. `docker compose exec ollama ollama ps` shows
+where a loaded model runs.
+
+**Upgrading an installation that used the card:** add these lines first. Without them Ollama
+runs on the CPU and reports no error.
 
 A healthy boot ends with:
 
@@ -99,8 +115,8 @@ platform's secret store instead.
 
 ## Resource limits
 
-Every service carries `deploy.resources.limits` (memory and CPU) in `docker-compose.yml`,
-overridable per environment: `OLLAMA_MEM_LIMIT`, `DB_MEM_LIMIT`, `APP_CPU_LIMIT` and so
+Every service carries `deploy.resources.limits.memory` in `docker-compose.yml`,
+overridable per environment: `OLLAMA_MEM_LIMIT`, `DB_MEM_LIMIT` and so
 on. They exist so one runaway model cannot take PostgreSQL down with it. Raise a limit
 rather than removing it — see [OPERATIONS.md](OPERATIONS.md) and the OOM entry in
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
@@ -331,7 +347,7 @@ flowchart LR
         N -->|"backend network"| A["app<br/>uid 65532, no shell<br/>UVICORN_WORKERS=1"]
         A --> D[("db<br/>Postgres 16 + pgvector")]
         A --> R[("redis<br/>rate limits")]
-        A --> O["ollama<br/>holds the GPU"]
+        A --> O["ollama<br/>runs the models"]
     end
 
     style host fill:transparent,stroke-dasharray: 4 4
@@ -344,7 +360,7 @@ flowchart LR
 | `BIND_HOST=127.0.0.1` (the default) on every service | Nothing but the proxy is reachable off the host. This does more for the security posture than any application setting. |
 | One app instance, `UVICORN_WORKERS=1` | `AppState`, the metrics collector, the Alembic runner, connector polling and the reranker's scheduler are all in-process with no cross-instance coordination. At two instances they race or silently diverge — see ADR-1 and the accepted-debt list in ROADMAP.md. |
 | TLS at the proxy, not in the app | The app speaks plain HTTP to the proxy over the compose network. `TRUSTED_PROXY_IPS` is what lets it read the real client address, without which every caller shares one rate-limit bucket. |
-| The GPU goes to `ollama`, not `app` | Inference is the only GPU workload. The app's reranker runs on CPU. |
+| A GPU goes to `ollama`, not `app` | Inference is the only GPU workload. The app's reranker runs on CPU. |
 | `METRICS_TOKEN` set | Unset, `/api/metrics` answers anyone who can reach the port. |
 
 **Before you call it production**
