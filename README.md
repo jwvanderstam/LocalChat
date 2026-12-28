@@ -36,19 +36,19 @@ cd LocalChat
 cp .env.example .env
 ```
 
-Fill in these six values in `.env`; compose refuses to start without them:
-
-| Variable | What it is |
-|---|---|
-| `PG_PASSWORD` | The database superuser; only used to build the schema at boot |
-| `PG_APP_PASSWORD` | The database login every request runs as |
-| `SECRET_KEY`, `JWT_SECRET_KEY` | Random strings of 32+ characters |
-| `ADMIN_PASSWORD` | The first admin's password, 16+ characters |
-| `ENCRYPTION_KEY` | A Fernet key, generated as shown below |
+Compose refuses to start without six secrets. This prints all six, using the app's own image,
+so you need no Python on your machine:
 
 ```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+docker run --rm --entrypoint python ghcr.io/jwvanderstam/localchat -c "
+import secrets; from cryptography.fernet import Fernet
+for name in ('PG_PASSWORD', 'PG_APP_PASSWORD', 'SECRET_KEY', 'JWT_SECRET_KEY', 'ADMIN_PASSWORD'):
+    print(name + '=' + secrets.token_urlsafe(32))
+print('ENCRYPTION_KEY=' + Fernet.generate_key().decode())
+"
 ```
+
+Replace those six lines in `.env` with the output. You sign in with `ADMIN_PASSWORD`.
 
 Start it with the prebuilt image (public, signed, `linux/amd64`):
 

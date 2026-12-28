@@ -150,8 +150,9 @@ class OllamaClient:
             Tuple of (success: bool, models: List[Dict])
         """
         now = time.monotonic()
+        # An empty list is not kept: the next call would hide the model just pulled.
         if (
-            self._list_models_cache is not None
+            self._list_models_cache
             and (now - self._list_models_cache_time) < self._LIST_MODELS_TTL
         ):
             return True, self._list_models_cache

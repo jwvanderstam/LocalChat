@@ -129,6 +129,20 @@ class TestModelListing:
             assert success is True
             assert models == []
 
+    def test_list_models_shows_a_model_pulled_after_an_empty_answer(self):
+        from src.ollama_client import OllamaClient
+
+        client = OllamaClient(base_url="http://localhost:11434")
+        empty, pulled = Mock(status_code=200), Mock(status_code=200)
+        empty.json.return_value = {'models': []}
+        pulled.json.return_value = {'models': [{'name': 'llama3.2'}]}
+
+        with patch.object(client._session, 'get', side_effect=[empty, pulled]):
+            client.list_models()
+            _, models = client.list_models()
+
+        assert [m['name'] for m in models] == ['llama3.2']
+
     def test_list_models_handles_api_error(self):
         """Test handling of API error."""
         from src.ollama_client import OllamaClient

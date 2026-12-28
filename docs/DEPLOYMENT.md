@@ -99,8 +99,8 @@ platform's secret store instead.
 
 ## Resource limits
 
-Every service carries `deploy.resources.limits` (memory and CPU) in `docker-compose.yml`,
-overridable per environment: `OLLAMA_MEM_LIMIT`, `DB_MEM_LIMIT`, `APP_CPU_LIMIT` and so
+Every service carries `deploy.resources.limits.memory` in `docker-compose.yml`,
+overridable per environment: `OLLAMA_MEM_LIMIT`, `DB_MEM_LIMIT` and so
 on. They exist so one runaway model cannot take PostgreSQL down with it. Raise a limit
 rather than removing it — see [OPERATIONS.md](OPERATIONS.md) and the OOM entry in
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

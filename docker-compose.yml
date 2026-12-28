@@ -50,7 +50,6 @@ services:
       resources:
         limits:
           memory: ${DB_MEM_LIMIT:-2g}
-          cpus: "${DB_CPU_LIMIT:-4}"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres} -d ${PG_DB:-rag_db}"]
       interval: 10s
@@ -82,7 +81,6 @@ services:
       resources:
         limits:
           memory: ${REDIS_MEM_LIMIT:-512m}
-          cpus: "${REDIS_CPU_LIMIT:-2}"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -133,7 +131,6 @@ services:
       resources:
         limits:
           memory: ${OLLAMA_MEM_LIMIT:-8g}
-          cpus: "${OLLAMA_CPU_LIMIT:-12}"
         reservations:
           devices:
             - driver: nvidia
@@ -251,7 +248,6 @@ services:
       resources:
         limits:
           memory: ${APP_MEM_LIMIT:-3g}
-          cpus: "${APP_CPU_LIMIT:-8}"
         reservations:
           devices:
             - driver: nvidia

@@ -29,7 +29,11 @@ with sync_playwright() as p:
     start = time.monotonic()
     page.goto("/models")
     card = page.locator(".model-card").filter(has_text=MODEL)
-    expect(card).to_be_visible(timeout=60_000)
+    try:
+        expect(card).to_be_visible(timeout=15_000)
+    except AssertionError:
+        note("model missing", start, page.locator("#models-list").inner_text()[:200])
+        raise
     active = card.locator(".active-badge").is_visible()
     warning = card.locator(".model-warning").is_visible()
     if card.locator(".activate-btn").is_enabled():

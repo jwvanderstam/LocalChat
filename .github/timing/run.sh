@@ -11,32 +11,22 @@ oneline() { grep -iE "error|cpus|nvidia|driver" "$1" | tail -3 | tr '\n' ' '; }
 say machine "$(nproc) CPUs, $(free -g | awk '/Mem/{print $2}') GB, $(df -h --output=avail / | tail -1 | tr -d ' ') free, $(docker compose version --short)"
 
 cd /tmp/clean
-step clone git clone https://github.com/jwvanderstam/LocalChat
+step clone git clone -b claude/project-thread-m8dzkp https://github.com/jwvanderstam/LocalChat
 cd LocalChat
 cp .env.example .env
-if python3 -c "import cryptography" 2>/dev/null; then say python-cryptography "present on the runner"; else say python-cryptography "missing"; fi
-KEY=$(python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
-ADMIN_PASSWORD=$(openssl rand -hex 12)
+# The README's own command for the six values, taken from the file so that it is what gets tested.
+awk '/^docker run --rm --entrypoint python/,/^"$/' README.md > /tmp/secrets.sh
+secrets() { bash /tmp/secrets.sh > /tmp/six.env; }
+step secrets secrets
+while IFS='=' read -r name value; do sed -i "s|^$name=.*|$name=$value|" .env; done < /tmp/six.env
+ADMIN_PASSWORD=$(sed -n 's/^ADMIN_PASSWORD=//p' .env)
 export ADMIN_PASSWORD
-for pair in "PG_PASSWORD=$(openssl rand -hex 16)" "PG_APP_PASSWORD=$(openssl rand -hex 16)" \
-            "SECRET_KEY=$(openssl rand -hex 32)" "JWT_SECRET_KEY=$(openssl rand -hex 32)" \
-            "ADMIN_PASSWORD=$ADMIN_PASSWORD" "ENCRYPTION_KEY=$KEY"; do
-  sed -i "s|^${pair%%=*}=.*|$pair|" .env
-done
 
 step pull-app docker compose pull app
 
-if ! step up-as-written docker compose up -d --no-build; then
-  say up-error-1 "$(oneline /tmp/up-as-written.log)"
-  # Workaround 1: the shipped CPU limits exceed this machine.
-  printf 'OLLAMA_CPU_LIMIT=%s\nAPP_CPU_LIMIT=%s\nDB_CPU_LIMIT=%s\nREDIS_CPU_LIMIT=%s\n' "$(nproc)" "$(nproc)" "$(nproc)" 2 >> .env
-  if ! step up-fewer-cpus docker compose up -d --no-build; then
-    say up-error-2 "$(oneline /tmp/up-fewer-cpus.log)"
-    # Workaround 2: no NVIDIA runtime.
-    printf 'services:\n  app:\n    deploy:\n      resources:\n        reservations:\n          devices: !reset []\n  ollama:\n    deploy:\n      resources:\n        reservations:\n          devices: !reset []\n' > docker-compose.override.yml
-    step up-no-gpu docker compose up -d --no-build || say up-error-3 "$(oneline /tmp/up-no-gpu.log)"
-  fi
-fi
+# Still needed: no NVIDIA runtime here (the choice is open).
+printf 'services:\n  app:\n    deploy:\n      resources:\n        reservations:\n          devices: !reset []\n  ollama:\n    deploy:\n      resources:\n        reservations:\n          devices: !reset []\n' > docker-compose.override.yml
+step up docker compose up -d --no-build
 
 healthy() { for _ in $(seq 1 200); do curl -sf localhost:5000/api/health >/dev/null && return 0; sleep 3; done; return 1; }
 step first-start healthy || docker compose logs app | tail -60
@@ -50,12 +40,9 @@ diagnose() {
   say "$1-errors" "$(docker compose logs app ollama 2>&1 | grep -iE 'out of memory|oom|killed|requires more system memory|\"ERROR\"|level=ERROR' | tail -4 | cut -c1-400 | tr '\n' ' ')"
   say "$1-oom" "$(docker inspect -f '{{.State.OOMKilled}} restarts={{.RestartCount}}' "$(docker compose ps -q ollama)")"
 }
-if ! browser; then
-  diagnose failed
-  # Retry with more memory for Ollama, in case the 8 GB limit is what stopped it.
-  echo 'OLLAMA_MEM_LIMIT=13g' >> .env
-  docker compose up -d --no-build && healthy && browser
-fi
+browser
+docker compose logs app ollama > /tmp/clean/stack.log 2>&1
+say answer-log "$(grep -iE 'did not respond|timeout|out of memory|killed|GenerationError|planner|"level": ?"ERROR"' /tmp/clean/stack.log | tail -8 | cut -c1-300 | tr '\n' ' ')"
 diagnose end
 
 for image in $(docker compose config --images | sort -u); do
