@@ -1,4 +1,4 @@
-"""Admin statistics for the settings page: documents, caches, health, system, metrics.
+"""Admin statistics for the settings page: documents, health, system, metrics.
 
 Each part degrades on its own, so the page renders with what could be determined.
 """

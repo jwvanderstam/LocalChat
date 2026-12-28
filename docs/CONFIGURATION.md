@@ -159,14 +159,15 @@ for guessing passwords. Nothing else is stored there, and LocalChat works withou
 counts in its own memory.
 
 **In Docker** it is on by default. To leave the container out, put this in `.env` and run
-`docker compose up -d --remove-orphans`:
+`docker compose up -d`:
 
 ```bash
 COMPOSE_PATH_SEPARATOR=,
 COMPOSE_FILE=docker-compose.yml,docker-compose.no-redis.yml
 ```
 
-Remove the two lines to switch Redis on again. `REDIS_ENABLED=false` alone also stops the app from
+With `COMPOSE_FILE` set, Compose no longer reads a `docker-compose.override.yml` by itself: add
+yours to the list. Remove the two lines to switch Redis on again. `REDIS_ENABLED=false` alone also stops the app from
 using it, but the container still runs.
 
 **Outside Docker** it is off by default. Point the app at a Redis of your own:

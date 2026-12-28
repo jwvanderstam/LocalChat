@@ -29,6 +29,7 @@ import os
 import secrets
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 
@@ -100,7 +101,7 @@ REDIS_PASSWORD: str | None = os.environ.get('REDIS_PASSWORD') or None
 REDIS_STRICT: bool = os.environ.get('REDIS_STRICT', 'true').lower() == 'true'
 
 if REDIS_ENABLED:
-    _redis_auth = f":{REDIS_PASSWORD}@" if REDIS_PASSWORD else ""
+    _redis_auth = f":{quote(REDIS_PASSWORD, safe='')}@" if REDIS_PASSWORD else ""
     RATELIMIT_STORAGE_URI: str = f"redis://{_redis_auth}{REDIS_HOST}:{REDIS_PORT}/1"
 else:
     RATELIMIT_STORAGE_URI = "memory://"

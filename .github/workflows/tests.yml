@@ -1001,8 +1001,17 @@ jobs:
             exec -T redis redis-cli -n 1 --scan)
           echo "$keys"
           grep -q "api/auth/login" <<<"$keys" || { echo "::error::the app did not count sign-ins in Redis"; exit 1; }
-          services=$(docker compose -f docker-compose.yml -f docker-compose.no-redis.yml config --services | sort | xargs)
-          [ "$services" = "app db ollama" ] || { echo "::error::without Redis the stack is: $services"; exit 1; }
+          # On the running stack, because that is where switching off can leave the container behind.
+          without="docker compose -f docker-compose.yml -f docker-compose.nginx.yml -f docker-compose.ci.yml -f docker-compose.no-redis.yml"
+          $without up -d
+          for i in $(seq 1 60); do
+            health=$($without ps app --format '{{.Health}}')
+            [ "$health" = "healthy" ] && break
+            sleep 3
+          done
+          [ "$health" = "healthy" ] || { echo "::error::the app is not healthy without Redis: $health"; exit 1; }
+          running=$($without ps --services | sort | xargs)
+          [ "$running" = "app db nginx ollama" ] || { echo "::error::without Redis these run: $running"; exit 1; }
 
       - name: Stack logs
         if: always()
