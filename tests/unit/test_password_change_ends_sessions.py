@@ -51,14 +51,14 @@ def _written(db: MagicMock) -> datetime:
 class TestTheChangeIsRecorded:
     def test_changing_your_own_password_ends_sessions_issued_before_now(self):
         db = _db()
-        before = datetime.now(UTC).replace(microsecond=0)
+        before = datetime.now(UTC)
         UsersService(db).change_own_password(USER, CURRENT, NEW)
         written = _written(db)
-        assert (before <= written <= datetime.now(UTC), written.microsecond) == (True, 0)
+        assert before <= written <= datetime.now(UTC)
 
     def test_an_admin_reset_ends_the_users_sessions_too(self):
         db = _db()
-        before = datetime.now(UTC).replace(microsecond=0)
+        before = datetime.now(UTC)
         UsersService(db).update_user(USER, {}, password="a-new-long-password")
         written = _written(db)
         assert (before <= written <= datetime.now(UTC), written.tzinfo) == (True, UTC)

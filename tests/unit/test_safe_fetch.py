@@ -215,3 +215,13 @@ class TestTheWebhookSecretIsMandatory:
 
     def test_a_real_secret_is_valid(self):
         assert self._connector(secret="x" * 32).validate_config() == []
+
+
+@pytest.mark.unit
+class TestTheHostCheckedIsTheHostConnectedTo:
+    """The name resolved is the name the request will carry."""
+
+    def test_an_international_name_is_resolved_in_the_form_it_is_requested_in(self):
+        with _resolves_to("93.184.216.34") as resolve:
+            resolve_and_validate("https://faß.example/")
+        assert resolve.call_args.args[0] == "xn--fa-hia.example"

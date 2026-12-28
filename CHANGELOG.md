@@ -8,6 +8,18 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+### Security
+
+- **A browser's write from another origin is refused** with a 403. Scripts and other clients
+  that send no `Origin` header are unaffected. A reverse proxy in front of a plain-HTTP
+  installation must pass the `Host` header through.
+- **A connector is removed when its creator becomes a viewer,** as it already is when they
+  leave the workspace. Imported documents stay.
+- **A password change also ends a session opened in the same second.**
+- **Tighter checks** on outbound fetches, Office uploads, links inside watched folders and the
+  page you return to after signing in. Links that leave a watched folder are now skipped, also
+  those into another allowed root; documents imported through one earlier stay in the workspace.
+
 ### Added
 
 - **A stronger judge for the answer evaluation, only when you ask for it.**

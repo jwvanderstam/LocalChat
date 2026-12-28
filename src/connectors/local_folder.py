@@ -31,34 +31,32 @@ logger = get_logger(__name__)
 _Snapshot = dict[str, float]
 
 
+def _resolves_inside(path: str, root: str) -> str | None:
+    """*root* resolved, when *path* resolves inside it; None otherwise.
+
+    ``realpath`` first, so a symlink is judged by where it lands rather than where it
+    sits; ``commonpath`` then compares whole path components, which ``startswith`` does
+    not — ``/srv/docs-secret`` starts with ``/srv/docs`` and is a different directory.
+    """
+    try:
+        resolved_root = os.path.realpath(root)
+        # commonpath raises when the two share no anchor at all — a different
+        # drive on Windows, or a relative path against an absolute one.
+        if os.path.commonpath([os.path.realpath(path), resolved_root]) == resolved_root:
+            return resolved_root
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def resolve_allowed_root(path: str) -> str | None:
     """Return the configured root *path* resolves inside, or None if none does.
-
-    ``realpath`` first, so a symlink pointing out of an allowed root is judged by
-    where it lands rather than where it sits; ``commonpath`` then compares whole
-    path components, which ``startswith`` does not — ``/srv/docs-secret`` starts
-    with ``/srv/docs`` and is a different directory.
 
     An empty allowlist returns None for every path: the connector type is disabled
     rather than unrestricted.
     """
-    roots = app_config.CONNECTOR_LOCAL_ROOTS
-    if not roots:
-        return None
-    try:
-        candidate = os.path.realpath(path)
-    except OSError:
-        return None
-    for root in roots:
-        try:
-            resolved_root = os.path.realpath(root)
-            # commonpath raises when the two share no anchor at all — a different
-            # drive on Windows, or a relative path against an absolute one.
-            if os.path.commonpath([candidate, resolved_root]) == resolved_root:
-                return resolved_root
-        except (OSError, ValueError):
-            continue
-    return None
+    resolved = (_resolves_inside(path, root) for root in app_config.CONNECTOR_LOCAL_ROOTS)
+    return next((root for root in resolved if root), None)
 
 
 class LocalFolderConnector(BaseConnector):
@@ -116,6 +114,16 @@ class LocalFolderConnector(BaseConnector):
             metadata={"full_path": file_path},
         )
 
+    def _allowed_folder(self) -> str:
+        """The watched folder, asked again: it may have become a link out of the allowed roots.
+
+        Raises OSError when it has, so that the poll fails and nothing counts as deleted.
+        """
+        folder = str(self.config.get("path", ""))
+        if resolve_allowed_root(folder) is None:
+            raise PermissionError("The watched folder is no longer inside an allowed directory")
+        return folder
+
     def _scan(self, previous: _Snapshot) -> _Snapshot:
         """Scan the watched folder and return {path: mtime}.
 
@@ -123,7 +131,7 @@ class LocalFolderConnector(BaseConnector):
         deleted nothing. So an unreadable watched folder raises OSError, and an unreadable
         subfolder or file keeps its entries from *previous*.
         """
-        root = self.config.get("path", "")
+        root = self._allowed_folder()
         snapshot: _Snapshot = {}
         recursive = self.config.get("recursive", True)
 
@@ -145,9 +153,14 @@ class LocalFolderConnector(BaseConnector):
             for path in (os.path.join(dirpath, name) for name in filenames):
                 if self._is_watched(path):
                     try:
-                        snapshot[path] = os.stat(path).st_mtime
+                        mtime = os.stat(path).st_mtime
                     except OSError as error:
                         keep(error)
+                        continue
+                    if _resolves_inside(path, root):
+                        snapshot[path] = mtime
+                    else:
+                        logger.warning(f"[LocalFolder] Skipping a link out of the folder: {path}")
         return snapshot
 
     # ------------------------------------------------------------------
@@ -187,5 +200,12 @@ class LocalFolderConnector(BaseConnector):
         return events
 
     def fetch(self, source: DocumentSource) -> bytes:
+        folder = self._allowed_folder()
         with open(source.source_id, "rb") as fh:
+            # Judged after opening: a link can be turned between a check and an open. The
+            # path must resolve inside, and to the very file that is open.
+            real = os.path.realpath(source.source_id)
+            inside = _resolves_inside(real, folder)
+            if not inside or not os.path.samestat(os.fstat(fh.fileno()), os.lstat(real)):
+                raise PermissionError(f"{source.filename} resolves outside the watched folder")
             return fh.read()
