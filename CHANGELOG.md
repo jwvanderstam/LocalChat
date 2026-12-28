@@ -32,6 +32,10 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Removed
 
+- **`PDF_LOADER` and the extractor it was meant to choose.** The setting never did anything: every
+  uploaded PDF went through `pdfplumber`, page by page, and still does. `pymupdf` and
+  `onnxruntime` leave the image with it, and five packages they brought. Remove the line from
+  your `.env`; one left behind is ignored.
 - **The two caches that kept nothing.** An embedding cache and a query cache were created at the
   start and never read or written. Gone with them are their cards on the Settings page and `cache`
   in the replies of `/api/status`, `/api/health` and `/api/settings/stats`.

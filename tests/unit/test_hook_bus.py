@@ -20,6 +20,7 @@ import pytest
 from src.hooks import HOOKS, HookBus, Scheduler
 from src.plugins import ManifestError, read_manifest
 from src.plugins.loader import PluginLoader
+from src.rag.doc_type import DocType, LoadedDocument
 from src.tools.executor import ToolExecutor
 from src.tools.registry import ToolRegistry
 from src.utils.caller import RequestCaller, request_caller
@@ -179,8 +180,8 @@ def _ingest(processor, path: Path) -> tuple[tuple, list[dict]]:
     with (
         patch("src.rag.processor.hook_bus", bus),
         patch("src.rag.processor._compute_file_hash", return_value=hashlib.sha256(b"new").hexdigest()),
-        patch.object(processor, "_load_document_chunks",
-                     return_value=(True, None, [{"text": "a", "metadata": {}}] * 2, "content", "TXT", "v1")),
+        patch("src.rag.processor.load_chunks",
+                  return_value=LoadedDocument([{"text": "a", "metadata": {}}] * 2, "content", DocType.TXT, "text-v1")),
         patch.object(processor, "_build_embeddings_batch",
                      return_value=([{"chunk_text": "a"}, {"chunk_text": "b"}], 0)),
     ):

@@ -168,6 +168,27 @@ boot still uses `PG_USER`. What the entry recorded while it was open:
 - **Until then**: they are off by default, reachable only on the internal network, and read
   through the same workspace scope as the application (item 10).
 
+### 5. `onnxruntime` is pinned past a release that segfaults on the hardened base — resolved 2026-12-28
+
+**Resolved by removing the package.** It came along with a PDF extractor that no upload ever
+reached. What the entry recorded while it was open:
+
+- **What**: `requirements.in` pins `onnxruntime`. Release 1.29.0 imports cleanly on
+  `python:3.12-slim`, but **segfaults** (SIGSEGV, exit 139, no traceback) on
+  `dhi.io/python:3.12`. The dependency arrives transitively via `pymupdf-layout`; nothing in
+  this codebase imports it directly.
+- **Why this is accepted**: the root cause is not identified. `ldd` on the native module
+  is clean, every library it declares is present, and the shared-library diff between the
+  two bases shows nothing it links against. The pin is a workaround with a recorded reason,
+  not a fix.
+- **Compensating factor**: `docker-smoke` builds and boots the image on every PR, so a
+  Dependabot bump back to 1.29.x turns the PR red rather than shipping a container that
+  will not start.
+- **Re-review trigger**: a security advisory against the pinned version, or a bump that
+  turns `docker-smoke` red — test by building the image and importing it, since neither
+  `pip install` nor `docker build` will reveal the problem. The root cause of 1.29.0 is
+  still unidentified, so a later release regressing the same way is not ruled out.
+
 ## Corrections
 
 ### Item 3: revocation

@@ -2,14 +2,11 @@
 Document Processor
 ==================
 
-Main RAG processing engine that coordinates document ingestion and
-embedding generation, composed of a Loader, a Chunker and a Retriever.
+Ingests documents (load, chunk, embed, store) and hands questions to the Retriever.
 """
 
 import hashlib
 import os
-from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from .. import config
@@ -23,11 +20,12 @@ from ..ollama_client import OllamaClient, ollama_client  # noqa: F401
 from ..performance.batch_processor import BatchEmbeddingProcessor
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES, Scope
-from .chunking import Chunker
-from .doc_type import ChunkerRegistry, DocTypeClassifier
+from .doc_type import CannotIngest, LoadedDocument, Progress, load_chunks
 from .injection_flags import scan as scan_for_injection
-from .loaders import Loader, _detect_language
+from .loaders import _detect_language
 from .retrieval import KnowledgeScope, RetrievalResult, Retriever
+
+logger = get_logger(__name__)
 
 _NO_EMBEDDING_MODEL = (
     "Welcome to LocalChat! Enjoy your stay. "
@@ -61,20 +59,9 @@ def _compute_file_hash(file_path: str) -> str:
             h.update(block)
     return h.hexdigest()
 
-logger = get_logger(__name__)
-
 
 class DocumentProcessor:
-    """
-    Handles document loading, chunking, and embedding.
-
-    Main RAG processing engine that coordinates document ingestion,
-    text chunking with hierarchical splitting, embedding generation,
-    and context retrieval for question-answering.
-
-    Attributes:
-        embedding_model (Optional[str]): Name of embedding model to use
-    """
+    """Takes documents in, and answers what they say about a question."""
 
     def __init__(
         self,
@@ -86,61 +73,8 @@ class DocumentProcessor:
         _g = globals()
         self._db: Database = db if db is not None else _g['db']
         self._ollama_client: OllamaClient = ollama_client if ollama_client is not None else _g['ollama_client']
-        self.embedding_model: str | None = None
-        self.loader = Loader()
-        self.chunker = Chunker()
         self.retriever = Retriever(self._db, self._ollama_client)
         logger.info("DocumentProcessor initialized")
-
-    # The public surface of the three parts, kept here so callers, ChunkerRegistry
-    # and the tests keep addressing one object.
-
-    def load_document(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_document(file_path)
-
-    def load_text_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_text_file(file_path)
-
-    def load_pdf_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_pdf_file(file_path)
-
-    def _load_pdf_with_pages(self, file_path: str) -> tuple[bool, list[dict[str, Any]] | str]:
-        return self.loader._load_pdf_with_pages(file_path)
-
-    def load_docx_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_docx_file(file_path)
-
-    def load_pptx_file(self, file_path: str) -> tuple[bool, list[dict[str, Any]] | str]:
-        return self.loader.load_pptx_file(file_path)
-
-    def load_eml_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_eml_file(file_path)
-
-    def load_excel_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_excel_file(file_path)
-
-    def load_image_file(self, file_path: str) -> tuple[bool, str]:
-        return self.loader.load_image_file(file_path)
-
-    def chunk_text(self, text: str, chunk_size: int | None = None, overlap: int | None = None) -> list[str]:
-        return self.chunker.chunk_text(text, chunk_size, overlap)
-
-    def chunk_pages_with_metadata(
-        self, pages_data: list[dict[str, Any]], chunk_size: int | None = None, overlap: int | None = None
-    ) -> list[dict[str, Any]]:
-        return self.chunker.chunk_pages_with_metadata(pages_data, chunk_size, overlap)
-
-    def chunk_slides(self, slides: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return self.chunker.chunk_slides(slides)
-
-    def chunk_code_python(self, text: str) -> list[dict[str, Any]]:
-        return self.chunker.chunk_code_python(text)
-
-    def chunk_code_js_ts(self, text: str) -> list[dict[str, Any]]:
-        return self.chunker.chunk_code_js_ts(text)
-
-    def chunk_email(self, text: str) -> list[dict[str, Any]]:
-        return self.chunker.chunk_email(text)
 
     def retrieve_context(
         self,
@@ -162,33 +96,12 @@ class DocumentProcessor:
     def format_context_for_llm(self, results: list[RetrievalResult], max_length: int = 30000) -> str:
         return self.retriever.format_context_for_llm(results, max_length)
 
-    def _load_document_chunks(
-        self,
-        file_path: str,
-        filename: str,
-        ext: str,
-        progress_callback: Callable[[str], None] | None,
-    ) -> tuple[bool, str, list[dict[str, Any]] | None, str | None, str, str]:
-        """
-        Load a document and return
-        (success, error_msg, chunks_with_metadata, raw_content, doc_type_str, chunker_version).
-        """
-        doc_type = DocTypeClassifier.classify(ext)
-        chunker_fn, chunker_version = ChunkerRegistry.get_chunker(doc_type)
-        ok, err, chunks, raw = chunker_fn(self, file_path, filename, progress_callback)
-        if ok:
-            if chunks is None:
-                raise AssertionError("chunker guarantees chunks when ok=True")
-            logger.info(f"Generated {len(chunks)} chunks via {chunker_version}")
-        return ok, err, chunks, raw, doc_type.value, chunker_version
-
     def _build_embeddings_batch(
         self,
         chunks_with_metadata: list[dict[str, Any]],
-        doc_id: int,
         embedding_model: str,
         filename: str,
-        progress_callback: Callable[[str], None] | None,
+        progress_callback: Progress | None,
     ) -> tuple[list[dict[str, Any]], int]:
         """Generate embeddings via BatchEmbeddingProcessor. Returns (chunks_data, failed)."""
         # self._ollama_client, not the module global, so an injected client is honoured.
@@ -204,193 +117,133 @@ class DocumentProcessor:
                 continue
             metadata = {k: chunk_meta[k] for k in ('page_number', 'section_title') if chunk_meta.get(k)}
             chunks_data.append({
-                'doc_id': doc_id, 'chunk_text': chunk_meta['text'],
-                'chunk_index': chunk_meta['chunk_index'], 'embedding': embedding, 'metadata': metadata
+                'chunk_text': chunk_meta['text'], 'chunk_index': chunk_meta['chunk_index'],
+                'embedding': embedding, 'metadata': metadata,
             })
             if progress_callback and (idx + 1) % 10 == 0:
                 pct = (idx + 1) / len(chunks_with_metadata) * 100
                 progress_callback(f"Processing {filename}: {pct:.1f}% ({idx + 1}/{len(chunks_with_metadata)} chunks)")
         return chunks_data, failed
 
-    def _prepare_for_ingestion(
-        self,
-        filename: str,
-        file_hash: str,
-        workspace_id: str | None,
-        progress_callback: Callable[[str], None] | None,
-    ) -> tuple[tuple[bool, str, int | None] | None, int | None]:
-        """Check for an existing document with this filename in this workspace.
-
-        Returns ``(finished_result, None)`` if ingestion should be skipped, or
-        ``(None, replace_doc_id)`` if ingestion should continue — ``replace_doc_id``
-        is the id of an existing document to update in place once the new content
-        is ready. The update is deferred (no DB write happens here) so it lands
-        atomically with the fresh chunk insert, after slow chunking/embedding I/O
-        has already completed.
-        """
-        exists, doc_info = self._db.documents.exists(filename, workspace_id)
-        if not exists:
-            return None, None
-        # A zero-chunk document means a prior ingestion died between the document
-        # write and insert_chunks_batch() — matching content_hash alone would
-        # otherwise report "already up to date" forever and never retry, a
-        # permanent silent-corruption state. Fall through to replace.
-        if doc_info.get('content_hash') == file_hash and doc_info.get('chunk_count', 0) > 0:
-            message = (
-                f"Document '{filename}' is already up to date "
-                f"(ID: {doc_info['id']}, {doc_info['chunk_count']} chunks). "
-                f"Skipping ingestion."
-            )
-            logger.info(message)
-            if progress_callback:
-                progress_callback(message)
-            return (True, message, doc_info['id']), None
-        # Same filename, different content (or a previously-failed, chunkless
-        # ingestion of the same content) — replace.
-        logger.info(
-            f"Document '{filename}' has changed or is incomplete "
-            f"(chunk_count={doc_info.get('chunk_count', 0)}). Replacing ID {doc_info['id']}."
-        )
-        if progress_callback:
-            progress_callback(f"Replacing existing document '{filename}'...")
-        return None, doc_info['id']
-
     @timed('rag.ingest_document')
     @counted('rag.document_ingestions')
     def ingest_document(
         self,
         file_path: str,
-        progress_callback: Callable[[str], None] | None = None,
+        progress_callback: Progress | None = None,
         workspace_id: str | None = None,
         source_id: str | None = None,
     ) -> tuple[bool, str, int | None]:
-        """
-        Ingest a single document, embedding its chunks in batches.
+        """Take a document in, or bring the one of the same name up to date.
 
-        Args:
-            file_path: Path to document file
-            progress_callback: Optional callback for progress updates
-
-        Returns:
-            Tuple of (success: bool, message: str, doc_id: Optional[int])
+        Returns (success, message, document id).
         """
         try:
-            filename = os.path.basename(file_path)
-            logger.info(f"Starting ingestion for: {filename}")
-
-            file_hash = _compute_file_hash(file_path)
-
-            early, replace_doc_id = self._prepare_for_ingestion(
-                filename, file_hash, workspace_id, progress_callback
-            )
-            if early is not None:
-                return early
-
-            if not os.path.exists(file_path):
-                error_msg = f"File not found: {file_path}"
-                logger.error(error_msg)
-                return False, error_msg, None
-
-            embedding_model = self._ollama_client.get_embedding_model()
-            if not embedding_model:
-                logger.error(_NO_EMBEDDING_MODEL)
-                return False, _NO_EMBEDDING_MODEL, None
-
-            ext = Path(file_path).suffix.lower()
-            ok, err, chunks_with_metadata, raw_content, doc_type_str, chunker_version = \
-                self._load_document_chunks(file_path, filename, ext, progress_callback)
-            if not ok or chunks_with_metadata is None:
-                logger.error(err)
-                return False, err, None
-
-            # Build content preview — reuse already-loaded data; no second file read.
-            content_preview = (raw_content or (chunks_with_metadata[0]['text'] if chunks_with_metadata else ''))[:1000]
-            language = _detect_language(raw_content) if raw_content else None
-
-            logger.info(f"Using embedding model: {embedding_model}")
-            if progress_callback:
-                progress_callback(f"Generating embeddings for {len(chunks_with_metadata)} chunks...")
-
-            # Placeholder id for a brand-new document (no row exists yet — the
-            # real id comes from insert_document() below); when replacing, the
-            # id is already known and used directly. Embedding never touches
-            # the DB, so no other DB state depends on which id is used here.
-            working_doc_id = replace_doc_id if replace_doc_id is not None else 0
-            chunks_data, failed_chunks = self._build_embeddings_batch(
-                chunks_with_metadata, working_doc_id, embedding_model, filename, progress_callback
-            )
-
-            logger.info(f"Successfully processed {len(chunks_data)} chunks ({failed_chunks} failed)")
-
-            if not chunks_data:
-                error_msg = f"No chunks were successfully processed for {filename}"
-                logger.error(error_msg)
-                return False, error_msg, None
-
-            # The only DB mutation in the whole ingest: retire superseded chunks
-            # (if replacing) + write the document row (update in place — same
-            # id, so citations stay valid — or insert new) + insert the fresh
-            # chunk batch, as one short transaction. Runs only after all slow
-            # I/O (chunking, embedding) has already completed.
-            metadata = _document_metadata(filename, file_path, chunks_with_metadata, len(chunks_data))
-            # The workspace the document belongs to, so row-level security checks every
-            # write in this transaction against it. No workspace means none to check.
-            scope = workspace_id or ALL_WORKSPACES
-            with self._db.get_connection(scope=scope) as conn:
-                if replace_doc_id is not None:
-                    self._db.documents.retire_chunks(replace_doc_id, conn=conn, scope=scope)
-                    self._db.documents.update(
-                        replace_doc_id,
-                        content=content_preview,
-                        metadata=metadata,
-                        content_hash=file_hash,
-                        doc_type=doc_type_str,
-                        chunker_version=chunker_version,
-                        language=language,
-                        source_id=source_id,
-                        conn=conn,
-                        scope=scope,
-                    )
-                    doc_id = replace_doc_id
-                else:
-                    doc_id = self._db.documents.insert(
-                        filename=filename,
-                        content=content_preview,
-                        metadata=metadata,
-                        content_hash=file_hash,
-                        doc_type=doc_type_str,
-                        chunker_version=chunker_version,
-                        workspace_id=workspace_id,
-                        language=language,
-                        source_id=source_id,
-                        conn=conn,
-                        scope=scope,
-                    )
-                for chunk in chunks_data:
-                    chunk['doc_id'] = doc_id
-                self._db.documents.insert_chunks(chunks_data, conn=conn, scope=scope)
-            logger.debug(f"Document ID: {doc_id}")
-            logger.info("Chunks inserted successfully")
-
-            # Here and not in SyncWorker: a connector ingests through this method too, so
-            # emitting in both would announce one document twice.
-            hook_bus.emit("on_document_ingested", {
-                "document_id": doc_id,
-                "filename": filename,
-                "workspace_id": workspace_id,
-                "chunks": len(chunks_data),
-                "replaced": replace_doc_id is not None,
-                "source_id": source_id,
-            })
-
-            success_msg = f"Successfully ingested {filename} ({len(chunks_data)} chunks)"
-            logger.info(success_msg)
-            return True, success_msg, doc_id
-
+            message, doc_id = self._ingest(file_path, progress_callback, workspace_id, source_id)
+        except CannotIngest as e:
+            logger.error(str(e))
+            return False, str(e), None
         except Exception as e:
-            error_msg = f"Error ingesting document: {str(e)}"
+            error_msg = f"Error ingesting document: {e}"
             logger.exception(error_msg)
             return False, error_msg, None
+        logger.info(message)
+        return True, message, doc_id
+
+    def _ingest(
+        self,
+        file_path: str,
+        progress_callback: Progress | None,
+        workspace_id: str | None,
+        source_id: str | None,
+    ) -> tuple[str, int]:
+        report = progress_callback or (lambda _: None)
+        filename = os.path.basename(file_path)
+        logger.info(f"Starting ingestion for: {filename}")
+
+        file_hash = _compute_file_hash(file_path)
+        exists, current = self._db.documents.exists(filename, workspace_id)
+        # A document without chunks is one whose ingest died half-way: its hash matches, and
+        # skipping it would leave it empty for good.
+        if exists and current.get('content_hash') == file_hash and current.get('chunk_count', 0) > 0:
+            message = (
+                f"Document '{filename}' is already up to date "
+                f"(ID: {current['id']}, {current['chunk_count']} chunks). Skipping ingestion."
+            )
+            report(message)
+            return message, current['id']
+        if exists:
+            report(f"Replacing existing document '{filename}'...")
+
+        embedding_model = self._ollama_client.get_embedding_model()
+        if not embedding_model:
+            raise CannotIngest(_NO_EMBEDDING_MODEL)
+
+        document = load_chunks(file_path, progress_callback)
+        report(f"Generating embeddings for {len(document.chunks)} chunks...")
+        chunks, failed = self._build_embeddings_batch(
+            document.chunks, embedding_model, filename, progress_callback
+        )
+        logger.info(f"Embedded {len(chunks)} chunks with {embedding_model} ({failed} failed)")
+        if not chunks:
+            raise CannotIngest(f"No chunks were successfully processed for {filename}")
+
+        doc_id = self._store(
+            document, chunks, file_path, file_hash,
+            replaces=current['id'] if exists else None,
+            workspace_id=workspace_id, source_id=source_id,
+        )
+        # Here and not in SyncWorker: a connector ingests through this method too, so
+        # emitting in both would announce one document twice.
+        hook_bus.emit("on_document_ingested", {
+            "document_id": doc_id,
+            "filename": filename,
+            "workspace_id": workspace_id,
+            "chunks": len(chunks),
+            "replaced": exists,
+            "source_id": source_id,
+        })
+        return f"Successfully ingested {filename} ({len(chunks)} chunks)", doc_id
+
+    def _store(
+        self,
+        document: LoadedDocument,
+        chunks: list[dict[str, Any]],
+        file_path: str,
+        file_hash: str,
+        *,
+        replaces: int | None,
+        workspace_id: str | None,
+        source_id: str | None,
+    ) -> int:
+        """Write the document and its chunks in one short transaction, after all slow work."""
+        filename = os.path.basename(file_path)
+        # The workspace the document belongs to, so row-level security checks every
+        # write in this transaction against it. No workspace means none to check.
+        scope = workspace_id or ALL_WORKSPACES
+        row: dict[str, Any] = {
+            'content': (document.text or document.chunks[0]['text'])[:1000],
+            'metadata': _document_metadata(filename, file_path, document.chunks, len(chunks)),
+            'content_hash': file_hash,
+            'doc_type': document.doc_type.value,
+            'chunker_version': document.chunker_version,
+            'language': _detect_language(document.text) if document.text else None,
+            'source_id': source_id,
+        }
+        with self._db.get_connection(scope=scope) as conn:
+            if replaces is None:
+                doc_id = self._db.documents.insert(
+                    filename=filename, workspace_id=workspace_id, conn=conn, scope=scope, **row
+                )
+            else:
+                # The row keeps its id, so that citations of it stay valid.
+                doc_id = replaces
+                self._db.documents.retire_chunks(doc_id, conn=conn, scope=scope)
+                self._db.documents.update(doc_id, conn=conn, scope=scope, **row)
+            for chunk in chunks:
+                chunk['doc_id'] = doc_id
+            self._db.documents.insert_chunks(chunks, conn=conn, scope=scope)
+        return doc_id
 
 
 # ============================================================================

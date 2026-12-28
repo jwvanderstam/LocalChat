@@ -1,22 +1,4 @@
-"""PDF table extraction, tested against a real PDF.
-
-This file previously held six tests, all skipped: *"pdfplumber/PyPDF2 imported
-inside function, cannot mock. Functionality verified manually."* Two things were
-wrong with that. The patch target (`src.rag.pdfplumber`) never existed — the
-loader imports pdfplumber *inside* `_try_pdfplumber_import()` so it can fall
-back — so the tests could not have passed as written. And "verified manually" is
-a claim with no expiry and no enforcement, on the ingest path the product is
-built on.
-
-`reportlab` is already a dependency, so a real PDF containing a real table costs
-nothing to build. Two layers are covered, deliberately:
-
-* what a caller gets from `load_pdf_file()`, asserted without naming an
-  extractor — the loader tries pymupdf4llm, then pdfplumber, then pypdf, and
-  which one wins depends on what is installed;
-* `_format_table_rows()`, which pins the pipe-delimited shape the chunker
-  downstream depends on, and needs no PDF at all.
-"""
+"""Tables in a PDF reach the text that is chunked, tested against a real PDF."""
 
 from __future__ import annotations
 
@@ -24,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.rag import DocumentProcessor
+from src.rag.doc_type import load_chunks
 from src.rag.loaders import Loader
 
 TABLE_ROWS = [
@@ -55,11 +37,10 @@ def pdf_with_a_table(tmp_path) -> Path:
 class TestTableContentSurvivesExtraction:
     def test_every_cell_of_the_table_reaches_the_extracted_text(self, pdf_with_a_table):
         """The property that matters to ingest: nothing in the table is dropped.
-        Asserted per cell rather than on a formatted row, because the row
-        separator differs between extractors and the cell values do not."""
-        success, content = DocumentProcessor().load_pdf_file(str(pdf_with_a_table))
+        Asserted per cell, because a cell is what a question is about."""
+        document = load_chunks(str(pdf_with_a_table))
 
-        assert success is True
+        content = "\n".join(c["text"] for c in document.chunks)
         missing = [cell for row in TABLE_ROWS for cell in row if cell not in content]
         assert missing == [], f"cells lost during extraction: {missing}"
 

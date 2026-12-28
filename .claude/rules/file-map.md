@@ -70,7 +70,8 @@ All SQL. One repository per aggregate, held on `Database`: `annotations`, `conne
 | Module | Role |
 |------|------|
 | `processor.py` | `DocumentProcessor`: load, chunk, embed, store |
-| `loaders.py`, `chunking.py`, `doc_type.py` | One loader per file type; chunking; type detection |
+| `doc_type.py` | `load_chunks()`: file to chunks, one table row per document type |
+| `loaders.py`, `chunking.py` | What the rows of that table call |
 | `retrieval.py` | Hybrid search and ranking |
 | `reranker.py`, `feedback_pipeline.py` | The cross-encoder; its fine-tuning from ratings |
 | `reembed.py` | Embeds again, in the background, what another embedding model embedded |
