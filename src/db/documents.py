@@ -152,8 +152,8 @@ class DocumentsRepository:
             with conn.cursor() as cursor:
                 updated = _update(cursor)
             conn.commit()
-        return updated
         logger.info(f"Document {doc_id} updated in place")
+        return updated
 
     def retire_chunks(
         self,

@@ -63,8 +63,9 @@ def test_a_full_webhook_queue_takes_no_more(monkeypatch):
     connector = WebhookConnector({})
     connector.push_event(_deletion(1))
     connector.push_event(_deletion(2))
+    one_too_many = _deletion(3)
     with pytest.raises(queue.Full):
-        connector.push_event(_deletion(3))
+        connector.push_event(one_too_many)
 
 
 def test_a_turn_takes_no_new_event_after_its_time_and_keeps_the_rest(monkeypatch):
