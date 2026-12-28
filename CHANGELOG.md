@@ -28,6 +28,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   A fetch that has not delivered its body within a minute is given up.
 - **A manual connector sync** is run by the background worker within a few seconds, so two syncs
   never run at once.
+- **A connector made before its creator was recorded is removed,** like one whose creator left.
+  Make it again if you still want it. Imported documents stay.
 
 ### Added
 

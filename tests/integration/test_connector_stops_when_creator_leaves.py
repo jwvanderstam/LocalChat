@@ -207,7 +207,7 @@ def test_a_retired_admins_connector_stops(database, connect):
     assert (c.sync(), c.is_live()) == (0, False)
 
 
-def test_a_connector_with_no_recorded_creator_keeps_syncing(connect):
-    # Older than migration 0016: nobody is recorded, so nobody can have left.
+def test_a_connector_with_no_recorded_creator_is_removed(connect):
+    # Older than migration 0016: nobody is recorded whose right to publish could be checked.
     c = connect(has_creator=False)
-    assert (c.sync(), c.is_live()) == (1, True)
+    assert (c.sync(), c.is_live()) == (0, False)
