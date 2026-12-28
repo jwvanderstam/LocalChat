@@ -9,7 +9,6 @@ embedding generation, composed of a Loader, a Chunker and a Retriever.
 import hashlib
 import os
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +20,7 @@ from ..db import Database, db  # noqa: F401
 from ..hooks import hook_bus
 from ..monitoring import counted, timed
 from ..ollama_client import OllamaClient, ollama_client  # noqa: F401
+from ..performance.batch_processor import BatchEmbeddingProcessor
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES, Scope
 from .chunking import Chunker
@@ -62,10 +62,6 @@ def _compute_file_hash(file_path: str) -> str:
     return h.hexdigest()
 
 logger = get_logger(__name__)
-
-
-#: One chunk's embedding task: (doc_id, chunk_text, chunk_index, embedding), or None.
-_ChunkFuture = Future[tuple[int, str, int, list[float]] | None]
 
 
 class DocumentProcessor:
@@ -150,10 +146,7 @@ class DocumentProcessor:
         self,
         query: str,
         top_k: int | None = None,
-        min_similarity: float | None = None,
-        file_type_filter: str | None = None,
         use_hybrid_search: bool = True,
-        expand_context: bool = True,
         filename_filter: list[str] | None = None,
         additional_workspace_ids: list[str] | None = None,
         source_ids: list[str] | None = None,
@@ -162,78 +155,12 @@ class DocumentProcessor:
         knowledge_scope: KnowledgeScope = "local",
     ) -> list[RetrievalResult]:
         return self.retriever.retrieve_context(
-            query, top_k, min_similarity, file_type_filter, use_hybrid_search, expand_context,
-            filename_filter, additional_workspace_ids, source_ids,
+            query, top_k, use_hybrid_search, filename_filter, additional_workspace_ids, source_ids,
             scope=scope, knowledge_scope=knowledge_scope,
         )
 
     def format_context_for_llm(self, results: list[RetrievalResult], max_length: int = 30000) -> str:
         return self.retriever.format_context_for_llm(results, max_length)
-
-    @timed('rag.generate_embeddings')
-    @counted('rag.embedding_batches')
-    def generate_embeddings_batch(self, texts: list[str], model: str | None = None, batch_size: int | None = None) -> list[list[float] | None]:
-        """
-        Generate embeddings for a batch of texts with configurable batch size.
-
-        Args:
-            texts: List of text strings to embed
-            model: Embedding model name (default: from config)
-            batch_size: Number of texts to process at once (default: from config)
-
-        Returns:
-            List of embeddings (or None for failed items)
-        """
-        if model is None:
-            model = self.embedding_model or self._ollama_client.get_embedding_model()
-            if model is None:
-                logger.error(_NO_EMBEDDING_MODEL)
-                return [None] * len(texts)
-
-        batch_size_int: int = batch_size if batch_size is not None else config.BATCH_SIZE
-
-        embeddings = []
-        total = len(texts)
-
-        for i in range(0, total, batch_size_int):
-            batch = texts[i:i+batch_size_int]
-            batch_end = min(i+batch_size_int, total)
-
-            logger.debug(f"Processing embedding batch {i//batch_size_int + 1}: texts {i+1}-{batch_end} of {total}")
-
-            batch_results = self._ollama_client.generate_embeddings_batch(model, batch)
-            embeddings.extend(batch_results)
-            failed = sum(1 for e in batch_results if e is None)
-            if failed:
-                logger.warning(f"Failed to generate {failed} embedding(s) in batch {i//batch_size_int + 1}")
-
-        logger.info(f"Generated embeddings for {len(texts)} texts using model {model} ({sum(1 for e in embeddings if e is not None)} successful)")
-        return embeddings
-
-    def process_document_chunk(
-        self,
-        doc_id: int,
-        chunk_text: str,
-        chunk_index: int,
-        model: str
-    ) -> tuple[int, str, int, list[float]] | None:
-        """
-        Process a single chunk (for parallel processing).
-
-        Args:
-            doc_id: Document ID
-            chunk_text: Text content of chunk
-            chunk_index: Index of chunk in document
-            model: Name of embedding model
-
-        Returns:
-            Tuple of (doc_id, chunk_text, chunk_index, embedding) or None if failed
-        """
-        success, embedding = self._ollama_client.generate_embedding(model, chunk_text)
-        if success and embedding:
-            return (doc_id, chunk_text, chunk_index, embedding)
-        logger.warning(f"Failed to generate embedding for chunk {chunk_index}")
-        return None
 
     def _load_document_chunks(
         self,
@@ -264,14 +191,8 @@ class DocumentProcessor:
         progress_callback: Callable[[str], None] | None,
     ) -> tuple[list[dict[str, Any]], int]:
         """Generate embeddings via BatchEmbeddingProcessor. Returns (chunks_data, failed)."""
-        from ..performance.batch_processor import BatchEmbeddingProcessor
-
-        batch_size = getattr(config, 'BATCH_SIZE', 64)
-        max_workers = getattr(config, 'BATCH_MAX_WORKERS', 8)
         # self._ollama_client, not the module global, so an injected client is honoured.
-        processor = BatchEmbeddingProcessor(
-            self._ollama_client, batch_size=batch_size, max_workers=max_workers
-        )
+        processor = BatchEmbeddingProcessor(self._ollama_client, batch_size=config.BATCH_SIZE)
         embeddings = processor.process_batch([c['text'] for c in chunks_with_metadata], embedding_model)
 
         chunks_data = []
@@ -290,76 +211,6 @@ class DocumentProcessor:
                 pct = (idx + 1) / len(chunks_with_metadata) * 100
                 progress_callback(f"Processing {filename}: {pct:.1f}% ({idx + 1}/{len(chunks_with_metadata)} chunks)")
         return chunks_data, failed
-
-    def _process_parallel_future(
-        self,
-        future: _ChunkFuture,
-        future_map: dict[_ChunkFuture, dict[str, Any]],
-    ) -> dict[str, Any] | None:
-        """Extract chunk data from a completed parallel embedding future. Returns None on failure."""
-        try:
-            result = future.result()
-        except Exception as exc:  # noqa: BLE001 — one chunk's embedding task; the ingest reports it and continues
-            logger.warning(f"Chunk embedding task failed: {exc}")
-            return None
-        if not result:
-            return None
-        cm = future_map[future]
-        metadata = {k: cm[k] for k in ('page_number', 'section_title') if cm.get(k)}
-        return {
-            'doc_id': result[0], 'chunk_text': result[1],
-            'chunk_index': result[2], 'embedding': result[3], 'metadata': metadata
-        }
-
-    def _build_embeddings_parallel(
-        self,
-        chunks_with_metadata: list[dict[str, Any]],
-        doc_id: int,
-        embedding_model: str,
-        filename: str,
-        progress_callback: Callable[[str], None] | None,
-    ) -> tuple[list[dict[str, Any]], int]:
-        """Generate embeddings via ThreadPoolExecutor fallback. Returns (chunks_data, failed)."""
-        chunks_data = []
-        failed = 0
-        with ThreadPoolExecutor(max_workers=config.MAX_WORKERS) as executor:
-            futures = {
-                executor.submit(
-                    self.process_document_chunk, doc_id,
-                    cm['text'], cm['chunk_index'], embedding_model
-                ): cm for cm in chunks_with_metadata
-            }
-            for future in as_completed(futures):
-                chunk_data = self._process_parallel_future(future, futures)
-                if chunk_data:
-                    chunks_data.append(chunk_data)
-                else:
-                    failed += 1
-                if progress_callback:
-                    pct = len(chunks_data) / len(chunks_with_metadata) * 100
-                    progress_callback(f"Processing {filename}: {pct:.1f}% ({len(chunks_data)}/{len(chunks_with_metadata)} chunks)")
-        return chunks_data, failed
-
-    def _run_embedding_pipeline(
-        self,
-        chunks_with_metadata: list[dict[str, Any]],
-        doc_id: int,
-        embedding_model: str,
-        filename: str,
-        progress_callback: Callable[[str], None] | None,
-    ) -> tuple[list[dict[str, Any]], int]:
-        """Run batch embedding, falling back to parallel processing if unavailable."""
-        try:
-            chunks_data, failed_chunks = self._build_embeddings_batch(
-                chunks_with_metadata, doc_id, embedding_model, filename, progress_callback
-            )
-            logger.info(f"Batch processing complete: {len(chunks_data)} ok, {failed_chunks} failed")
-            return chunks_data, failed_chunks
-        except ImportError:
-            logger.warning("BatchEmbeddingProcessor not available, falling back to parallel processing")
-            return self._build_embeddings_parallel(
-                chunks_with_metadata, doc_id, embedding_model, filename, progress_callback
-            )
 
     def _prepare_for_ingestion(
         self,
@@ -465,7 +316,7 @@ class DocumentProcessor:
             # id is already known and used directly. Embedding never touches
             # the DB, so no other DB state depends on which id is used here.
             working_doc_id = replace_doc_id if replace_doc_id is not None else 0
-            chunks_data, failed_chunks = self._run_embedding_pipeline(
+            chunks_data, failed_chunks = self._build_embeddings_batch(
                 chunks_with_metadata, working_doc_id, embedding_model, filename, progress_callback
             )
 

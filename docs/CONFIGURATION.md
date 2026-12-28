@@ -259,8 +259,6 @@ DB_POOL_MAX_CONN = 10
 
 #### Processing Configuration
 ```python
-# Parallel Processing
-MAX_WORKERS = 8               # Concurrent threads
 BATCH_SIZE = 512             # Embeddings batch size (512 chunks per call)
 
 # Table Extraction

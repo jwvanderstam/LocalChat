@@ -135,6 +135,11 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ### Fixed
 
+- **A question over two workspaces found only one of two documents with the same name.** Passages
+  were matched on file name and position, so one workspace's passage replaced the other's. They
+  are matched on their own id now, and neighbouring passages are dropped only within one document.
+- **`eval_answers.py run` works again.** Every question failed on an option that retrieval no
+  longer takes, and the test that should have caught it accepted any failure.
 - **A malformed request body is refused, not a server error.** Broken JSON answered 500 on 25
   routes, login included, and a list or a value of the wrong type did on 14. Each now gets a 400
   whose `message` names the field. For an API client, refusals from the feedback and conversation

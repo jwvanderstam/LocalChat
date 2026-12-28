@@ -27,7 +27,6 @@ class TestBatchEmbeddingProcessor:
         assert processor is not None
         assert processor.ollama_client is mock_client
         assert processor.batch_size > 0
-        assert processor.max_workers > 0
 
     def test_processor_with_custom_batch_size(self):
         """Test processor with custom batch size."""
@@ -37,15 +36,6 @@ class TestBatchEmbeddingProcessor:
         processor = BatchEmbeddingProcessor(mock_client, batch_size=32)
 
         assert processor.batch_size == 32
-
-    def test_processor_with_custom_workers(self):
-        """Test processor with custom worker count."""
-        from src.performance.batch_processor import BatchEmbeddingProcessor
-
-        mock_client = Mock()
-        processor = BatchEmbeddingProcessor(mock_client, max_workers=4)
-
-        assert processor.max_workers == 4
 
     def test_process_batch_with_empty_list(self):
         """Test processing empty text list."""
@@ -116,7 +106,7 @@ class TestBatchProcessingPerformance:
 
         mock_client.generate_embeddings_batch.side_effect = batch_embedding
 
-        processor = BatchEmbeddingProcessor(mock_client, max_workers=4)
+        processor = BatchEmbeddingProcessor(mock_client)
         texts = [f"text_{i}" for i in range(8)]
 
         start = time.time()
@@ -158,17 +148,3 @@ class TestBatchProcessorEdgeCases:
         result = processor.process_batch(["", "text"], "model")
 
         assert isinstance(result, list)
-
-    def test_processor_with_zero_workers(self):
-        """Test processor with zero workers."""
-        from src.performance.batch_processor import BatchEmbeddingProcessor
-
-        mock_client = Mock()
-
-        # Should either reject or handle gracefully
-        try:
-            processor = BatchEmbeddingProcessor(mock_client, max_workers=0)
-            # If it allows 0, should still work somehow
-            assert processor.max_workers >= 0
-        except ValueError:
-            pass  # Acceptable to reject 0 workers

@@ -362,69 +362,6 @@ This is regular text after the table."""
 class TestEmbeddingGeneration:
     """Test embedding generation functionality."""
 
-    def test_generate_embeddings_batch(self, doc_processor, sample_chunks, mock_ollama):
-        """Should generate embeddings via batch API call (not per-text)."""
-        embeddings = doc_processor.generate_embeddings_batch(
-            sample_chunks,
-            model="nomic-embed-text"
-        )
-
-        assert len(embeddings) == len(sample_chunks)
-        assert all(emb is not None for emb in embeddings)
-        # Batch client method must be called, NOT per-text generate_embedding
-        assert mock_ollama.generate_embeddings_batch.call_count >= 1
-
-    def test_generate_embeddings_batch_custom_size(self, doc_processor, mock_ollama):
-        """Should respect custom batch size — each batch triggers one batch API call."""
-        texts = ["text"] * 100
-
-        embeddings = doc_processor.generate_embeddings_batch(texts, batch_size=25)
-
-        assert len(embeddings) == 100
-        # 4 batches of 25 → 4 calls to generate_embeddings_batch on the client
-        assert mock_ollama.generate_embeddings_batch.call_count == 4
-
-    def test_generate_embeddings_handles_failures(self, doc_processor, mock_ollama):
-        """Should handle embedding failures gracefully (None for failed items)."""
-        mock_ollama.generate_embeddings_batch.side_effect = (
-            lambda model, texts: [[0.1] * 768, None, [0.2] * 768]
-        )
-
-        texts = ["text1", "text2", "text3"]
-        embeddings = doc_processor.generate_embeddings_batch(texts)
-
-        assert len(embeddings) == 3
-        assert embeddings[0] is not None
-        assert embeddings[1] is None  # Failed
-        assert embeddings[2] is not None
-
-    def test_process_document_chunk(self, doc_processor, mock_ollama):
-        """Should process single chunk correctly."""
-        result = doc_processor.process_document_chunk(
-            doc_id=1,
-            chunk_text="test chunk",
-            chunk_index=0,
-            model="nomic-embed-text"
-        )
-
-        assert result is not None
-        assert result[0] == 1  # doc_id
-        assert result[1] == "test chunk"  # chunk_text
-        assert result[2] == 0  # chunk_index
-        assert len(result[3]) == 768  # embedding
-
-    def test_process_document_chunk_failure(self, doc_processor, mock_ollama):
-        """Should return None on embedding failure."""
-        mock_ollama.generate_embedding.return_value = (False, [])
-
-        result = doc_processor.process_document_chunk(
-            doc_id=1,
-            chunk_text="test",
-            chunk_index=0,
-            model="nomic-embed-text"
-        )
-
-        assert result is None
 
 
 # ============================================================================
@@ -449,16 +386,6 @@ class TestContextRetrieval:
 
         assert results == []
 
-    def test_retrieve_context_with_filter(self, doc_processor, mock_db, mock_ollama):
-        """Should apply file type filter."""
-        mock_db.documents.search_similar.return_value = [
-            ("chunk text 1", "report.pdf", 0, 0.95, {}, 1),
-        ]
-        doc_processor.retrieve_context("test query", file_type_filter=".pdf", scope=ALL_WORKSPACES)
-
-        call_args = mock_db.documents.search_similar.call_args
-        assert call_args[1]['file_type_filter'] == ".pdf"
-
     @patch('src.rag.retrieval.config.RERANK_RESULTS', True)
     def test_retrieve_context_with_reranking(self, doc_processor, mock_db, mock_ollama):
         """Should apply re-ranking when enabled."""
@@ -472,19 +399,6 @@ class TestContextRetrieval:
 
         # Results should be returned (re-ranking applied internally)
         assert len(results) > 0
-
-    def test_retrieve_context_min_similarity(self, doc_processor, mock_db, mock_ollama):
-        """Should filter by minimum similarity."""
-        mock_db.documents.search_similar.return_value = [
-            ("chunk 1", "doc.pdf", 0, 0.95, {}, 1),
-            ("chunk 2", "doc.pdf", 1, 0.50, {}, 2),
-            ("chunk 3", "doc.pdf", 2, 0.85, {}, 3),
-        ]
-
-        results = doc_processor.retrieve_context("test query", min_similarity=0.70, scope=ALL_WORKSPACES)
-
-        # Should filter out low similarity results
-        assert all(r[3] >= 0.70 for r in results)
 
     def test_retrieve_context_query_preprocessing(self, doc_processor, mock_db, mock_ollama):
         """Should preprocess query."""

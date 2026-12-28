@@ -592,5 +592,7 @@ def test_a_question_that_cannot_be_embedded_is_a_failed_case_not_a_missed_passag
     with pytest.raises(SystemExit, match="1 case"):
         ev.main()
     written = json.loads(out.read_text())
-    assert [f["id"] for f in written["run"]["failed"]] == [1]
+    [failed] = written["run"]["failed"]
+    # The reason too: any crash in the script itself was filed as a failed case as well.
+    assert (failed["id"], "No embedding model" in failed["error"]) == (1, True)
     assert written["results"] == []

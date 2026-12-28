@@ -603,7 +603,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         # The whole eval corpus, as before #406 made the scope a required argument —
         # this call was left without one, and `run` failed on its first case.
         # Strict: an embedding model that is down would otherwise score as a passage search missed.
-        retrieved = doc_processor.retrieve_context(case["question"], scope=ALL_WORKSPACES, strict=True)
+        retrieved = doc_processor.retrieve_context(case["question"], scope=ALL_WORKSPACES)
         context = doc_processor.format_context_for_llm(retrieved, max_length=config.MAX_CONTEXT_LENGTH)
         scored = [
             (r.filename, r.metadata["rerank_score"] if r.metadata.get("rerank_score") is not None

@@ -2,8 +2,8 @@
 
 The fake database answers by tier, so each mode is told apart by which chunk ids come
 back. The workspace and global chunks deliberately share a filename and chunk index:
-results are keyed and deduplicated by filename, and without the tier in that key one
-would silently replace the other.
+neighbouring chunks are dropped per document, and without its origin in that rule one
+would silently replace the other. The same holds for documents in two workspaces.
 """
 
 import os
@@ -51,6 +51,22 @@ def retriever():
         patch.object(config, "RERANKER_ENABLED", False),
     ):
         yield _retriever()
+
+
+OTHER_WORKSPACE = "22222222-2222-2222-2222-222222222222"
+OTHER_ROW = ("The retrospective another team wrote about moving offices.", "retro.md", 0, 0.85, {}, 3)
+
+
+def test_documents_in_two_workspaces_that_share_a_filename_are_both_found(retriever):
+    retriever._db.search_similar = lambda _embedding, *, scope, **_kw: (
+        [OTHER_ROW] if scope == OTHER_WORKSPACE else [LOCAL_ROW]
+    )
+
+    results = retriever.retrieve_context(
+        "retrospective", scope=WORKSPACE, additional_workspace_ids=[OTHER_WORKSPACE]
+    )
+
+    assert _ids(results) == {1, 3}
 
 
 def _ids(results) -> set[int]:

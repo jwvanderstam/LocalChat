@@ -157,39 +157,6 @@ class TestTextChunking:
 class TestEmbeddingGeneration:
     """Tests for embedding generation."""
 
-    @patch('src.rag.processor.ollama_client')
-    def test_generate_embeddings_batch_returns_list(self, mock_ollama):
-        """Should return list of embeddings."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        mock_vec = generate_mock_embedding()
-        mock_ollama.generate_embeddings_batch.return_value = [mock_vec, mock_vec, mock_vec]
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-
-        texts = ["text 1", "text 2", "text 3"]
-        embeddings = processor.generate_embeddings_batch(texts)
-
-        assert isinstance(embeddings, list)
-        assert len(embeddings) == len(texts)
-
-    @patch('src.rag.processor.ollama_client')
-    def test_generate_embeddings_handles_failures(self, mock_ollama):
-        """Should handle embedding failures gracefully (None for failed items)."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        mock_vec = generate_mock_embedding()
-        # generate_embeddings_batch returns None for failed items
-        mock_ollama.generate_embeddings_batch.return_value = [mock_vec, None, mock_vec]
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-
-        texts = ["text 1", "text 2", "text 3"]
-        embeddings = processor.generate_embeddings_batch(texts)
-
-        assert embeddings[0] is not None
-        assert embeddings[1] is None
-        assert embeddings[2] is not None
 
 
 # ============================================================================
@@ -324,26 +291,11 @@ class TestRetrieval:
         mock_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
         mock_db.documents.search_similar.return_value = generate_mock_search_results(3)
 
-        results = processor.retrieve_context("test query", top_k=3, min_similarity=0.5, scope=ALL_WORKSPACES)
+        results = processor.retrieve_context("test query", top_k=3, scope=ALL_WORKSPACES)
 
         assert isinstance(results, list)
-        mock_db.documents.search_similar.assert_called_once()
-
-    @patch('src.rag.processor.db')
-    @patch('src.rag.processor.ollama_client')
-    def test_retrieve_context_with_file_filter(self, mock_ollama, mock_db):
-        """Should filter by file type."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-        mock_ollama.generate_embedding.return_value = (True, generate_mock_embedding())
-        mock_db.documents.search_similar.return_value = []
-
-        processor.retrieve_context("test", file_type_filter=".pdf", scope=ALL_WORKSPACES)
-
-        call_args = mock_db.documents.search_similar.call_args
-        assert call_args[1]['file_type_filter'] == ".pdf"
+        # Twice what was asked for: the ranking steps drop some.
+        assert mock_db.documents.search_similar.call_args.kwargs["top_k"] == 6
 
     @patch('src.rag.processor.db')
     @patch('src.rag.processor.ollama_client')
@@ -446,18 +398,6 @@ class TestRAGEdgeCases:
         chunks = processor.chunk_text(special_text)
 
         assert isinstance(chunks, list)
-
-    @patch('src.rag.processor.ollama_client')
-    def test_generate_embeddings_empty_list(self, mock_ollama):
-        """Should handle empty text list."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-
-        embeddings = processor.generate_embeddings_batch([])
-
-        assert embeddings == []
 
     @pytest.mark.parametrize("query", ["", "👍", "$$$"])
     def test_a_query_with_nothing_to_search_for_matches_nothing(self, query):

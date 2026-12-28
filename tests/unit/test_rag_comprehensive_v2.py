@@ -172,24 +172,6 @@ class TestRetrievalEdgeCases:
 
         assert isinstance(result, (str, list))
 
-    def test_retrieve_with_min_similarity(self):
-        """Test retrieval with minimum similarity threshold."""
-        from src.rag import DocumentProcessor
-
-        mock_ollama = MagicMock()
-        mock_ollama.get_embedding_model.return_value = "nomic-embed-text"
-        mock_ollama.generate_embedding.return_value = (True, [0.1] * 768)
-        mock_db = MagicMock()
-        mock_db.documents.search_similar.return_value = []
-        mock_db.search_by_keyword.return_value = []
-
-        proc = DocumentProcessor(db=mock_db, ollama_client=mock_ollama)
-        try:
-            result = proc.retrieve_context("query", min_similarity=0.8, scope=ALL_WORKSPACES)
-            assert isinstance(result, (str, list))
-        except TypeError:
-            pass  # Parameter may not exist
-
 
 class TestCacheIntegration:
     """Test cache integration in RAG."""

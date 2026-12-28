@@ -29,12 +29,10 @@ class BatchEmbeddingProcessor:
         self,
         ollama_client: OllamaClient,
         batch_size: int = 64,
-        max_workers: int = 8,
     ) -> None:
         """Initialise with an OllamaClient and optional batch tunables."""
         self.ollama_client = ollama_client
         self.batch_size = batch_size
-        self.max_workers = max_workers
 
         logger.info(
             f"BatchEmbeddingProcessor initialized "
