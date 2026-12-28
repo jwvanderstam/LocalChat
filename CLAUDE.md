@@ -173,6 +173,8 @@ lint-imports                                 # layer contracts (ADR-7); in requi
 pytest -m "not (slow or ollama or db)"       # fast suite, no external services
 ```
 
+SonarCloud's gate wants 80% coverage on changed lines, so measure that before pushing.
+
 **`requirements.txt` is generated — edit `requirements.in`.** The two `.in` files hold
 the direct dependencies a human chose; `pip-compile` turns them into `requirements.txt`
 and `requirements-dev.txt`, which carry the full transitive closure. Both
@@ -337,7 +339,37 @@ pytest -m "not (slow or ollama or db)"     # fast only
 pytest tests/unit/                          # unit only
 pytest tests/integration/                   # integration only
 pytest tests/e2e/                           # golden path in a browser (needs Playwright + a throwaway PG_*)
+pytest tests/perf/ --no-cov -s              # event-loop canary; needs what e2e needs, in its own run
 git session-status                          # end-of-session: orphaned commits, sync drift, open PRs
 # one-time setup (alias lives in local .git/config, not the repo):
 #   git config alias.session-status '!bash scripts/session-status.sh'
+```
+
+`tests/e2e` and `tests/perf` cannot share a pytest process: the canary's `asyncio.run()` fails
+after Playwright. A real database needs pgvector 0.8 (`pgvector/pgvector:pg16`); Ubuntu's 0.6
+lacks `hnsw.iterative_scan` and fails many integration tests.
+
+### Claude Code cloud sandbox
+
+- PostgreSQL: start `dockerd` yourself, then pull the image above. `dhi.io` is blocked, so the
+  app image builds only in CI.
+- PyTorch's index and Ollama are blocked. Tests run without torch, except two reranker
+  fine-tune tests in `test_feedback.py`; CI runs those.
+- Compiling the locks: give `pip-compile` a stub `+cpu` torch wheel through `PIP_FIND_LINKS`,
+  then restore the `--extra-index-url` header by hand.
+- e2e and perf: Playwright's own browser is missing. Save this outside the repo as
+  `pw_plugin.py` and run with `PYTHONPATH=<its folder> pytest -p pw_plugin …`:
+
+```python
+import pytest
+
+
+class Chromium:
+    @pytest.fixture(scope="session")
+    def browser_type_launch_args(self):
+        return {"executable_path": "/opt/pw-browsers/chromium"}
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Chromium())
 ```
