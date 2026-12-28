@@ -5,6 +5,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock
 
@@ -14,6 +15,7 @@ from src import config
 from src.connectors.base import DocumentSource
 from src.connectors.local_folder import LocalFolderConnector
 from src.connectors.webhook import WebhookConnector
+from src.rag import doc_type
 from src.rag.chunking import Chunker
 from src.rag.doc_type import CannotIngest, load_chunks
 from src.rag.loaders import Loader
@@ -43,6 +45,28 @@ def test_a_pdf_is_dropped_as_soon_as_its_text_passes_the_limit(tmp_path, monkeyp
     monkeypatch.setattr(config, "CHUNK_SIZE", 100)
     ok, message = Loader().load_pdf_pages(str(path))
     assert (ok, "too long" in message) == (False, True)
+
+
+def test_only_one_document_is_read_at_a_time(monkeypatch):
+    reading: list[str] = []
+    most = []
+
+    def read(file_path: str, progress: object) -> None:
+        reading.append(file_path)
+        most.append(len(reading))
+        time.sleep(0.05)
+        reading.remove(file_path)
+
+    monkeypatch.setattr("src.rag.doc_type._load", read)
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(load_chunks, ["a.docx", "b.pdf", "c.py"]))
+    assert most == [1, 1, 1]
+
+
+def test_an_image_does_not_wait_for_a_document_being_read(monkeypatch):
+    monkeypatch.setattr("src.rag.doc_type._load", lambda file_path, progress: file_path)
+    with doc_type._READING, ThreadPoolExecutor(1) as pool:
+        assert pool.submit(load_chunks, "scan.png").result(timeout=2) == "scan.png"
 
 
 def test_a_folder_file_is_read_no_further_than_the_size_limit(tmp_path, monkeypatch):

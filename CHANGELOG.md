@@ -28,6 +28,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   A fetch that has not delivered its body within a minute is given up, and one webhook's sync
   takes no new event after a minute. An Office file may unpack to 50 MB (was 200 MB). Reading a
   PDF stops after two minutes. A Python file over 2 MB is split as plain text.
+- **Documents are read one at a time,** images apart, so that several uploads at once cannot
+  exceed the container's memory. An upload or a connector sync waits for the one before it.
 - **A manual connector sync** is run by the background worker within a few seconds, so two syncs
   never run at once.
 - **A connector made before its creator was recorded is removed,** like one whose creator left.
