@@ -39,20 +39,14 @@ class TestColoredFormatter:
         assert 'Test message' in result
 
     def test_formatter_handles_all_levels(self):
-        """Test formatter with all log levels."""
         from src.utils.logging_config import ColoredFormatter
 
         formatter = ColoredFormatter('%(levelname)s')
-        levels = [logging.DEBUG, logging.INFO, logging.WARNING,
-                  logging.ERROR, logging.CRITICAL]
-
-        for level in levels:
+        for level in (logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.CRITICAL):
             record = logging.LogRecord(
-                name='test', level=level, pathname='', lineno=0,
-                msg='msg', args=(), exc_info=None
+                name='test', level=level, pathname='', lineno=0, msg='msg', args=(), exc_info=None
             )
-            result = formatter.format(record)
-            assert isinstance(result, str)
+            assert logging.getLevelName(level) in formatter.format(record)
 
 
 class TestSetupLogging:
@@ -94,15 +88,6 @@ class TestSetupLogging:
 
         assert logger.level == logging.DEBUG
 
-    def test_setup_logging_adds_handlers(self, tmp_path):
-        """Test that handlers are added."""
-        from src.utils.logging_config import setup_logging
-
-        log_file = tmp_path / "test.log"
-        logger = setup_logging(log_file=str(log_file), sinks=("console", "file"))
-
-        assert len(logger.handlers) > 0
-
 
 class TestGetLogger:
     """Test get_logger function."""
@@ -139,67 +124,19 @@ class TestLogRotation:
     """Test log file rotation."""
 
     def test_rotating_handler_configured(self, tmp_path):
-        """Test that rotating handler is configured."""
         import logging.handlers
 
         from src.utils.logging_config import setup_logging
 
-        log_file = tmp_path / "test.log"
         logger = setup_logging(
-            log_file=str(log_file),
-            max_bytes=1024,
-            backup_count=3,
-            sinks=("file",)
+            log_file=str(tmp_path / "test.log"), max_bytes=1024, backup_count=3, sinks=("file",)
         )
-
-        # Check if rotating handler exists
-        has_rotating = any(
-            isinstance(h, logging.handlers.RotatingFileHandler)
-            for h in logger.handlers
-        )
-        assert has_rotating or len(logger.handlers) > 0
+        [handler] = [h for h in logger.handlers if isinstance(h, logging.handlers.RotatingFileHandler)]
+        assert (handler.maxBytes, handler.backupCount) == (1024, 3)
 
 
 class TestLoggingEdgeCases:
     """Test edge cases in logging."""
-
-    def test_logging_with_none_message(self):
-        """Test logging with None message."""
-        from src.utils.logging_config import get_logger
-
-        logger = get_logger("test")
-
-        # Should not raise
-        try:
-            logger.info(None)
-        except Exception:
-            pass  # Some implementations may reject None
-
-    def test_logging_with_unicode(self):
-        """Test logging with unicode characters."""
-        from src.utils.logging_config import get_logger
-
-        logger = get_logger("test")
-        logger.info("Unicode: test string")
-
-        # Should not raise
-        assert logger is not None
-
-    def test_setup_with_invalid_level(self, tmp_path):
-        """Test setup with invalid log level."""
-        from src.utils.logging_config import setup_logging
-
-        log_file = tmp_path / "test.log"
-
-        # Should handle gracefully or raise
-        try:
-            setup_logging(
-                log_level="INVALID",
-                log_file=str(log_file),
-                sinks=("file",)
-            )
-        except (ValueError, AttributeError):
-            pass  # Expected for invalid level
 
 
 class TestSafeStreamHandler:

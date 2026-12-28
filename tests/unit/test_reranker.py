@@ -28,6 +28,7 @@ from src.rag.reranker import (
 # Path helpers
 # ===========================================================================
 
+
 class TestToSafePath:
     def test_empty_string_returns_none(self):
         assert _to_safe_path("") is None
@@ -39,8 +40,7 @@ class TestToSafePath:
         assert _to_safe_path(str(tmp_path / "nonexistent")) is None
 
     def test_existing_path_is_returned(self, tmp_path):
-        result = _to_safe_path(str(tmp_path))
-        assert result is not None
+        assert str(_to_safe_path(str(tmp_path))) == str(tmp_path.resolve())
 
 
 class TestReadLatestPointer:
@@ -66,6 +66,7 @@ class TestReadLatestPointer:
 # RerankerModel — sentence-transformers absent
 # ===========================================================================
 
+
 class TestRerankerModelNoSentenceTransformers:
     def test_is_not_available_when_import_fails(self):
         with patch.dict("sys.modules", {"sentence_transformers": None}):
@@ -81,6 +82,7 @@ class TestRerankerModelNoSentenceTransformers:
 # ===========================================================================
 # RerankerModel — sentence-transformers present
 # ===========================================================================
+
 
 class TestRerankerModelWithCrossEncoder:
     def _make_mock_cross_encoder_cls(self, predict_return=None):
@@ -181,13 +183,8 @@ class TestRerankerModelWithCrossEncoder:
 # Module-level singleton helpers
 # ===========================================================================
 
+
 class TestGetReranker:
-    def test_returns_reranker_model_instance(self):
-        import src.rag.reranker as mod
-        mod._reranker = None  # reset singleton
-        with patch.dict("sys.modules", {"sentence_transformers": None}):
-            r = get_reranker()
-        assert isinstance(r, RerankerModel)
 
     def test_returns_same_instance_on_repeated_calls(self):
         import src.rag.reranker as mod

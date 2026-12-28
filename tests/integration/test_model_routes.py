@@ -28,93 +28,43 @@ import pytest
 class TestListModels:
     """Test model listing endpoint."""
 
-    def test_list_models_returns_200(self, client):
-        """Test list models returns 200."""
+    def test_the_models_ollama_reports_are_listed(self, client, mock_ollama_with_models):
         response = client.get('/api/models/')
 
         assert response.status_code == 200
-
-    def test_list_models_returns_json(self, client):
-        """Test list models returns JSON."""
-        response = client.get('/api/models/')
-
-        assert response.headers.get('content-type', '') == 'application/json'
         data = response.json()
-        assert 'success' in data
-        assert 'models' in data
+        assert data['success'] is True
+        assert [(m['name'], m['size']) for m in data['models']] == [
+            ('llama3.2', 4500000000), ('nomic-embed-text', 274000000),
+        ]
 
-    def test_list_models_has_correct_structure(self, client):
-        """Test list models response structure."""
-        response = client.get('/api/models/')
-        data = response.json()
-
-        assert isinstance(data.get('success'), bool)
-        assert isinstance(data.get('models'), list)
-
-    def test_list_models_when_ollama_available(self, client, mock_ollama):
-        """Test list models when Ollama is available."""
-        response = client.get('/api/models/')
-        data = response.json()
-
-        # Should succeed or report Ollama unavailable
-        assert 'success' in data
+    def test_an_unreachable_ollama_is_an_empty_list_without_success(self, client):
+        assert client.get('/api/models/').json() == {'success': False, 'models': []}
 
 
 class TestGetActiveModel:
     """Test getting active model."""
 
-    def test_get_active_model_returns_200(self, client):
-        """Test GET active model returns 200."""
-        response = client.get('/api/models/active')
-
-        assert response.status_code == 200
-
-    def test_get_active_model_returns_json(self, client):
-        """Test GET active model returns JSON."""
-        response = client.get('/api/models/active')
-
-        assert response.headers.get('content-type', '') == 'application/json'
-
-    def test_get_active_model_has_model_field(self, client):
-        """Test GET active model has model field."""
-        response = client.get('/api/models/active')
-        data = response.json()
-
-        assert 'model' in data
-
-    def test_get_active_model_returns_none_when_not_set(self, client):
-        """Test GET active model returns None when not set."""
+    @pytest.mark.parametrize("model", ["llama3.2", None])
+    def test_the_chosen_model_is_reported(self, client, monkeypatch, model):
         from src import config
-        config.app_state.set_active_model(None)
+        monkeypatch.setitem(config.app_state.state, 'active_model', model)
 
         response = client.get('/api/models/active')
-        data = response.json()
 
-        # Should have model field (may be None)
-        assert 'model' in data
+        assert (response.status_code, response.json()) == (200, {'model': model})
 
 
 class TestSetActiveModel:
     """Test setting active model."""
 
-    def test_set_active_model_requires_post(self, client):
-        """Test set active model requires POST."""
-        # GET is for getting, POST for setting
-        response = client.post('/api/models/active', json={
-            'model': 'llama3.2'
-        })
-
-        # Should process POST (200 or error)
-        assert response.status_code in [200, 400, 404, 500, 503]
-
     def test_set_active_model_requires_model_name(self, client):
         """Test set active model requires model field."""
         response = client.post('/api/models/active', json={})
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
         data = response.json()
-        if response.status_code == 400:
-            assert 'model' in data.get('message', '').lower()
+        assert 'model' in data.get('message', '').lower()
 
     def test_set_active_model_rejects_empty_name(self, client):
         """Test set active model rejects empty model name."""
@@ -122,16 +72,7 @@ class TestSetActiveModel:
             'model': ''
         })
 
-        assert response.status_code in [400, 500]
-
-    def test_set_active_model_rejects_nonexistent_model(self, client, mock_ollama):
-        """Test set active model rejects non-existent model."""
-        response = client.post('/api/models/active', json={
-            'model': 'nonexistent-model-xyz'
-        })
-
-        # Should reject (404) or handle error
-        assert response.status_code in [404, 500, 503]
+        assert response.status_code == 400
 
     def test_set_active_model_with_valid_model(self, client, mock_ollama_with_models):
         """Test set active model with valid model name."""
@@ -140,10 +81,8 @@ class TestSetActiveModel:
         })
 
         # Should succeed or report error
-        assert response.status_code in [200, 404, 500, 503]
-        if response.status_code == 200:
-            data = response.json()
-            assert data.get('success') is True
+        assert response.status_code == 200
+        assert response.json()['success'] is True
 
     def test_set_active_model_updates_state(self, client, mock_ollama_with_models):
         """Setting the active model records it, resolved against the model list.
@@ -202,7 +141,7 @@ class TestPullModel:
         """Test pull model requires model field."""
         response = client.post('/api/models/pull', json={})
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_pull_model_rejects_empty_name(self, client):
         """Test pull model rejects empty model name."""
@@ -210,7 +149,7 @@ class TestPullModel:
             'model': ''
         })
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_pull_model_reports_invalid_characters_specifically(self, client):
         """A human-readable name like 'Qwen 2.5 14B' (spaces) must surface the
@@ -231,15 +170,14 @@ class TestPullModel:
         assert response.status_code == 400
         assert 'model' in response.json()['message'].lower()
 
-    def test_pull_model_returns_sse_stream(self, client, mock_ollama):
+    def test_pull_model_returns_sse_stream(self, client):
         """Test pull model returns Server-Sent Events stream."""
         response = client.post('/api/models/pull', json={
             'model': 'llama3.2'
         })
 
         # Should start streaming or return error
-        if response.status_code == 200:
-            assert 'text/event-stream' in response.headers.get('content-type', '')
+        assert 'text/event-stream' in response.headers.get('content-type', '')
 
     def test_pull_model_handles_pull_error(self, client):
         """Test pull model handles errors gracefully."""
@@ -248,7 +186,7 @@ class TestPullModel:
         })
 
         # Should handle error (500 or stream with error)
-        assert response.status_code in [200, 500]
+        assert response.status_code == 200
 
 
 class TestDeleteModel:
@@ -265,7 +203,7 @@ class TestDeleteModel:
         response = client.request('DELETE', '/api/models/delete', content=_json.dumps({}),
                                   headers={"Content-Type": "application/json"})
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_delete_model_rejects_empty_name(self, client):
         """Test delete model rejects empty model name."""
@@ -273,7 +211,7 @@ class TestDeleteModel:
                                   content=_json.dumps({'model': ''}),
                                   headers={"Content-Type": "application/json"})
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_delete_model_returns_json(self, client):
         """Test delete model returns JSON response."""
@@ -282,16 +220,6 @@ class TestDeleteModel:
                                   headers={"Content-Type": "application/json"})
 
         assert response.headers.get('content-type', '') == 'application/json'
-
-    def test_delete_model_handles_nonexistent(self, client, mock_ollama):
-        """Test delete model handles non-existent model."""
-        response = client.request('DELETE', '/api/models/delete',
-                                  content=_json.dumps({'model': 'nonexistent-model'}),
-                                  headers={"Content-Type": "application/json"})
-
-        assert response.status_code in [400, 404]
-        data = response.json()
-        assert data is not None
 
 
 class TestTestModel:
@@ -307,7 +235,7 @@ class TestTestModel:
         """Test test model requires model field."""
         response = client.post('/api/models/test', json={})
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_test_model_rejects_empty_name(self, client):
         """Test test model rejects empty model name."""
@@ -315,7 +243,7 @@ class TestTestModel:
             'model': ''
         })
 
-        assert response.status_code in [400, 500]
+        assert response.status_code == 400
 
     def test_test_model_returns_json(self, client):
         """Test test model returns JSON."""
@@ -334,15 +262,6 @@ class TestTestModel:
         data = response.json()
         assert 'success' in data
 
-    def test_test_model_has_result_field(self, client):
-        """Test test model response has result field."""
-        response = client.post('/api/models/test', json={
-            'model': 'llama3.2'
-        })
-
-        data = response.json()
-        assert 'result' in data or 'message' in data
-
 
 class TestModelRoutesErrorHandling:
     """Test error handling in model routes."""
@@ -352,39 +271,25 @@ class TestModelRoutesErrorHandling:
         response = client.get('/api/models/')
 
         # Should return response (success false or error)
-        assert response.status_code in [200, 503]
+        assert response.status_code == 200
         data = response.json()
         assert 'success' in data
 
-    def test_set_active_handles_list_failure(self, client):
-        """Test set active model handles list models failure."""
-        response = client.post('/api/models/active', json={
-            'model': 'test-model'
-        })
+    def test_a_model_cannot_be_set_while_ollama_is_down(self, client):
+        response = client.post('/api/models/active', json={'model': 'test-model'})
+        assert response.status_code == 503
 
-        # Should handle gracefully
-        assert response.status_code in [200, 404, 500, 503]
+    @pytest.mark.parametrize(("method", "url"), [
+        ('POST', '/api/models/active'),
+        ('POST', '/api/models/pull'),
+        ('DELETE', '/api/models/delete'),
+        ('POST', '/api/models/test'),
+    ])
+    def test_a_missing_model_name_is_refused(self, client, method, url):
+        response = client.request(method, url, json={})
 
-    def test_all_endpoints_return_json_on_error(self, client):
-        """Test all endpoints return JSON on error."""
-        endpoints = [
-            ('POST', '/api/models/active', {}),
-            ('POST', '/api/models/pull', {}),
-            ('DELETE', '/api/models/delete', {}),
-            ('POST', '/api/models/test', {}),
-        ]
-
-        for method, url, data in endpoints:
-            if method == 'POST':
-                response = client.post(url, json=data)
-            elif method == 'DELETE':
-                response = client.request('DELETE', url, content=_json.dumps(data),
-                                          headers={"Content-Type": "application/json"})
-
-            # Should return JSON error
-            assert response.headers.get('content-type', '') == 'application/json'
-            resp_data = response.json()
-            assert 'message' in resp_data or 'success' in resp_data
+        assert response.status_code == 400
+        assert response.json() == {'success': False, 'message': 'model is required'}
 
 
 class TestModelRoutesSecurity:
@@ -398,7 +303,7 @@ class TestModelRoutesSecurity:
         })
 
         # Should reject or handle safely
-        assert response.status_code in [400, 404, 500, 503]
+        assert response.status_code == 400
 
     def test_special_characters_in_model_name(self, client):
         """Test special characters in model names."""
@@ -407,24 +312,10 @@ class TestModelRoutesSecurity:
         })
 
         # Should handle safely
-        assert response.status_code in [400, 404, 500, 503]
+        assert response.status_code == 400
 
 
 # Fixtures
-@pytest.fixture
-def mock_ollama(monkeypatch):
-    """Mock Ollama client."""
-    from unittest.mock import MagicMock
-
-    mock_client = MagicMock()
-    mock_client.list_models.return_value = (False, [])
-    mock_client.test_model.return_value = (True, "Test response")
-    mock_client.pull_model.return_value = iter([{'status': 'downloading'}])
-    mock_client.delete_model.return_value = (True, "Deleted")
-
-    return mock_client
-
-
 @pytest.fixture
 def mock_ollama_with_models(app, monkeypatch):
     """Mock Ollama client with models, installed on the app the routes read.

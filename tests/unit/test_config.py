@@ -6,14 +6,13 @@ Tests configuration constants, AppState class, and state persistence.
 
 import json
 import os
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
 
 from src.config import (
     CHUNK_SIZE,
-    PG_HOST,
-    PG_PORT,
     SUPPORTED_EXTENSIONS,
     TOP_K_RESULTS,
     AppState,
@@ -23,25 +22,10 @@ from src.config import (
 # CONFIGURATION CONSTANTS TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestConfigurationConstants:
     """Tests for configuration constants."""
-
-    def test_database_config_has_defaults(self):
-        """Should have default database configuration."""
-        assert isinstance(PG_HOST, str)
-        assert isinstance(PG_PORT, int)
-        assert PG_PORT > 0
-
-    def test_chunk_size_is_positive(self):
-        """Should have positive chunk size."""
-        assert CHUNK_SIZE > 0
-        assert isinstance(CHUNK_SIZE, int)
-
-    def test_top_k_results_is_positive(self):
-        """Should have positive top-k value."""
-        assert TOP_K_RESULTS > 0
-        assert isinstance(TOP_K_RESULTS, int)
 
     def test_supported_extensions_is_list(self):
         """Should have list of supported extensions."""
@@ -53,6 +37,7 @@ class TestConfigurationConstants:
 # ============================================================================
 # APPSTATE INITIALIZATION TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 class TestAppStateInitialization:
@@ -111,6 +96,7 @@ class TestAppStateInitialization:
 # ACTIVE MODEL TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestActiveModel:
     """Tests for active model management."""
@@ -149,9 +135,10 @@ class TestActiveModel:
         state_file = os.path.join(temp_dir, "test.json")
         state = AppState(state_file=state_file)
 
+        before = datetime.now()
         state.set_active_model("llama3.2")
 
-        assert state.state.get('last_updated') is not None
+        assert before <= datetime.fromisoformat(state.state['last_updated']) <= datetime.now()
 
     def test_can_change_active_model(self, temp_dir):
         """Should allow changing active model."""
@@ -168,6 +155,7 @@ class TestActiveModel:
 # ============================================================================
 # RAG PARAM TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 class TestRagParams:
@@ -219,6 +207,7 @@ class TestRagParams:
 # STATE PERSISTENCE TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestStatePersistence:
     """Tests for state persistence."""
@@ -267,6 +256,7 @@ class TestStatePersistence:
 # INTEGRATION TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestAppStateIntegration:
     """Integration tests for AppState."""
@@ -309,6 +299,7 @@ class TestAppStateIntegration:
 # ============================================================================
 # EDGE CASES
 # ============================================================================
+
 
 @pytest.mark.unit
 class TestAppStateEdgeCases:
@@ -363,16 +354,10 @@ class TestAppStateEdgeCases:
 # ENVIRONMENT VARIABLE TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestEnvironmentVariables:
     """Tests for environment variable configuration."""
-
-    @patch.dict(os.environ, {'PG_HOST': 'testhost'})
-    def test_uses_environment_variable_for_host(self):
-        """Should use environment variable if set."""
-        # Need to reload module to pick up env vars
-        # In real scenario, these are set before import
-        pass  # This is more of an integration test
 
     def test_has_sensible_defaults(self):
         """Should have sensible default values."""
@@ -386,6 +371,7 @@ class TestEnvironmentVariables:
 # ============================================================================
 # Env-configurable RAG params
 # ============================================================================
+
 
 class TestEnvConfigurableRagParams:
     """
@@ -419,6 +405,9 @@ class TestEnvConfigurableRagParams:
     def test_semantic_weight_from_env(self):
         cfg = self._reload_config_with_env({"SEMANTIC_WEIGHT": "0.55"})
         assert abs(cfg.SEMANTIC_WEIGHT - 0.55) < 1e-9
+
+    def test_a_port_that_is_no_number_falls_back_to_the_default(self):
+        assert self._reload_config_with_env({"PG_PORT": "not-a-port"}).PG_PORT == 5432
 
     def test_defaults_used_when_env_absent(self):
         """Without env overrides, defaults must be the documented values."""

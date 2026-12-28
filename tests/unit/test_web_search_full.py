@@ -55,10 +55,11 @@ class TestWebSearchResult:
 
 class TestWebSearchProviderInit:
     def test_default_init(self):
+        from src import config
         from src.rag.web_search import WebSearchProvider
         provider = WebSearchProvider()
-        assert provider.max_results > 0
-        assert provider.timeout > 0
+        assert provider.max_results == config.WEB_SEARCH_MAX_RESULTS
+        assert provider.timeout == config.WEB_SEARCH_TIMEOUT
 
     def test_custom_params(self):
         from src.rag.web_search import WebSearchProvider

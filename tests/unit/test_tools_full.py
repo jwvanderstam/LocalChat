@@ -11,6 +11,7 @@ from src.tools.builtin import _ast_eval
 # ToolRegistry
 # ---------------------------------------------------------------------------
 
+
 class TestToolRegistry:
     def setup_method(self):
         from src.tools.registry import ToolRegistry
@@ -94,6 +95,7 @@ class TestToolRegistry:
 # ---------------------------------------------------------------------------
 # ToolExecutor
 # ---------------------------------------------------------------------------
+
 
 class TestToolExecutorParseArguments:
     def test_dict_passthrough(self):
@@ -233,6 +235,7 @@ class TestToolExecutorExecute:
 # PluginLoader edge cases
 # ---------------------------------------------------------------------------
 
+
 class TestPluginLoaderEdgeCases:
     """Edge cases for PluginLoader discovered from real plugin files."""
 
@@ -315,6 +318,7 @@ class TestPluginLoaderEdgeCases:
 # Built-in tools (importable, registered on module load)
 # ---------------------------------------------------------------------------
 
+
 class TestBuiltinToolsRegistration:
     def test_builtin_tools_are_registered(self):
         # Importing builtin registers tools on the singleton
@@ -323,24 +327,13 @@ class TestBuiltinToolsRegistration:
         # At least some built-ins should be present
         assert len(tool_registry) >= 1
 
-    def test_get_current_datetime_tool_exists(self):
-        import src.tools.builtin  # noqa: F401
-        from src.tools.registry import tool_registry
-        spec = tool_registry.get("get_current_datetime")
-        assert spec is not None
+    def test_get_current_datetime_is_now(self):
+        from datetime import UTC, datetime
 
-    def test_get_current_datetime_returns_string(self):
         import src.tools.builtin  # noqa: F401
         from src.tools.registry import tool_registry
         result = tool_registry.execute("get_current_datetime", {})
-        assert isinstance(result, str)
-        assert len(result) > 0
-
-    def test_calculate_tool_exists(self):
-        import src.tools.builtin  # noqa: F401
-        from src.tools.registry import tool_registry
-        spec = tool_registry.get("calculate")
-        assert spec is not None
+        assert str(datetime.now(UTC).year) in result
 
     def test_calculate_basic_expression(self):
         import src.tools.builtin  # noqa: F401
@@ -352,8 +345,7 @@ class TestBuiltinToolsRegistration:
         import src.tools.builtin  # noqa: F401
         from src.tools.registry import tool_registry
         result = tool_registry.execute("calculate", {"expression": "__import__('os').listdir('.')"})
-        # Should return an error, not execute the import
-        assert isinstance(result, str)
+        assert result.startswith("Invalid expression - only numbers and basic arithmetic operators")
 
     def test_calculate_negative_number(self):
         import src.tools.builtin  # noqa: F401
@@ -371,6 +363,7 @@ class TestBuiltinToolsRegistration:
 # ---------------------------------------------------------------------------
 # _ast_eval — direct tests for error branches
 # ---------------------------------------------------------------------------
+
 
 class TestAstEvalEdgeCases:
     def test_unsupported_unary_operator_raises(self):
@@ -396,15 +389,3 @@ class TestAstEvalEdgeCases:
         node = ast.Constant(value="not_a_number")
         with pytest.raises(ValueError, match="Unsupported literal"):
             _ast_eval(node)
-
-
-# ---------------------------------------------------------------------------
-# tools/__init__ imports
-# ---------------------------------------------------------------------------
-
-class TestToolsPackageInit:
-    def test_tools_init_exports_registry(self):
-        from src.tools import ToolExecutor, ToolRegistry, tool_registry
-        assert tool_registry is not None
-        assert ToolRegistry is not None
-        assert ToolExecutor is not None

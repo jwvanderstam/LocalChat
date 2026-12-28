@@ -62,3 +62,18 @@ def test_a_failure_is_logged_with_its_route_and_traceback(client, caplog):
 def test_a_failure_after_the_response_began_is_not_answered_twice(client):
     with pytest.raises(RuntimeError, match="too late for a status"):
         client.get("/breaks-midway")
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "error", "message"),
+    [
+        ("GET", "/missing", 404, "NotFound", "Resource not found"),
+        ("GET", "/route/<script>alert(1)</script>", 404, "NotFound", "Resource not found"),
+        ("POST", "/api/status", 405, "MethodNotAllowed", "Method not allowed"),
+    ],
+)
+def test_an_unknown_path_or_method_is_answered_in_json(client, method, path, status, error, message):
+    response = client.request(method, path)
+
+    assert response.status_code == status
+    assert response.json() == {"success": False, "error": error, "message": message}

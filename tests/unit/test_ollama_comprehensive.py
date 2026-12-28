@@ -39,6 +39,7 @@ def mock_env_vars():
 # FIXTURES
 # ============================================================================
 
+
 @pytest.fixture
 def mock_http():
     """Mock namespace for httpx.Client session methods."""
@@ -112,6 +113,7 @@ def _make_pull_stream_cm(lines: list[bytes], status_code: int = 200):
 # CONNECTION TESTS
 # ============================================================================
 
+
 class TestConnection:
     """Test connection checking functionality."""
 
@@ -176,6 +178,7 @@ class TestConnection:
 # ============================================================================
 # MODEL OPERATIONS TESTS
 # ============================================================================
+
 
 class TestModelOperations:
     """Test model management operations."""
@@ -314,6 +317,7 @@ class TestModelOperations:
 # CHAT GENERATION TESTS (async — uses _async_client)
 # ============================================================================
 
+
 class TestChatGeneration:
     """Test async chat response generation."""
 
@@ -367,16 +371,6 @@ class TestChatGeneration:
 
         assert called_json['messages'] == messages
 
-    async def test_generate_chat_response_empty_message(self, ollama_client):
-        """Should handle empty messages."""
-        cm, _ = _make_async_stream_cm(['{"done":true}'])
-        ollama_client._async_client.stream = Mock(return_value=cm)
-
-        messages = [{"role": "user", "content": ""}]
-        chunks = [c async for c in ollama_client.generate_chat_response("llama3.2", messages)]
-
-        assert len(chunks) >= 0  # May return empty
-
     async def test_generate_chat_response_http_error(self, ollama_client):
         """Should raise RuntimeError on non-200 HTTP responses."""
         cm, mock_resp = _make_async_stream_cm([], status_code=500)
@@ -402,6 +396,7 @@ class TestChatGeneration:
 # ============================================================================
 # EMBEDDING GENERATION TESTS
 # ============================================================================
+
 
 class TestEmbeddingGeneration:
     """Test embedding generation functionality."""
@@ -482,6 +477,7 @@ class TestEmbeddingGeneration:
 # GET EMBEDDING MODEL TESTS
 # ============================================================================
 
+
 class TestGetEmbeddingModel:
     """The configured model or none: vectors of two models cannot be compared."""
 
@@ -536,6 +532,7 @@ class TestWhatTheEmbeddingModelIsSent:
 # PULL MODEL TESTS
 # ============================================================================
 
+
 class TestPullModel:
     """Test model pulling functionality (uses _session.stream context manager)."""
 
@@ -569,6 +566,7 @@ class TestPullModel:
 # TEST MODEL TESTS (async — uses _async_client)
 # ============================================================================
 
+
 class TestTestModel:
     """Test model testing functionality."""
 
@@ -600,6 +598,7 @@ class TestTestModel:
 # ============================================================================
 # INITIALIZATION TESTS
 # ============================================================================
+
 
 class TestInitialization:
     """Test client initialization."""

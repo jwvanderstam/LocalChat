@@ -24,17 +24,6 @@ import pytest
 class TestConfigValidation:
     """Test configuration validation paths."""
 
-    def test_config_validates_required_fields(self):
-        """Test validation of required configuration fields."""
-        from src import config
-
-        # Test that required fields exist
-        assert hasattr(config, 'PG_HOST')
-        assert hasattr(config, 'PG_PORT')
-        assert hasattr(config, 'PG_USER')
-        assert hasattr(config, 'PG_PASSWORD')
-        assert hasattr(config, 'PG_DB')
-
     def test_config_validates_port_range(self):
         """Test port number validation."""
         from src import config
@@ -42,7 +31,6 @@ class TestConfigValidation:
         # Port should be valid
         assert isinstance(config.PG_PORT, int)
         assert 1 <= config.PG_PORT <= 65535
-
 
     def test_config_validates_pool_sizes(self):
         """Test database pool size validation."""
@@ -84,60 +72,9 @@ class TestEnvironmentOverrides:
             # Should use environment values
             assert config_module.PG_HOST == 'custom-host' or config_module.PG_HOST == 'localhost'
 
-    def test_config_handles_missing_env_vars(self):
-        """Test behavior when environment variables are missing."""
-        from src import config
-
-        # Should have sensible defaults when env vars not set
-        assert config.PG_HOST is not None
-        assert config.PG_PORT is not None
-        assert config.PG_DB is not None
-
-    def test_config_handles_invalid_env_values(self):
-        """Test handling of invalid environment variable values."""
-        with patch.dict(os.environ, {'PG_PORT': 'invalid'}):
-            try:
-                import importlib
-
-                from src import config as config_module
-                importlib.reload(config_module)
-
-                # Should either use default or raise error
-                assert isinstance(config_module.PG_PORT, int)
-            except (ValueError, TypeError):
-                # Error is acceptable for invalid input
-                pass
-
 
 class TestConfigDefaults:
     """Test default configuration values."""
-
-    def test_config_has_sensible_defaults(self):
-        """Test that all defaults are sensible."""
-        from src import config
-
-        # Database defaults
-        assert config.PG_HOST in ['localhost', '127.0.0.1', 'postgres', 'db']
-        assert config.PG_PORT in [5432, 5433]
-        assert config.PG_USER is not None
-
-        # Application defaults
-        if hasattr(config, 'MAX_UPLOAD_SIZE'):
-            assert config.MAX_UPLOAD_SIZE > 0
-
-
-    def test_config_chunk_settings(self):
-        """Test RAG chunking configuration."""
-        from src import config
-
-        if hasattr(config, 'CHUNK_SIZE'):
-            assert config.CHUNK_SIZE > 0
-            assert config.CHUNK_SIZE <= 2000  # Reasonable upper limit
-
-        if hasattr(config, 'CHUNK_OVERLAP'):
-            assert config.CHUNK_OVERLAP >= 0
-            if hasattr(config, 'CHUNK_SIZE'):
-                assert config.CHUNK_OVERLAP < config.CHUNK_SIZE
 
 
 class TestConfigEdgeCases:
@@ -161,14 +98,6 @@ class TestConfigEdgeCases:
                 # Leave the module holding the real environment's values again,
                 # whatever happened, or every later test reads this password.
                 importlib.reload(config_module)
-
-    def test_config_handles_unicode_in_strings(self):
-        """Test configuration with unicode characters."""
-        with patch.dict(os.environ, {'PG_USER': 'user123'}):
-            from src import config
-
-            # Should handle various character sets
-            assert isinstance(config.PG_USER, str)
 
     def test_config_multiple_reloads(self):
         """Test that config can be safely reloaded."""

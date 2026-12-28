@@ -94,10 +94,8 @@ class TestRequireAuthRevocation:
                 headers={"Authorization": f"Bearer {token}"},
             )
 
-        # Revoked token should be rejected (401) or endpoint open (200 without auth dep)
-        assert resp.status_code in (200, 401)
-        if resp.status_code == 401:
-            assert "revoked" in resp.json().get("detail", {}).get("message", "").lower()
+        assert resp.status_code == 401
+        assert "revoked" in resp.json().get("detail", {}).get("message", "").lower()
 
     def test_valid_token_accepted_by_require_auth(self):
         from fastapi.testclient import TestClient

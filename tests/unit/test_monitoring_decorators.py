@@ -141,26 +141,3 @@ class TestMonitoringIntegration:
 
 class TestMetricsReset:
     """Test metrics reset functionality."""
-
-    def test_reset_clears_counters(self):
-        """Test reset clears counters."""
-        from src.monitoring import get_metrics
-
-        metrics = get_metrics()
-        metrics.increment('test', 10)
-        metrics.reset()
-
-        result = metrics.get_metrics()
-        # After reset should be empty or have zero counts
-        assert result is not None
-
-    def test_reset_clears_histograms(self):
-        """Test reset clears histograms."""
-        from src.monitoring import get_metrics
-
-        metrics = get_metrics()
-        metrics.record('test', 1.5)
-        metrics.reset()
-
-        result = metrics.get_metrics()
-        assert result is not None

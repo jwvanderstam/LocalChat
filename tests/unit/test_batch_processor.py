@@ -74,19 +74,13 @@ class TestBatchEmbeddingProcessor:
         # Should have called generate_embeddings_batch
         assert mock_client.generate_embeddings_batch.call_count >= 1
 
-    def test_process_batch_handles_errors_gracefully(self):
-        """Test that errors in batch processing are handled."""
+    def test_a_text_that_fails_keeps_its_place(self):
         from src.performance.batch_processor import BatchEmbeddingProcessor
 
         mock_client = Mock()
-        # Simulate failure — batch returns None for the failed item
-        mock_client.generate_embeddings_batch.return_value = [None]
+        mock_client.generate_embeddings_batch.return_value = [None, [0.1]]
 
-        processor = BatchEmbeddingProcessor(mock_client)
-        result = processor.process_batch(["text"], "model")
-
-        # Should still return a list
-        assert isinstance(result, list)
+        assert BatchEmbeddingProcessor(mock_client).process_batch(["bad", "good"], "model") == [None, [0.1]]
 
 
 class TestBatchProcessingPerformance:
@@ -120,31 +114,3 @@ class TestBatchProcessingPerformance:
 
 class TestBatchProcessorEdgeCases:
     """Test edge cases in batch processing."""
-
-    def test_process_batch_with_none_in_list(self):
-        """Test handling None in text list."""
-        from src.performance.batch_processor import BatchEmbeddingProcessor
-
-        mock_client = Mock()
-        mock_client.generate_embeddings_batch.return_value = [None, [0.1]]
-
-        processor = BatchEmbeddingProcessor(mock_client)
-
-        # Should handle gracefully or filter Nones
-        try:
-            result = processor.process_batch([None, "text"], "model")
-            assert isinstance(result, list)
-        except (TypeError, AttributeError):
-            pass  # Acceptable to reject None
-
-    def test_process_batch_with_empty_strings(self):
-        """Test handling empty strings."""
-        from src.performance.batch_processor import BatchEmbeddingProcessor
-
-        mock_client = Mock()
-        mock_client.generate_embeddings_batch.return_value = [[0.1], [0.1]]
-
-        processor = BatchEmbeddingProcessor(mock_client)
-        result = processor.process_batch(["", "text"], "model")
-
-        assert isinstance(result, list)

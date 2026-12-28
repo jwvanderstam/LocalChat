@@ -62,32 +62,16 @@ def monitoring_client(monitoring_app):
     return TestClient(monitoring_app)
 
 
-
 class TestMetricsCollector:
     """Test MetricsCollector class."""
 
-    def test_metrics_collector_initialization(self):
-        """Test MetricsCollector initializes correctly."""
-        from src.monitoring import MetricsCollector
-
-        collector = MetricsCollector()
-
-        assert collector is not None
-        assert hasattr(collector, 'increment')
-        assert hasattr(collector, 'record')
-        assert hasattr(collector, 'set_gauge')
-
     def test_increment_counter(self):
-        """Test incrementing a counter."""
         from src.monitoring import MetricsCollector
 
         collector = MetricsCollector()
         collector.increment('test_counter')
         collector.increment('test_counter', value=5)
-
-        metrics = collector.get_metrics()
-        # Should have incremented
-        assert metrics is not None
+        assert collector.get_metrics()['counters']['test_counter'] == 6
 
     def test_increment_with_labels(self):
         """Test incrementing counter with labels."""
@@ -114,18 +98,13 @@ class TestMetricsCollector:
         assert collector.get_histogram_values()['response_time'] == [0.5, 1.2, 0.8]
 
     def test_record_keeps_recent_values(self):
-        """Test histogram keeps only recent values."""
         from src.monitoring import MetricsCollector
 
         collector = MetricsCollector()
-
-        # Record many values
         for i in range(1500):
             collector.record('test_metric', float(i))
-
-        # Should limit storage
-        metrics = collector.get_metrics()
-        assert metrics is not None
+        values = collector.get_histogram_values()['test_metric']
+        assert (len(values), values[-1]) == (1000, 1499.0)
 
     def test_set_gauge_value(self):
         """Test setting gauge values."""
@@ -151,17 +130,6 @@ class TestMetricsCollector:
         # Should update to latest value
         assert collector.get_metrics()['gauges']['cpu_usage'] == 75.0
 
-    def test_get_metrics_returns_dict(self):
-        """Test get_metrics returns dictionary."""
-        from src.monitoring import MetricsCollector
-
-        collector = MetricsCollector()
-        collector.increment('requests')
-
-        metrics = collector.get_metrics()
-
-        assert isinstance(metrics, dict)
-
     def test_metrics_thread_safety(self):
         """Test metrics are thread-safe."""
         import threading
@@ -185,30 +153,18 @@ class TestMetricsCollector:
         assert collector.get_metrics()['counters']['concurrent_test'] == 500
 
     def test_metrics_reset(self):
-        """Test resetting metrics."""
         from src.monitoring import MetricsCollector
 
         collector = MetricsCollector()
         collector.increment('test', 10)
         collector.record('latency', 1.5)
-
         collector.reset()
-
-        # After reset, should be empty
         metrics = collector.get_metrics()
-        assert metrics is not None
+        assert (metrics['counters'], metrics['histograms']) == ({}, {})
 
 
 class TestGlobalMetrics:
     """Test global metrics functions."""
-
-    def test_get_metrics_returns_collector(self):
-        """Test get_metrics returns a collector."""
-        from src.monitoring import get_metrics
-
-        collector = get_metrics()
-
-        assert collector is not None
 
     def test_get_metrics_returns_singleton(self):
         """Test get_metrics returns same instance."""
@@ -223,50 +179,13 @@ class TestGlobalMetrics:
 class TestRequestTiming:
     """Test request timing middleware."""
 
-    def test_metrics_middleware_exists(self):
-        """MetricsMiddleware class is importable."""
-        from src.monitoring import MetricsMiddleware
-
-        assert MetricsMiddleware is not None
-
-    def test_timing_middleware_measures_duration(self, app, client):
-        """MetricsMiddleware adds X-Request-Duration header to responses."""
-        response = client.get('/api/docs/')
-        assert response.status_code in [200, 404]
-
 
 class TestHealthChecks:
     """Test health check functionality."""
 
-    def test_health_check_endpoint_exists(self, client):
-        """Test health check endpoint exists."""
-        # Try common health check paths
-        paths = ['/health', '/api/health', '/api/status']
-
-        for path in paths:
-            response = client.get(path)
-            if response.status_code == 200:
-                break
-
-        # At least one should work
-        pass
-
-    def test_health_check_returns_json(self, client):
-        """Test health check returns JSON."""
-        response = client.get('/api/status')
-
-        if response.status_code == 200:
-            assert response.headers.get('content-type', '') == 'application/json'
-
 
 class TestPerformanceTracking:
     """Test performance tracking."""
-
-    def test_performance_decorator_exists(self):
-        """Test performance tracking decorator exists."""
-        from src.monitoring import timed
-
-        assert timed is not None
 
     def test_performance_decorator_usage(self):
         """Test performance decorator can be used."""
@@ -287,33 +206,9 @@ class TestPerformanceTracking:
 class TestMonitoringInitialization:
     """Test monitoring initialization."""
 
-    def test_metrics_middleware_importable(self):
-        """MetricsMiddleware is importable from src.monitoring."""
-        from src.monitoring import MetricsMiddleware
-        assert MetricsMiddleware is not None
-
-    def test_monitoring_with_app(self, app):
-        """FastAPI app can be created."""
-        assert app is not None
-
 
 class TestMetricsAggregation:
     """Test metrics aggregation."""
-
-    def test_metrics_can_be_aggregated(self):
-        """Test metrics can be aggregated."""
-        from src.monitoring import MetricsCollector
-
-        collector = MetricsCollector()
-
-        # Record multiple values
-        collector.record('latency', 1.0)
-        collector.record('latency', 2.0)
-        collector.record('latency', 3.0)
-
-        # Should be able to get metrics
-        metrics = collector.get_metrics()
-        assert metrics is not None
 
     def test_histogram_statistics(self):
         """Test histogram statistics calculation."""
@@ -333,16 +228,6 @@ class TestMetricsAggregation:
 
 class TestMonitoringEdgeCases:
     """Test monitoring edge cases."""
-
-    def test_empty_metrics(self):
-        """Test getting metrics when empty."""
-        from src.monitoring import MetricsCollector
-
-        collector = MetricsCollector()
-        metrics = collector.get_metrics()
-
-        # Should return empty dict or valid structure
-        assert isinstance(metrics, dict)
 
     def test_large_counter_values(self):
         """Test handling large counter values."""
@@ -515,7 +400,7 @@ class TestMetricsEndpoints:
     def test_health_endpoint_returns_status(self, monitoring_client):
         """Health endpoint returns a JSON body with status and timestamp."""
         response = monitoring_client.get('/api/health')
-        assert response.status_code in [200, 503]
+        assert response.status_code == 503
         data = response.json()
         assert 'status' in data
         assert 'timestamp' in data

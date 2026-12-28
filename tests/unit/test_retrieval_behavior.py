@@ -449,3 +449,50 @@ class TestTheCrossEncoderChoosesFromAWiderPool:
         results = _finalize(retriever, _distinct(30), reranker_enabled=False, pool=24, top_k=3)
 
         assert {r.filename for r in results} == {"doc00.pdf", "doc01.pdf", "doc02.pdf"}
+
+
+# ---------------------------------------------------------------------------
+# What reaches the embedder and the lexical search
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def searched():
+    """A retriever with a database and an embedder that record what they were asked."""
+    from src.rag.cache import embedding_cache
+
+    embedding_cache.clear()  # it outlives a test, and a hit means the embedder is never asked
+    ollama, db = MagicMock(), MagicMock()
+    ollama.get_embedding_model.return_value = "embedder"
+    ollama.generate_embedding.return_value = (True, [0.1] * 768)
+    db.documents.search_similar.return_value = []
+    db.documents.search_lexical.return_value = []
+    return Retriever(db, ollama), ollama, db
+
+
+def test_a_very_long_query_reaches_the_embedder_whole(searched):
+    """1000 words is where `sanitize_query` caps; a shorter cut would go unmentioned."""
+    retriever, ollama, _ = searched
+
+    retriever.retrieve_context("word " * 1000, scope=ALL_WORKSPACES)
+
+    assert len(ollama.generate_embedding.call_args[0][1].split()) == 1000
+
+
+def test_special_characters_are_stripped_before_the_lexical_search(searched):
+    retriever, _, db = searched
+
+    retriever.retrieve_context("test <>&\"' query", scope=ALL_WORKSPACES)
+
+    assert db.documents.search_lexical.call_args[0][0] == "test query"
+
+
+def test_nothing_found_is_an_empty_list(searched):
+    assert searched[0].retrieve_context("query", scope=ALL_WORKSPACES) == []
+
+
+@pytest.mark.parametrize(
+    ("length", "bonus"),
+    [(99, -0.02), (100, 0.0), (199, 0.0), (200, 0.02), (800, 0.02), (801, 0.0)],
+)
+def test_the_length_bonus_favours_a_paragraph_over_a_fragment(length, bonus):
+    assert Retriever(MagicMock(), MagicMock())._score_length_bonus(length) == bonus

@@ -43,10 +43,9 @@ class TestCreateConversation:
 
     def test_create_truncates_long_title(self):
         db = _make_db_with_conversations()
-        long_title = "x" * 300
-        result = db.conversations.create(long_title)
-        # Should succeed without error
-        assert isinstance(result, str)
+        db.conversations.create("x" * 300)
+        _, title, _ = db._cursor.execute.call_args.args[1]
+        assert title == "x" * 255
 
     def test_create_raises_when_not_connected(self):
         from src.db.connection import DatabaseUnavailableError

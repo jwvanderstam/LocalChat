@@ -26,13 +26,13 @@ class TestCreateConversation:
         app.state.db.conversations.create = MagicMock(return_value='new-uuid-123')
         response = client.post('/api/conversations',
                                json={'title': 'My Chat'})
-        assert response.status_code in (200, 201)
+        assert response.status_code == 201
 
     def test_create_without_body_uses_default_title(self, client, app):
         app.state.db.conversations.create = MagicMock(return_value='uuid-456')
         response = client.post('/api/conversations',
                                json={})
-        assert response.status_code in (200, 201)
+        assert response.status_code == 201
         call_args = app.state.db.conversations.create.call_args
         assert call_args[0][0] == 'New Conversation'
 
@@ -40,7 +40,7 @@ class TestCreateConversation:
         app.state.db.conversations.create = MagicMock(return_value='id-789')
         response = client.post('/api/conversations',
                                json={'title': 'Test'})
-        assert response.status_code in (200, 201)
+        assert response.status_code == 201
         data = response.json()
         assert data is not None
 
@@ -49,12 +49,12 @@ class TestGetConversation:
     def test_get_existing_conversation(self, client, app):
         app.state.db.conversations.messages = MagicMock(return_value=[])
         response = client.get('/api/conversations/00000000-0000-4000-8000-000000001501')
-        assert response.status_code in (200, 404)
+        assert response.status_code == 200
 
     def test_get_nonexistent_conversation(self, client, app):
         app.state.db.conversations.messages = MagicMock(return_value=None)
         response = client.get('/api/conversations/00000000-0000-4000-8000-000000001502')
-        assert response.status_code in (404, 200)
+        assert response.status_code == 404
 
 
 class TestRenameConversation:
@@ -62,27 +62,27 @@ class TestRenameConversation:
         app.state.db.conversations.set_title = MagicMock(return_value=True)
         response = client.patch('/api/conversations/00000000-0000-4000-8000-000000001501',
                                 json={'title': 'New Name'})
-        assert response.status_code in (200, 404)
+        assert response.status_code == 200
 
     def test_rename_missing_title(self, client, app):
         response = client.patch('/api/conversations/00000000-0000-4000-8000-000000001501',
                                 json={})
-        assert response.status_code in (200, 400, 404)
+        assert response.status_code == 400
 
     def test_rename_not_found(self, client, app):
         app.state.db.conversations.set_title = MagicMock(return_value=False)
         response = client.patch('/api/conversations/00000000-0000-4000-8000-000000001503',
                                 json={'title': 'x'})
-        assert response.status_code in (200, 404)
+        assert response.status_code == 404
 
 
 class TestDeleteConversation:
     def test_delete_existing_conversation(self, client, app):
         app.state.db.conversations.retire = MagicMock(return_value=True)
         response = client.delete('/api/conversations/00000000-0000-4000-8000-000000001501')
-        assert response.status_code in (200, 204)
+        assert response.status_code == 200
 
     def test_delete_nonexistent_conversation(self, client, app):
         app.state.db.conversations.retire = MagicMock(return_value=False)
         response = client.delete('/api/conversations/00000000-0000-4000-8000-000000001503')
-        assert response.status_code in (200, 404)
+        assert response.status_code == 404

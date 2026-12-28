@@ -17,6 +17,7 @@ from src.utils.logging_config import get_logger, setup_logging
 # SETUP_LOGGING TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="file locking on Windows")
 class TestSetupLogging:
@@ -84,14 +85,10 @@ class TestSetupLogging:
 # GET_LOGGER TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 class TestGetLogger:
     """Tests for get_logger function."""
-
-    def test_get_logger_returns_logger(self):
-        """Should return a logger instance."""
-        logger = get_logger("test_module")
-        assert isinstance(logger, logging.Logger)
 
     def test_get_logger_with_module_name(self):
         """Should create logger with module name."""
@@ -110,12 +107,6 @@ class TestGetLogger:
         logger2 = get_logger("test2")
         assert logger1 is not logger2
 
-    def test_get_logger_with_dunder_name(self):
-        """Should work with __name__ pattern."""
-        logger = get_logger(__name__)
-        assert isinstance(logger, logging.Logger)
-
-
 # ============================================================================
 # LOG_FUNCTION_CALL DECORATOR TESTS
 # ============================================================================
@@ -124,6 +115,7 @@ class TestGetLogger:
 # ============================================================================
 # LOGGING OUTPUT TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="file locking on Windows during test cleanup")
@@ -186,6 +178,7 @@ class TestLoggingOutput:
 # LOGGER HIERARCHY TESTS
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="file locking on Windows")
 class TestLoggerHierarchy:
@@ -215,39 +208,18 @@ class TestLoggerHierarchy:
 # EDGE CASES
 # ============================================================================
 
+
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="file locking on Windows during test cleanup")
 class TestLoggingEdgeCases:
     """Edge case tests for logging."""
 
-    def test_setup_logging_called_multiple_times(self, temp_dir):
-        """Should handle being called multiple times."""
-        log_file = os.path.join(temp_dir, "test.log")
-
-        setup_logging(log_file=log_file)
-        setup_logging(log_file=log_file)  # Call again
-
-        # Should not raise exception
-        logger = get_logger("test")
-        logger.info("Test")
-
-    def test_get_logger_with_empty_name(self):
-        """Should handle empty logger name."""
-        logger = get_logger("")
-        assert isinstance(logger, logging.Logger)
-
     def test_logging_with_unicode_characters(self, temp_dir):
-        """Should handle Unicode characters in log messages."""
         log_file = os.path.join(temp_dir, "test.log")
         setup_logging(log_file=log_file)
-
-        logger = get_logger("test")
-        logger.info("Testing ??? ?? ????")
-
-        # Should not raise exception
+        get_logger("test").info("Zürich 東京")
         with open(log_file, encoding='utf-8') as f:
-            content = f.read()
-            assert len(content) > 0
+            assert "Zürich 東京" in f.read()
 
     def test_logging_very_long_messages(self, temp_dir):
         """Should handle very long log messages."""
@@ -276,6 +248,7 @@ class TestLoggingEdgeCases:
 # ============================================================================
 # INTEGRATION TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="file locking on Windows during test cleanup")
@@ -332,6 +305,7 @@ class TestLoggingIntegration:
 # ============================================================================
 # STARTUP BUFFER TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 class TestStartupBuffer:
@@ -468,6 +442,7 @@ class TestStartupBuffer:
 # ============================================================================
 # SINK CONFIGURATION TESTS
 # ============================================================================
+
 
 @pytest.mark.unit
 class TestLoggingSinks:
@@ -667,6 +642,7 @@ class TestThirdPartyNoise:
         """A typo in .env must not silently mean "no floor at all" or crash the boot."""
         text = self._log_to(tmp_path, third_party_level="LOUD")
         assert "our own record" in text
+
 
 class TestColoredFormatterLeavesTheRecordAlone:
     """A record is handed to every handler in turn.

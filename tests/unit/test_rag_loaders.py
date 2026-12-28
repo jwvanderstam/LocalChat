@@ -107,7 +107,7 @@ class TestTextFileLoading:
         success, error = doc_processor.load_text_file("nonexistent.txt")
 
         assert success is False
-        assert "No such file" in error or "not found" in error.lower()
+        assert "No such file" in error
 
 
 class TestPDFLoading:
@@ -458,3 +458,12 @@ class TestPPTXLoading:
         _success, slides = doc_processor.load_pptx_file(str(path))
 
         assert "Issue RFP | December | CIO decides" in slides[0]["text"]
+
+
+@pytest.mark.parametrize("name", ["missing.pdf", "missing.docx"])
+def test_a_missing_file_is_a_failure_with_its_reason(name):
+    from src.rag import doc_processor
+
+    ok, reason = doc_processor.load_document(name)
+
+    assert (ok, name in reason) == (False, True)

@@ -77,9 +77,9 @@ class TestDocx:
 
     def test_plain_text_as_docx(self, tmp_path):
         path = _write(tmp_path, "fake.docx", b"This is plain text, not a ZIP")
-        ok, err = validate_file_content(path, ".docx")
-        assert ok is False
-        assert "ZIP" in err or "DOCX" in err
+        assert validate_file_content(path, ".docx") == (
+            False, "DOCX file does not have a valid ZIP/DOCX signature"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -157,9 +157,9 @@ class TestText:
 
     def test_binary_as_txt(self, tmp_path):
         path = _write(tmp_path, "binary.txt", bytes(range(256)))
-        ok, err = validate_file_content(path, ".txt")
-        assert ok is False
-        assert "UTF-8" in err or "binary" in err.lower()
+        assert validate_file_content(path, ".txt") == (
+            False, "TXT file contains invalid UTF-8 / binary content"
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -10,13 +10,14 @@ Covers:
   - MemoryExtractor._call_llm: JSON array found, no JSON array, LLM returns empty
 """
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 from src.utils.scope import ALL_WORKSPACES
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _async_gen(*values):
     async def _g(*args, **kwargs):
@@ -43,6 +44,7 @@ def _make_db(connected=True, memories=None):
 # ===========================================================================
 # MemoryRetriever.retrieve
 # ===========================================================================
+
 
 class TestMemoryRetrieverRetrieve:
     def _retriever(self):
@@ -132,6 +134,7 @@ class TestMemoryRetrieverRetrieve:
 # MemoryRetriever.format_for_prompt
 # ===========================================================================
 
+
 class TestMemoryRetrieverFormatForPrompt:
     def _fmt(self, memories):
         from src.memory.retriever import MemoryRetriever
@@ -175,6 +178,7 @@ class TestMemoryRetrieverFormatForPrompt:
 # ===========================================================================
 # MemoryExtractor.extract
 # ===========================================================================
+
 
 class TestMemoryExtractorExtract:
     def _extractor(self):
@@ -303,20 +307,18 @@ class TestMemoryExtractorExtract:
         db.memories.mark_extracted.assert_called_once()
 
     async def test_transcript_truncates_to_last_20_turns(self):
-        """Verify that very long conversation histories don't crash extract()."""
         e = self._extractor()
-        db = MagicMock()
-        db.memories.is_duplicate.return_value = True
-        ollama = self._llm_response([])
-        msgs = [{"role": "user", "content": f"message {i}"} for i in range(100)]
-        # Should not raise
-        count = await e.extract("conv-1", msgs, "model", ollama, db)
-        assert isinstance(count, int)
+        e._call_llm = AsyncMock(return_value=[])
+        msgs = [{"role": "user", "content": f"message {i}."} for i in range(100)]
+        await e.extract("conv-1", msgs, "model", MagicMock(), MagicMock())
+        prompt = e._call_llm.call_args.args[0]
+        assert ("message 79." in prompt, "message 80." in prompt, "message 99." in prompt) == (False, True, True)
 
 
 # ===========================================================================
 # MemoryExtractor._call_llm
 # ===========================================================================
+
 
 class TestMemoryExtractorCallLlm:
     async def _call(self, raw_output):
