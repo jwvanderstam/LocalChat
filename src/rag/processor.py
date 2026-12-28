@@ -141,7 +141,7 @@ class DocumentProcessor:
         try:
             message, doc_id = self._ingest(file_path, progress_callback, workspace_id, source_id)
         except CannotIngest as e:
-            logger.error(str(e))
+            logger.warning(str(e))
             return False, str(e), None
         except Exception as e:
             error_msg = f"Error ingesting document: {e}"
