@@ -25,6 +25,7 @@ def test_a_local_page_is_returned_to():
     "//other.example",
     "https://other.example/",
     "javascript:alert(1)",
+    "//",
 ])
 def test_another_origin_is_not_followed(elsewhere):
     assert _after_login(elsewhere) == f"{_HOME}/"

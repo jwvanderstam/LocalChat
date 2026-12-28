@@ -17,7 +17,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   leave the workspace. Imported documents stay.
 - **A password change also ends a session opened in the same second.**
 - **Tighter checks** on outbound fetches, Office uploads, links inside watched folders and the
-  page you return to after signing in.
+  page you return to after signing in. Links that leave a watched folder are now skipped, also
+  those into another allowed root; documents imported through one earlier stay in the workspace.
 
 ### Added
 

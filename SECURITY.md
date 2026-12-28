@@ -182,7 +182,8 @@ exactly like one that is still true.
   on every request. Two things outlive the change.
   - A token from a sign-in with the old password that was already being checked when the
     change landed.
-  - A workspace API key, one minted from a stolen session included.
+  - A workspace API key, one minted from a stolen session included. A key also keeps its role
+    when the owner who made it is demoted, until an owner revokes it.
 - **Why accepted**: the first needs a sign-in that races the change. Revoking keys
   automatically would silently break the integrations that use them.
 - **Compensating control**: after changing their own password, a user sees the live keys they

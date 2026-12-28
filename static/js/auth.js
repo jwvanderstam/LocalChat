@@ -66,8 +66,9 @@ function initLoginForm() {
                 // Only this origin, judged as the browser will resolve it: `//host` and
                 // `/\host` both leave it, and either would make this an open redirect.
                 const home = window.location.origin;
-                const next = new URL(params.get('next') || '/', home);
-                window.location.href = next.origin === home ? next.href : `${home}/`;
+                const wanted = params.get('next') || '/';
+                const next = URL.canParse(wanted, home) ? new URL(wanted, home) : null;
+                window.location.href = next?.origin === home ? next.href : `${home}/`;
                 return;
             }
 

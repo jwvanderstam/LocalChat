@@ -114,6 +114,16 @@ class LocalFolderConnector(BaseConnector):
             metadata={"full_path": file_path},
         )
 
+    def _allowed_folder(self) -> str:
+        """The watched folder, asked again: it may have become a link out of the allowed roots.
+
+        Raises OSError when it has, so that the poll fails and nothing counts as deleted.
+        """
+        folder = str(self.config.get("path", ""))
+        if resolve_allowed_root(folder) is None:
+            raise PermissionError("The watched folder is no longer inside an allowed directory")
+        return folder
+
     def _scan(self, previous: _Snapshot) -> _Snapshot:
         """Scan the watched folder and return {path: mtime}.
 
@@ -121,7 +131,7 @@ class LocalFolderConnector(BaseConnector):
         deleted nothing. So an unreadable watched folder raises OSError, and an unreadable
         subfolder or file keeps its entries from *previous*.
         """
-        root = self.config.get("path", "")
+        root = self._allowed_folder()
         snapshot: _Snapshot = {}
         recursive = self.config.get("recursive", True)
 
@@ -190,8 +200,12 @@ class LocalFolderConnector(BaseConnector):
         return events
 
     def fetch(self, source: DocumentSource) -> bytes:
-        # Asked again: the file may have become a link since the scan.
-        if not _resolves_inside(source.source_id, self.config.get("path", "")):
-            raise PermissionError(f"{source.filename} resolves outside the watched folder")
+        folder = self._allowed_folder()
         with open(source.source_id, "rb") as fh:
+            # Judged after opening: a link can be turned between a check and an open. The
+            # path must resolve inside, and to the very file that is open.
+            real = os.path.realpath(source.source_id)
+            inside = _resolves_inside(real, folder)
+            if not inside or not os.path.samestat(os.fstat(fh.fileno()), os.lstat(real)):
+                raise PermissionError(f"{source.filename} resolves outside the watched folder")
             return fh.read()

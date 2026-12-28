@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src import config as app_config
 from src.connectors.base import DocumentEvent, DocumentSource, EventType
 from src.connectors.local_folder import LocalFolderConnector
 from src.connectors.registry import ConnectorRegistry
@@ -27,6 +28,13 @@ from src.connectors.worker import SyncWorker
 # ---------------------------------------------------------------------------
 
 class TestLocalFolderConnector:
+
+    @pytest.fixture(autouse=True)
+    def _the_test_folder_is_allowed(self, tmp_path):
+        # Its own patcher: a test that calls monkeypatch.undo() keeps the allowed root.
+        with pytest.MonkeyPatch.context() as patch_config:
+            patch_config.setattr(app_config, "CONNECTOR_LOCAL_ROOTS", [str(tmp_path)])
+            yield
 
     def _make(self, path, recursive=True, extensions=None):
         cfg = {"path": path, "recursive": recursive}
@@ -102,7 +110,9 @@ class TestLocalFolderConnector:
         )
 
     @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
-    def test_an_empty_mount_point_left_by_a_lost_volume_deletes_nothing(self, tmp_path):
+    def test_an_empty_mount_point_left_by_a_lost_volume_deletes_nothing(self, tmp_path, monkeypatch):
+        # The stand-in for the lost volume is a link to another filesystem.
+        monkeypatch.setattr(app_config, "CONNECTOR_LOCAL_ROOTS", [str(tmp_path), "/dev/shm"])
         volume, mount = tmp_path / "volume", tmp_path / "mount"
         volume.mkdir()
         (volume / "a.txt").write_text("a")
@@ -122,6 +132,7 @@ class TestLocalFolderConnector:
 
     @pytest.mark.skipif(not os.path.isdir("/dev/shm"), reason="needs a second filesystem")
     def test_a_volume_lost_during_the_scan_deletes_nothing(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(app_config, "CONNECTOR_LOCAL_ROOTS", [str(tmp_path), "/dev/shm"])
         volume, mount = tmp_path / "volume", tmp_path / "mount"
         volume.mkdir()
         (volume / "a.txt").write_text("a")
@@ -167,6 +178,7 @@ class TestLocalFolderConnector:
         f.write_text("hello")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path))
             sources = [e.source for e in c.poll()]
         assert len(sources) == 1
@@ -175,6 +187,7 @@ class TestLocalFolderConnector:
     def test_poll_detects_added_file(self, tmp_path):
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path))
             # Initial poll — no files yet
             events = c.poll()
@@ -191,6 +204,7 @@ class TestLocalFolderConnector:
         f.write_text("v1")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path))
             c.poll()  # establish baseline
             # Modify mtime
@@ -203,6 +217,7 @@ class TestLocalFolderConnector:
         f.write_text("data")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path))
             c.poll()  # establish baseline
             f.unlink()
@@ -213,6 +228,7 @@ class TestLocalFolderConnector:
         (tmp_path / "stable.txt").write_text("data")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path))
             c.poll()
             events = c.poll()
@@ -241,6 +257,7 @@ class TestLocalFolderConnector:
         (tmp_path / "top.txt").write_text("top")
         with patch("src.connectors.local_folder.app_config") as mock_cfg:
             mock_cfg.SUPPORTED_EXTENSIONS = [".txt"]
+            mock_cfg.CONNECTOR_LOCAL_ROOTS = [str(tmp_path)]
             c = self._make(str(tmp_path), recursive=False)
             sources = [e.source for e in c.poll()]
         filenames = [s.filename for s in sources]
