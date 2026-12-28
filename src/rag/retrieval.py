@@ -441,30 +441,20 @@ class Retriever:
 
         logger.debug(f"[RAG] Embedding generated in {time.time() - start_time:.3f}s")
 
-        filtered_results: dict[int, _Candidate] = {}
+        # Where to look: the caller's own workspace, the others the route authorised
+        # (check_additional_workspace_access), and the global tier.
+        filters = {"filename_filter": filename_filter, "source_ids": source_ids}
+        searches: list[dict[str, Any]] = []
         if knowledge_scope != "global":
-            filtered_results = self._run_retrieval_pipeline(
-                query_clean, query_embedding, top_k, use_hybrid_search,
-                filename_filter=filename_filter,
-                source_ids=source_ids,
-                scope=scope,
-            )
-
-            # Cross-workspace: merge results from additional workspaces and re-rank. Each id
-            # was authorised by the route (check_additional_workspace_access) before this.
-            for extra_ws_id in (additional_workspace_ids or []):
-                extra_results = self._run_retrieval_pipeline(
-                    query_clean, query_embedding, top_k, use_hybrid_search,
-                    filename_filter=filename_filter,
-                    source_ids=source_ids, scope=extra_ws_id,
-                )
-                filtered_results.update(extra_results)
-
+            searches += [{"scope": ws, **filters} for ws in (scope, *(additional_workspace_ids or []))]
         if knowledge_scope != "local" and not (filename_filter or source_ids):
-            global_results = self._run_retrieval_pipeline(
-                query_clean, query_embedding, top_k, use_hybrid_search, scope=scope, global_tier=True,
-            )
-            filtered_results.update(global_results)
+            searches.append({"scope": scope, "global_tier": True})
+
+        filtered_results: dict[int, _Candidate] = {}
+        for search in searches:
+            filtered_results.update(self._run_retrieval_pipeline(
+                query_clean, query_embedding, top_k, use_hybrid_search, **search
+            ))
 
         if not filtered_results:
             return []

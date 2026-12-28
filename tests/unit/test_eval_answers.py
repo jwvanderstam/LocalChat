@@ -557,13 +557,9 @@ def test_a_draft_is_json_because_the_review_page_opens_nothing_else(monkeypatch,
     import json
     import types
 
-    from src.rag.processor import doc_processor
-
     corpus = tmp_path / "corpus"
     corpus.mkdir()
-    (corpus / "contract.txt").write_text("x")
-    passage = "The notice period is ninety days. " * 12
-    monkeypatch.setattr(doc_processor, "_load_document_chunks", lambda *a: (True, "", [{"text": passage}]))
+    (corpus / "contract.txt").write_text("The notice period is ninety days. " * 12)
     monkeypatch.setattr(ev, "ask_json", lambda model, prompt: {
         "question": "How long is the notice period?", "answer": "Ninety days.",
         "quote": "notice period is ninety days"})

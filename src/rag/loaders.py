@@ -9,12 +9,9 @@ import base64
 import os
 import re
 from collections.abc import Sequence
-from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-from .. import config
-from ..monitoring import counted, timed
 from ..ollama_client import ollama_client
 from ..utils.file_validation import check_ooxml_bounds
 from ..utils.logging_config import get_logger
@@ -66,25 +63,12 @@ try:
 except ImportError:
     logger.warning("openpyxl not installed - Excel (.xlsx) support disabled")
 
-_pymupdf4llm = None
-PYMUPDF4LLM_AVAILABLE = False
-try:
-    import pymupdf4llm as _pymupdf4llm_lib
-    _pymupdf4llm = _pymupdf4llm_lib
-    PYMUPDF4LLM_AVAILABLE = True
-    logger.debug("pymupdf4llm available for layout-aware PDF extraction")
-except ImportError:
-    logger.debug("pymupdf4llm not available — install for better column-heavy PDF support")
-
 _PDF_NOT_INSTALLED = "pypdf not installed"
 _DOCX_NOT_INSTALLED = "python-docx not installed"
 _PPTX_NOT_INSTALLED = "python-pptx not installed — run: pip install python-pptx"
 _XLSX_NOT_INSTALLED = "openpyxl not installed — run: pip install openpyxl"
 VISION_MODEL_MISSING_ERROR = "No vision model available for image processing. Install a vision-capable model (e.g. llava) via the Models page."
 _DOCX_LOAD_ERROR = "Error loading DOCX: "
-_EXTRACTOR_PYMUPDF4LLM = "pymupdf4llm"
-_EXTRACTOR_PDFPLUMBER = "pdfplumber"
-_EXTRACTOR_PYPDF = "pypdf"
 
 
 def _detect_language(text: str) -> str | None:
@@ -134,16 +118,6 @@ class Loader:
         except ImportError:
             return None
 
-    def _extract_pymupdf4llm_text(self, file_path: str) -> str:
-        """Extract text from a PDF using pymupdf4llm (layout-aware, handles multi-column)."""
-        if _pymupdf4llm is None:
-            raise AssertionError("caller must check PYMUPDF4LLM_AVAILABLE before calling")
-        text: str = _pymupdf4llm.to_markdown(file_path)
-        logger.info(f"pymupdf4llm extraction: {len(text):,} chars")
-        if len(text) < 100:
-            raise ValueError("Insufficient text extracted with pymupdf4llm")
-        return text
-
     def _format_table_rows(self, table: Sequence[Sequence[str | None]]) -> str:
         """Format a pdfplumber table (list of rows) into pipe-delimited text."""
         lines = ""
@@ -172,45 +146,6 @@ class Loader:
         except Exception:
             logger.exception("  Page %s: Error extracting tables", page_num)
             return ""
-
-    def _extract_pdfplumber_text(self, pdfplumber_module: ModuleType, file_path: str) -> str:
-        """Extract full concatenated text from a PDF using pdfplumber."""
-        text = ""
-        with pdfplumber_module.open(file_path) as pdf:
-            num_pages = len(pdf.pages)
-            logger.info(f"PDF has {num_pages} pages (using pdfplumber)")
-            for page_num, page in enumerate(pdf.pages, 1):
-                page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
-                else:
-                    logger.warning(f"  Page {page_num}: no text extracted")
-                text += self._extract_pdfplumber_table_text(page, page_num)
-        logger.info(f"pdfplumber extraction: {len(text):,} chars from {num_pages} pages")
-        if len(text) < 100:
-            raise ValueError("Insufficient text extracted with pdfplumber")
-        return text
-
-    def _extract_pypdf2_text(self, file_path: str) -> str:
-        """Extract full concatenated text from a PDF using pypdf."""
-        if _pypdf is None:
-            raise AssertionError("caller must check PDF_AVAILABLE before calling")
-        text = ""
-        with open(file_path, 'rb') as f:
-            pdf_reader = _pypdf.PdfReader(f)
-            num_pages = len(pdf_reader.pages)
-            logger.info(f"PDF has {num_pages} pages (using pypdf)")
-            for page_num, page in enumerate(pdf_reader.pages, 1):
-                try:
-                    page_text = page.extract_text()
-                    if page_text:
-                        text += page_text + "\n"
-                    else:
-                        logger.warning(f"  Page {page_num}: no text extracted")
-                except Exception:
-                    logger.exception("  Page %s: Error extracting text", page_num)
-        logger.info(f"pypdf extraction complete: {len(text):,} characters")
-        return text
 
     def _load_pages_pdfplumber(self, pdfplumber_module: ModuleType, file_path: str) -> list[dict[str, Any]]:
         """Load per-page data with metadata using pdfplumber."""
@@ -249,74 +184,7 @@ class Loader:
                     })
         return pages_data
 
-    def _try_pymupdf4llm(self, loader_pref: str, file_path: str) -> str:
-        """Attempt pymupdf4llm extraction; return empty string on failure."""
-        try:
-            return self._extract_pymupdf4llm_text(file_path)
-        except Exception as mupdf_error:  # noqa: BLE001 — third-party PDF extractor — falls through to the next one in the chain
-            logger.warning(f"{_EXTRACTOR_PYMUPDF4LLM} extraction failed: {mupdf_error}, trying next extractor")
-            if loader_pref == 'pymupdf4llm':
-                logger.warning("PDF_LOADER=pymupdf4llm but extraction failed — no fallback configured")
-            return ""
-
-    def _select_pdf_text(self, loader_pref: str, file_path: str) -> tuple[str, str]:
-        """Try extractors in preference order; return (text, method_used)."""
-        text = ""
-        method = "unknown"
-
-        if loader_pref in ('auto', 'pymupdf4llm') and PYMUPDF4LLM_AVAILABLE:
-            text = self._try_pymupdf4llm(loader_pref, file_path)
-            if text:
-                method = _EXTRACTOR_PYMUPDF4LLM
-
-        if not text and loader_pref in ('auto', 'pdfplumber'):
-            pdfplumber = self._try_pdfplumber_import()
-            if pdfplumber is not None:
-                try:
-                    text = self._extract_pdfplumber_text(pdfplumber, file_path)
-                    method = _EXTRACTOR_PDFPLUMBER
-                except Exception as plumber_error:  # noqa: BLE001 — same; falls through to pypdf
-                    logger.warning(f"{_EXTRACTOR_PDFPLUMBER} extraction failed: {plumber_error}, falling back to {_EXTRACTOR_PYPDF}")
-
-        if not text and loader_pref in ('auto', 'pypdf', 'pymupdf4llm', 'pdfplumber'):
-            text = self._extract_pypdf2_text(file_path)
-            method = _EXTRACTOR_PYPDF
-
-        return text, method
-
-    def load_pdf_file(self, file_path: str) -> tuple[bool, str]:
-        """Load a PDF file; tries pymupdf4llm → pdfplumber → pypdf in order."""
-        if not PDF_AVAILABLE:
-            logger.error(_PDF_NOT_INSTALLED)
-            return False, _PDF_NOT_INSTALLED
-
-        try:
-            logger.info(f"Loading PDF file: {file_path}")
-            file_size = os.path.getsize(file_path)
-            logger.debug(f"PDF file size: {file_size:,} bytes")
-
-            loader_pref = config.PDF_LOADER  # "auto" | "pymupdf4llm" | "pdfplumber" | "pypdf"
-            text, extraction_method = self._select_pdf_text(loader_pref, file_path)
-
-            if not text.strip():
-                error_msg = (
-                    f"PDF extraction yielded no text using {extraction_method} "
-                    "(file may be image-based, password-protected, or corrupt)."
-                )
-                logger.error(f"{error_msg} File: {file_path} ({file_size:,} bytes)")
-                return False, error_msg
-
-            if len(text) < 100:
-                logger.warning(f"PDF extraction yielded very little text: {len(text)} characters")
-
-            logger.info(f"PDF extraction successful using {extraction_method}: {len(text):,} characters extracted")
-            return True, text
-
-        except Exception as e:
-            logger.exception("Error loading PDF")
-            return False, str(e)
-
-    def _load_pdf_with_pages(
+    def load_pdf_pages(
         self, file_path: str
     ) -> tuple[bool, list[dict[str, Any]] | str]:
         """
@@ -664,38 +532,3 @@ class Loader:
         except Exception as e:
             logger.exception("Error loading image file")
             return False, str(e)
-
-    @timed('rag.load_document')
-    @counted('rag.document_loads')
-    def load_document(self, file_path: str) -> tuple[bool, str]:
-        """
-        Load a document based on its extension.
-
-        Args:
-            file_path: Path to document file
-
-        Returns:
-            Tuple of (success: bool, content_or_error: str)
-        """
-        ext = Path(file_path).suffix.lower()
-        logger.debug(f"Loading document with extension: {ext}")
-
-        if ext in ('.txt', '.md', '.py', '.js', '.ts'):
-            return self.load_text_file(file_path)
-        elif ext == '.pdf':
-            return self.load_pdf_file(file_path)
-        elif ext == '.docx':
-            return self.load_docx_file(file_path)
-        elif ext == '.pptx':
-            # PPTX returns slide list, not plain text — callers must use load_pptx_file directly
-            return self.load_pptx_file(file_path)  # type: ignore[return-value]
-        elif ext == '.xlsx':
-            return self.load_excel_file(file_path)
-        elif ext == '.eml':
-            return self.load_eml_file(file_path)
-        elif ext in config.SUPPORTED_IMAGE_EXTENSIONS:
-            return self.load_image_file(file_path)
-        else:
-            error_msg = f"Unsupported file type: {ext}"
-            logger.error(error_msg)
-            return False, error_msg

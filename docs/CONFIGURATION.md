@@ -309,7 +309,6 @@ absent unless you set it — which is the answer to "why is this doing nothing?"
 | `RERANKER_MODEL_PATH` | `./models/reranker/latest` (host-run); `/app/data/reranker/latest` (image) | Fine-tuned model directory; falls back to the base cross-encoder. A fine-tune writes its versions beside it |
 | `FEEDBACK_FINETUNE_MIN_PAIRS` | `50` | Feedback pairs required before a fine-tune run starts |
 | `EMBEDDING_CONCURRENT_BATCHES` | `2` | Parallel embedding batches during ingest |
-| `PDF_LOADER` | `auto` | PDF extraction backend |
 | `REINGEST_MAX_AGE_HOURS` | `168` | Age at which a document is re-ingested (7 days) |
 
 ### Security and identity

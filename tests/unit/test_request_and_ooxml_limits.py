@@ -125,9 +125,9 @@ class TestTheOfficeFileBounds:
     ])
     def test_every_loader_refuses_before_opening(self, tmp_path, loader, name):
         """Connectors ingest without the upload check, so the loaders hold the line too."""
-        from src.rag.processor import DocumentProcessor
+        from src.rag.loaders import Loader
 
         path = _ooxml(tmp_path, name, {"part.xml": b"\0" * (4 * 1024 * 1024)})
-        ok, message = getattr(DocumentProcessor(), loader)(path)
+        ok, message = getattr(Loader(), loader)(path)
         assert (ok, message) == (
             False, "File has a part compressed more than 200x, which ordinary documents never are")

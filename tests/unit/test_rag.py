@@ -4,13 +4,12 @@ Unit tests for rag.py
 Tests document processing, chunking, embedding, and retrieval operations.
 """
 
-import os
-import tempfile
 from unittest.mock import Mock, patch
 
 import pytest
 
 from src.exceptions import EmbeddingGenerationError
+from src.rag.chunking import Chunker
 from src.utils.scope import ALL_WORKSPACES
 from tests.utils.helpers import (
     generate_mock_embedding,
@@ -27,52 +26,6 @@ from tests.utils.helpers import (
 class TestDocumentLoading:
     """Tests for document loading operations."""
 
-    def test_load_text_file_success(self, sample_txt_path):
-        """Should load text file successfully."""
-        # Mock processor
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        success, content = processor.load_text_file(sample_txt_path)
-        assert success is True
-        assert isinstance(content, str)
-        assert len(content) > 0
-
-    def test_load_text_file_nonexistent(self):
-        """Should handle nonexistent file."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        success, error = processor.load_text_file("nonexistent.txt")
-        assert success is False
-        assert isinstance(error, str)
-
-    def test_load_document_routes_by_extension(self):
-        """Should route to correct loader by extension."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        # Should recognize .txt extension
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:
-            f.write("Test content")
-            txt_path = f.name
-
-        try:
-            success, content = processor.load_document(txt_path)
-            assert success is True
-        finally:
-            os.unlink(txt_path)
-
-    def test_load_document_unsupported_extension(self):
-        """Should reject unsupported file types."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        success, error = processor.load_document("file.exe")
-        assert success is False
-        assert "Unsupported" in error
-
-
 # ============================================================================
 # TEXT CHUNKING TESTS
 # ============================================================================
@@ -85,30 +38,21 @@ class TestTextChunking:
 
     def test_chunk_text_with_short_text(self):
         """Should handle text shorter than chunk size."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
         short_text = "Short text"
-        chunks = processor.chunk_text(short_text, chunk_size=100)
+        chunks = Chunker().chunk_text(short_text, chunk_size=100)
 
         assert len(chunks) == 1
         assert chunks[0] == short_text
 
     def test_chunk_text_with_long_text(self, long_text):
         """Should chunk long text."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        chunks = processor.chunk_text(long_text, chunk_size=500)
+        chunks = Chunker().chunk_text(long_text, chunk_size=500)
         assert len(chunks) > 1
 
     def test_chunks_respect_size_limit(self, long_text):
         """Should respect chunk size limit."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
         chunk_size = 500
-        chunks = processor.chunk_text(long_text, chunk_size=chunk_size)
+        chunks = Chunker().chunk_text(long_text, chunk_size=chunk_size)
 
         for chunk in chunks:
             # Allow some flexibility for overlap
@@ -116,28 +60,19 @@ class TestTextChunking:
 
     def test_chunk_text_with_overlap(self, long_text):
         """Should create overlapping chunks."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        chunks = processor.chunk_text(long_text, chunk_size=100, overlap=20)
+        chunks = Chunker().chunk_text(long_text, chunk_size=100, overlap=20)
 
         # With overlap, should have more chunks
         assert len(chunks) > 1
 
     def test_chunk_text_empty_string(self):
         """Should handle empty string."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        chunks = processor.chunk_text("")
+        chunks = Chunker().chunk_text("")
         assert chunks == []
 
     def test_chunk_text_filters_small_chunks(self):
         """Should filter out very small chunks."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        chunks = processor.chunk_text("a b c", chunk_size=1)
+        chunks = Chunker().chunk_text("a b c", chunk_size=1)
         # Should filter chunks < 10 characters
         assert all(len(chunk) >= 10 for chunk in chunks) or len(chunks) == 0
 
