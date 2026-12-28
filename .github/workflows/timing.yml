@@ -1,0 +1,28 @@
+# Temporary: times the README on a clean runner. Removed before any pull request.
+name: Timing run
+on:
+  push:
+    branches: [claude/project-thread-m8dzkp]
+    paths: [.github/timing/**, .github/workflows/timing.yml]
+permissions:
+  contents: read
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen2.5:14b", "llama3.2"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Prepare the runner (not timed)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          python3 -m venv /tmp/pw
+          /tmp/pw/bin/pip install -q "$(grep '^playwright==' requirements-dev.txt)"
+          /tmp/pw/bin/playwright install --with-deps chromium >/dev/null
+          mkdir /tmp/clean
+      - name: Follow the README
+        run: bash .github/timing/run.sh "${{ matrix.model }}"
