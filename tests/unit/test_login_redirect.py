@@ -23,6 +23,8 @@ def test_a_local_page_is_returned_to():
 
 @pytest.mark.parametrize("elsewhere", [
     "//other.example",
+    "/\\other.example",
+    "/\t/other.example",
     "https://other.example/",
     "javascript:alert(1)",
     "//",

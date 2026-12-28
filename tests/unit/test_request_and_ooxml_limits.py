@@ -133,8 +133,24 @@ class TestTheOfficeFileBounds:
             False, "File has a part compressed more than 200x, which ordinary documents never are")
 
 
+def _understated(path, method=zipfile.ZIP_DEFLATED) -> str:
+    """A .docx whose one part claims 1,000 bytes and unpacks to 4 MB."""
+    with zipfile.ZipFile(path, "w", method) as archive:
+        archive.writestr("word/document.xml", b"\0" * (4 * 1024 * 1024))
+    data = bytearray(path.read_bytes())
+    central = data.rfind(b"PK\x01\x02")
+    data[central + 24:central + 28] = (1000).to_bytes(4, "little")
+    path.write_bytes(bytes(data))
+    return str(path)
+
+
 @pytest.mark.unit
-class TestAPartIsUnpackedInPieces:
+class TestADeclaredSizeIsNotBelieved:
+    def test_a_part_larger_than_it_declares_is_refused(self, tmp_path):
+        ok, reason = check_ooxml_bounds(_understated(tmp_path / "a.docx"))
+        assert not ok
+        assert "larger than it declares" in reason
+
     def test_a_method_that_cannot_be_unpacked_in_bounded_pieces_is_refused(self, tmp_path):
         path = tmp_path / "a.docx"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_BZIP2) as archive:
