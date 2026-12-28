@@ -28,7 +28,7 @@ already trust.
 
 ## Quick start
 
-You need Docker with Compose. A GPU helps but is not required.
+You need Docker with Compose. A GPU is not required.
 
 ```bash
 git clone https://github.com/jwvanderstam/LocalChat
@@ -49,6 +49,9 @@ print('ENCRYPTION_KEY=' + Fernet.generate_key().decode())
 ```
 
 Replace those six lines in `.env` with the output. You sign in with `ADMIN_PASSWORD`.
+
+With an NVIDIA card and its Container Toolkit, also uncomment the two `COMPOSE_FILE` lines at
+the top of `.env`. Without them the models run on the CPU.
 
 Start it with the prebuilt image (public, signed, `linux/amd64`):
 

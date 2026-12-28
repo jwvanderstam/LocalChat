@@ -3,20 +3,14 @@
 #   docker compose -f docker-compose.yml -f docker-compose.nginx.yml \
 #                  -f docker-compose.ci.yml up -d
 #
-# This file exists because a GitHub-hosted runner cannot provide three things the
-# shipped stack asks for. It replaces those three and NOTHING else — the point of
+# This file exists because a GitHub-hosted runner cannot provide two things the
+# shipped stack asks for. It replaces those two and NOTHING else — the point of
 # the job is to attack the configuration as shipped, and an overlay that rewrote
 # the thing under test would prove something else.
 # `tests/unit/test_ci_overlay_is_narrow.py` is what holds that line; it fails if
 # this file grows a key beyond the ones below.
 #
-#   1. The NVIDIA device reservations on `app` and `ollama`. Compose enforces
-#      `reservations.devices` when it STARTS a container, not when it validates
-#      the file, so on a host without the nvidia runtime both services die with
-#      `could not select device driver "nvidia" with capabilities: [[gpu]]` and
-#      the stack never comes up. `docker compose config` looks perfectly fine.
-#
-#   2. The Ollama image. It is 9.7 GB on top of an app image around 10 GB, and a
+#   1. The Ollama image. It is 9.7 GB on top of an app image around 10 GB, and a
 #      runner has roughly 14 GB of free disk — `docker-smoke` already builds the
 #      app image close to that ceiling. Nothing this job asserts involves Ollama:
 #      `app` only declares `condition: service_started` against it, and
@@ -24,7 +18,7 @@
 #      why `docker-smoke` already boots healthy with no Ollama behind its
 #      OLLAMA_BASE_URL.
 #
-#   3. Port 443 on every address. Some hosted runners start with GitHub's own
+#   2. Port 443 on every address. Some hosted runners start with GitHub's own
 #      `outbound-proxy` on 127.0.0.2:443, and any listener on a port makes a bind
 #      of 0.0.0.0 on it fail: `address already in use`, on some runs and not others
 #      (actions/runner-images#15496). nginx publishes the same ports on 127.0.0.1,
@@ -34,22 +28,12 @@
 # job actually probes.
 
 services:
-  app:
-    deploy:
-      resources:
-        reservations:
-          devices: !reset []
-
   ollama:
     image: alpine:3.22
     command: ["sleep", "infinity"]
     # The shipped check runs the `ollama` binary, which this stub does not carry.
     healthcheck:
       disable: true
-    deploy:
-      resources:
-        reservations:
-          devices: !reset []
 
   nginx:
     ports: !override
