@@ -99,14 +99,10 @@ def source_text(path: Path) -> str:
     nothing would otherwise ingest as zero chunks and quietly drag the score
     down, which is the failure the proof guard exists to make loud.
     """
-    from src.rag.processor import doc_processor
+    from src.rag.doc_type import load_chunks
 
-    ok, err, chunks, raw, _type, _version = doc_processor._load_document_chunks(  # noqa: SLF001
-        str(path), path.name, path.suffix.lower(), None
-    )
-    if not ok or chunks is None:
-        raise ValueError(err)
-    return raw or "\n".join(c["text"] for c in chunks)
+    document = load_chunks(str(path))
+    return document.text or "\n".join(c["text"] for c in document.chunks)
 
 
 def verify_premises(cases: list[Case], corpus: Path) -> list[str]:

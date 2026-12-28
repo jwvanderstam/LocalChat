@@ -168,6 +168,12 @@ boot still uses `PG_USER`. What the entry recorded while it was open:
 - **Until then**: they are off by default, reachable only on the internal network, and read
   through the same workspace scope as the application (item 10).
 
+### 5. `onnxruntime` crashes on the hardened base — resolved 2026-12-28
+
+**Resolved by removing the package** (#629). It came along with a PDF extractor that no upload
+ever reached. The [entry while it was open](https://github.com/jwvanderstam/LocalChat/blob/4eea7c841c3e28e7f8aa3ab662ae792f3a137f1d/SECURITY.md)
+names release 1.29.0 and why its cause was never found.
+
 ## Corrections
 
 ### Item 3: revocation

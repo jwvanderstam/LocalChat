@@ -44,7 +44,7 @@
   "annotations": {
     "list": []
   },
-  "description": "LocalChat RAG application \u2014 requests, latency, cache, retrieval, connector sync",
+  "description": "LocalChat RAG application \u2014 requests, latency, retrieval, connector sync",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,

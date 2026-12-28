@@ -515,7 +515,7 @@ def select_for_rejudge(
 
 def cmd_draft(args: argparse.Namespace) -> None:
     from src import config
-    from src.rag.processor import doc_processor
+    from src.rag.doc_type import CannotIngest, load_chunks
 
     refuse_inside_repo(args.out)
     rng = random.Random(args.seed)
@@ -525,13 +525,14 @@ def cmd_draft(args: argparse.Namespace) -> None:
     )
     passages: list[tuple[Path, str]] = []
     for path in files:
-        ok, _, chunks, *_ = doc_processor._load_document_chunks(
-            str(path), path.name, path.suffix.lower(), None
-        )
+        try:
+            chunks = load_chunks(str(path)).chunks
+        except CannotIngest:
+            continue
         usable = [
-            c["text"] for c in (chunks or [])
+            c["text"] for c in chunks
             if 300 <= len(c["text"]) <= 2500 and not looks_unusable(c["text"])
-        ] if ok else []
+        ]
         rng.shuffle(usable)
         passages.extend((path, text) for text in usable[: args.per_file])
     rng.shuffle(passages)

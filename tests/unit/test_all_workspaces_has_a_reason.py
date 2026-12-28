@@ -64,7 +64,7 @@ REASONS: dict[str, str] = {
     "src/db/conversations.py:ConversationsRepository.create": _NO_WORKSPACE_YET,
     "src/db/conversations.py:ConversationsRepository.create_with_message": _NO_WORKSPACE_YET,
     "src/db/memories.py:MemoriesRepository.insert": _NO_WORKSPACE_YET,
-    "src/rag/processor.py:DocumentProcessor.ingest_document": _NO_WORKSPACE_YET,
+    "src/rag/processor.py:DocumentProcessor._store": _NO_WORKSPACE_YET,
     "src/db/documents.py:DocumentsRepository.exists":
         "with no workspace it matches only documents without one (IS NOT DISTINCT FROM)",
     "src/memory/extractor.py:MemoryExtractor._try_persist_memory_item":

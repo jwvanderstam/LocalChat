@@ -28,10 +28,14 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   stays on by default and keeps the counters of the rate limits. `.env.example` no longer carries
   `REDIS_ENABLED=False`, which started the container and left it unused. **Upgrading:** that line
   still means off in an existing `.env`; delete it to let the app use Redis.
-- **A Redis password may hold any character.** One with `/`, `?`, `#` or `%` broke the address.
+- **A Redis password may hold `/`, `?`, `#` and `%`.** They broke the address.
 
 ### Removed
 
+- **`PDF_LOADER` and the extractor it was meant to choose.** The setting never did anything: every
+  uploaded PDF went through `pdfplumber`, page by page, and still does. `pymupdf` and
+  `onnxruntime` leave the image with it, and five packages they brought. Remove the line from
+  your `.env`; one left behind is ignored.
 - **The two caches that kept nothing.** An embedding cache and a query cache were created at the
   start and never read or written. Gone with them are their cards on the Settings page and `cache`
   in the replies of `/api/status`, `/api/health` and `/api/settings/stats`.

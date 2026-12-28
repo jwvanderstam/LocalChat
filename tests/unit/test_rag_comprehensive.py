@@ -14,6 +14,8 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from src.exceptions import EmbeddingGenerationError
+from src.rag.chunking import Chunker
+from src.rag.loaders import Loader
 from src.utils.scope import ALL_WORKSPACES
 
 # Mark all tests
@@ -118,43 +120,25 @@ def mock_ollama():
 class TestDocumentLoading:
     """Test document loading functionality."""
 
-    def test_load_text_file_success(self, doc_processor, temp_file):
+    def test_load_text_file_success(self, temp_file):
         """Should successfully load text file."""
-        success, content = doc_processor.load_text_file(temp_file)
+        success, content = Loader().load_text_file(temp_file)
 
         assert success is True
         assert "Test content" in content
         assert len(content) > 0
 
-    def test_load_text_file_not_found(self, doc_processor):
+    def test_load_text_file_not_found(self):
         """Should handle missing file."""
-        success, error = doc_processor.load_text_file("nonexistent.txt")
+        success, error = Loader().load_text_file("nonexistent.txt")
 
         assert success is False
         assert "error" in error.lower() or "no such file" in error.lower()
 
     @patch('src.rag.loaders.PDF_AVAILABLE', True)
     @patch('src.rag.loaders._pypdf')
-    def test_load_pdf_file_success(self, mock_pypdf2, doc_processor, temp_file):
-        """Should successfully load PDF file."""
-        # Mock PDF reader
-        mock_page = Mock()
-        mock_page.extract_text.return_value = "PDF content here"
-
-        mock_reader = Mock()
-        mock_reader.pages = [mock_page, mock_page]
-
-        mock_pypdf2.PdfReader.return_value = mock_reader
-
-        success, content = doc_processor.load_pdf_file(temp_file)
-
-        assert success is True
-        assert "PDF content" in content
-
-    @patch('src.rag.loaders.PDF_AVAILABLE', True)
-    @patch('src.rag.loaders._pypdf')
-    def test_load_pdf_with_pages_falls_back_to_pypdf_when_no_pdfplumber(self, mock_pypdf2, doc_processor, temp_file):
-        """When pdfplumber isn't installed, _load_pdf_with_pages must fall back to
+    def test_load_pdf_with_pages_falls_back_to_pypdf_when_no_pdfplumber(self, mock_pypdf2, temp_file):
+        """When pdfplumber isn't installed, load_pdf_pages must fall back to
         pypdf's page-by-page extraction (_load_pages_pypdf2)."""
         mock_page = Mock()
         mock_page.extract_text.return_value = "Page content"
@@ -162,8 +146,8 @@ class TestDocumentLoading:
         mock_reader.pages = [mock_page]
         mock_pypdf2.PdfReader.return_value = mock_reader
 
-        with patch.object(doc_processor.loader, '_try_pdfplumber_import', return_value=None):
-            success, pages = doc_processor._load_pdf_with_pages(temp_file)
+        with patch.object(Loader, '_try_pdfplumber_import', return_value=None):
+            success, pages = Loader().load_pdf_pages(temp_file)
 
         assert success is True
         assert len(pages) == 1
@@ -171,7 +155,7 @@ class TestDocumentLoading:
 
     @patch('src.rag.loaders.PPTX_AVAILABLE', True)
     @patch('src.rag.loaders.Presentation')
-    def test_load_pptx_file_success(self, mock_presentation_cls, doc_processor, temp_file):
+    def test_load_pptx_file_success(self, mock_presentation_cls, temp_file):
         """Should successfully load a PPTX file's slide text."""
         mock_prs = Mock()
         mock_prs.slides = [Mock()]
@@ -180,26 +164,26 @@ class TestDocumentLoading:
         # temp_file is not a zip; the bounds check (S5) is tested on real archives in
         # test_request_and_ooxml_limits.py, and this test is about slide extraction.
         with (
-            patch.object(doc_processor.loader, '_process_pptx_slide', return_value=(["Slide text"], "Title")),
+            patch.object(Loader, '_process_pptx_slide', return_value=(["Slide text"], "Title")),
             patch('src.rag.loaders.check_ooxml_bounds', return_value=(True, '')),
         ):
-            success, slides = doc_processor.load_pptx_file(temp_file)
+            success, slides = Loader().load_pptx_file(temp_file)
 
         assert success is True
         assert slides[0]['text'] == "Slide text"
         assert slides[0]['title'] == "Title"
 
     @patch('src.rag.loaders.PDF_AVAILABLE', False)
-    def test_load_pdf_file_unavailable(self, doc_processor):
+    def test_load_pdf_file_unavailable(self):
         """Should handle PDF library not available."""
-        success, error = doc_processor.load_pdf_file("test.pdf")
+        success, error = Loader().load_pdf_pages("test.pdf")
 
         assert success is False
         assert "not installed" in error.lower()
 
     @patch('src.rag.loaders.DOCX_AVAILABLE', True)
     @patch('src.rag.loaders.Document')
-    def test_load_docx_file_success(self, mock_docx, doc_processor, temp_file):
+    def test_load_docx_file_success(self, mock_docx, temp_file):
         """Should successfully load DOCX file."""
         # Mock DOCX document
         mock_para1 = Mock()
@@ -220,23 +204,23 @@ class TestDocumentLoading:
             patch('os.path.getsize', return_value=1000),
             patch('src.rag.loaders.check_ooxml_bounds', return_value=(True, '')),
         ):
-            success, content = doc_processor.load_docx_file(temp_file)
+            success, content = Loader().load_docx_file(temp_file)
 
         assert success is True
         assert "Paragraph 1" in content
         assert "Paragraph 2" in content
 
     @patch('src.rag.loaders.DOCX_AVAILABLE', False)
-    def test_load_docx_file_unavailable(self, doc_processor):
+    def test_load_docx_file_unavailable(self):
         """Should handle DOCX library not available."""
-        success, error = doc_processor.load_docx_file("test.docx")
+        success, error = Loader().load_docx_file("test.docx")
 
         assert success is False
         assert "not installed" in error.lower()
 
     @patch('src.rag.loaders.DOCX_AVAILABLE', True)
     @patch('src.rag.loaders.Document', None)
-    def test_load_docx_refuses_when_the_class_is_missing(self, doc_processor):
+    def test_load_docx_refuses_when_the_class_is_missing(self):
         """The other half of `not DOCX_AVAILABLE or Document is None`.
 
         The flag and the class are set by the same import, so they normally agree —
@@ -244,7 +228,7 @@ class TestDocumentLoading:
         that sat inside a broad `except` (S5779). Without this case the added
         condition would never be exercised.
         """
-        success, error = doc_processor.load_docx_file("test.docx")
+        success, error = Loader().load_docx_file("test.docx")
 
         assert success is False
         assert "not installed" in error.lower()
@@ -258,76 +242,76 @@ class TestDocumentLoading:
 class TestTextChunking:
     """Test text chunking functionality."""
 
-    def test_chunk_text_basic(self, doc_processor, sample_text):
+    def test_chunk_text_basic(self, sample_text):
         """Should chunk text into reasonable sizes."""
-        chunks = doc_processor.chunk_text(sample_text, chunk_size=100, overlap=20)
+        chunks = Chunker().chunk_text(sample_text, chunk_size=100, overlap=20)
 
         assert len(chunks) > 0
         assert all(isinstance(chunk, str) for chunk in chunks)
         assert all(len(chunk) > 0 for chunk in chunks)
 
-    def test_chunk_text_respects_size(self, doc_processor):
+    def test_chunk_text_respects_size(self):
         """Should respect chunk size limits."""
         text = "word " * 200  # 1000 characters
         chunk_size = 50
 
-        chunks = doc_processor.chunk_text(text, chunk_size=chunk_size, overlap=10)
+        chunks = Chunker().chunk_text(text, chunk_size=chunk_size, overlap=10)
 
         # Most chunks should be near chunk_size (allowing some variance for word boundaries)
         for chunk in chunks[:-1]:  # Exclude last chunk which may be smaller
             assert len(chunk) <= chunk_size * 1.5  # Allow some flexibility
 
-    def test_chunk_text_with_overlap(self, doc_processor):
+    def test_chunk_text_with_overlap(self):
         """A chunk starts with the end of the one before it."""
         text = " ".join(f"word{i}" for i in range(40))
-        first, second, *_ = doc_processor.chunk_text(text, chunk_size=60, overlap=20)
+        first, second, *_ = Chunker().chunk_text(text, chunk_size=60, overlap=20)
         assert any(second.startswith(first[-n:]) for n in range(10, 21))
 
-    def test_chunk_text_empty_input(self, doc_processor):
+    def test_chunk_text_empty_input(self):
         """Should handle empty text."""
-        chunks = doc_processor.chunk_text("")
+        chunks = Chunker().chunk_text("")
 
         assert chunks == []
 
-    def test_chunk_text_single_word(self, doc_processor):
+    def test_chunk_text_single_word(self):
         """Should handle single word."""
-        chunks = doc_processor.chunk_text("word")
+        chunks = Chunker().chunk_text("word")
 
         assert len(chunks) == 1
         assert chunks[0] == "word"
 
-    def test_chunk_text_preserves_sentences(self, doc_processor):
+    def test_chunk_text_preserves_sentences(self):
         """Should try to keep sentences together."""
         text = "First sentence. Second sentence. Third sentence."
 
-        chunks = doc_processor.chunk_text(text, chunk_size=50, overlap=5)
+        chunks = Chunker().chunk_text(text, chunk_size=50, overlap=5)
 
         # Should create chunks, trying to respect sentence boundaries
         assert len(chunks) > 0
         assert all(chunk.strip() for chunk in chunks)
 
-    def test_chunk_text_respects_separators(self, doc_processor):
+    def test_chunk_text_respects_separators(self):
         """Should use paragraph breaks as primary separator."""
         text = "Paragraph 1\n\nParagraph 2\n\nParagraph 3"
 
-        chunks = doc_processor.chunk_text(text, chunk_size=100, overlap=10)
+        chunks = Chunker().chunk_text(text, chunk_size=100, overlap=10)
 
         # Should split on paragraph breaks first
         assert len(chunks) >= 1
 
-    def test_chunk_text_large_document(self, doc_processor):
+    def test_chunk_text_large_document(self):
         """Should handle large documents efficiently."""
         text = "word " * 10000  # 50,000 characters
 
-        chunks = doc_processor.chunk_text(text, chunk_size=500, overlap=50)
+        chunks = Chunker().chunk_text(text, chunk_size=500, overlap=50)
 
         assert len(chunks) > 10  # Should create many chunks
         assert all(len(chunk) <= 1000 for chunk in chunks)  # Reasonable max
 
-    def test_chunk_text_with_tables(self, doc_processor):
+    def test_chunk_text_with_tables(self):
         """A table that fits is kept in one chunk."""
         table = "[Table 1 on page 1]\nHeader1 | Header2 | Header3\nValue1 | Value2 | Value3\nValue4 | Value5 | Value6"
-        chunks = doc_processor.chunk_text(f"{table}\n\nThis is regular text after the table.", chunk_size=200, overlap=20)
+        chunks = Chunker().chunk_text(f"{table}\n\nThis is regular text after the table.", chunk_size=200, overlap=20)
         assert any("Header1" in chunk and "Value6" in chunk for chunk in chunks)
 
 
