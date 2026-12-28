@@ -23,7 +23,13 @@ from pathlib import Path
 
 from .. import config as app_config
 from ..utils.logging_config import get_logger
-from .base import BaseConnector, DocumentEvent, DocumentSource, EventType
+from .base import (
+    MAX_FILE_BYTES,
+    BaseConnector,
+    DocumentEvent,
+    DocumentSource,
+    EventType,
+)
 
 logger = get_logger(__name__)
 
@@ -208,4 +214,5 @@ class LocalFolderConnector(BaseConnector):
             inside = _resolves_inside(real, folder)
             if not inside or not os.path.samestat(os.fstat(fh.fileno()), os.lstat(real)):
                 raise PermissionError(f"{source.filename} resolves outside the watched folder")
-            return fh.read()
+            # One byte past the limit is enough for the worker to refuse the file.
+            return fh.read(MAX_FILE_BYTES + 1)

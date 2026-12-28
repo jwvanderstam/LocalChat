@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hmac
-import threading
+import queue
 from collections.abc import Callable
 from typing import Annotated, Any
 
@@ -138,18 +138,14 @@ def trigger_sync(connector_id: UuidId, request: Request, connectors: Connectors)
     # one is.
     if connectors.get(connector_id, get_scope(request)) is None:
         raise ServiceError(404, _NOT_FOUND)
-    connector_instance = request.app.state.connector_registry.get(connector_id)
-    if connector_instance is None:
+    if request.app.state.connector_registry.get(connector_id) is None:
         raise ServiceError(404, "Connector not found or not loaded")
 
     sync_worker = getattr(request.app.state, "sync_worker", None)
     if sync_worker is None:
         raise ServiceError(503, "Sync worker not running")
 
-    def _run() -> None:
-        sync_worker._sync_one(connector_instance)
-
-    threading.Thread(target=_run, daemon=True, name=f"manual-sync-{connector_id[:8]}").start()
+    sync_worker.request_sync(connector_id)
     return {"success": True, "message": "Sync triggered"}
 
 
@@ -202,7 +198,10 @@ async def receive_webhook(connector_id: UuidId, request: Request, connectors: Co
         raise ServiceError(503, "Connector not active")
 
     body = await read_body(request, WebhookEventRequest)
-    errors = instance.push_event(body.model_dump(exclude_none=True))
+    try:
+        errors = instance.push_event(body.model_dump(exclude_none=True))
+    except queue.Full:
+        raise ServiceError(503, "Too many deliveries are waiting; send this one again later") from None
     if errors:
         raise ServiceError(400, "; ".join(errors))
 

@@ -19,6 +19,15 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Tighter checks** on outbound fetches, Office uploads, links inside watched folders and the
   page you return to after signing in. Links that leave a watched folder are now skipped, also
   those into another allowed root; documents imported through one earlier stay in the workspace.
+- **PDF files are read with `pypdf` alone.** `pdfplumber` could use gigabytes of memory on a
+  small crafted file. Table rows still reach the text on one line each, but no longer with `|`
+  between the columns, and words sometimes run together. Documents imported earlier are unchanged.
+- **Limits on size and time.** A document of more than 10,000 chunks is refused, as is an upload
+  request of more than ten times `MAX_CONTENT_LENGTH`. A webhook connector holds at most 1,000
+  waiting events and answers 503 past that; the `metadata` field of a delivery is now ignored.
+  A fetch that has not delivered its body within a minute is given up.
+- **A manual connector sync** is run by the background worker within a few seconds, so two syncs
+  never run at once.
 
 ### Added
 
@@ -45,7 +54,7 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 ### Removed
 
 - **`PDF_LOADER` and the extractor it was meant to choose.** The setting never did anything: every
-  uploaded PDF went through `pdfplumber`, page by page, and still does. `pymupdf` and
+  uploaded PDF went through `pdfplumber`, page by page. `pymupdf` and
   `onnxruntime` leave the image with it, and five packages they brought. Remove the line from
   your `.env`; one left behind is ignored.
 - **The two caches that kept nothing.** An embedding cache and a query cache were created at the

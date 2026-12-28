@@ -213,6 +213,15 @@ exactly like one that is still true.
   repair is one SQL update.
 - **Re-review trigger**: any change to how administrators are deactivated or retired.
 
+### 16. A fetch's time limit covers the body only
+
+- **What**: `safe_fetch` gives a response body one minute. The wait for the response headers is
+  bounded only per read, so a server that sends them very slowly can hold the connector worker,
+  and with it every connector's sync. It needs a webhook's secret.
+- **Why accepted**: bounding the headers means running every fetch in a thread that cannot be
+  stopped, or replacing the HTTP client's connection. No data is exposed and a restart clears it.
+- **Re-review trigger**: webhook secrets are given to people the operator does not trust.
+
 ## Supply chain
 
 - Base images are **digest-pinned** (`dhi.io/python:3.12` and `:3.12-dev`). A bare tag

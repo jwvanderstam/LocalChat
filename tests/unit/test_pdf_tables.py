@@ -18,8 +18,7 @@ TABLE_ROWS = [
 
 @pytest.fixture
 def pdf_with_a_table(tmp_path) -> Path:
-    """A one-page PDF whose table is drawn with ruling lines, which is what the
-    table detectors look for."""
+    """A one-page PDF with a ruled table."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
@@ -47,8 +46,7 @@ class TestTableContentSurvivesExtraction:
 
 @pytest.mark.unit
 class TestFormatTableRows:
-    """The pdfplumber arm's formatter. A pure function over rows — the thing the
-    old tests were reaching for through three layers of mock."""
+    """How slide and spreadsheet tables are written out."""
 
     def test_cells_are_joined_with_pipes_and_rows_with_newlines(self):
         formatted = Loader()._format_table_rows(TABLE_ROWS)

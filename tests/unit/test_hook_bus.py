@@ -198,7 +198,7 @@ class TestDocumentIngestedIsEmitted:
         }])
 
     def test_a_replaced_document_is_announced_as_replaced_under_its_own_id(self, tmp_path):
-        processor = _processor(existing={"id": 9, "content_hash": "old"})
+        processor = _processor(existing={"id": 9, "content_hash": "old", "source_id": "src-1"})
         (ok, _, doc_id), seen = _ingest(processor, tmp_path / "report.txt")
         assert (ok, doc_id, [(e["document_id"], e["replaced"]) for e in seen]) == (True, 9, [(9, True)])
 

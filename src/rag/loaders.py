@@ -9,16 +9,15 @@ import base64
 import os
 import re
 from collections.abc import Sequence
-from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
+from .. import config
 from ..ollama_client import ollama_client
 from ..utils.file_validation import check_ooxml_bounds
 from ..utils.logging_config import get_logger
 
 if TYPE_CHECKING:
     from docx.document import Document as DocxFile
-    from pdfplumber.page import Page
 
 logger = get_logger(__name__)
 
@@ -87,7 +86,7 @@ class Loader:
     """
     Loads a document into text, pages or slides.
 
-    Supports text, PDF (with table extraction), DOCX, and image files.
+    Supports text, PDF, DOCX, and image files.
     """
 
     def load_text_file(self, file_path: str) -> tuple[bool, str]:
@@ -110,16 +109,8 @@ class Loader:
             logger.exception("Error loading text file")
             return False, str(e)
 
-    def _try_pdfplumber_import(self) -> ModuleType | None:
-        """Try to import pdfplumber, return module or None."""
-        try:
-            import pdfplumber as pdf_lib
-            return pdf_lib
-        except ImportError:
-            return None
-
     def _format_table_rows(self, table: Sequence[Sequence[str | None]]) -> str:
-        """Format a pdfplumber table (list of rows) into pipe-delimited text."""
+        """Format a table, a list of rows, into pipe-delimited text."""
         lines = ""
         for row in table:
             if not row:
@@ -129,32 +120,22 @@ class Loader:
                 lines += row_text + "\n"
         return lines
 
-    def _extract_pdfplumber_table_text(self, page: "Page", page_num: int) -> str:
-        """Extract and format table text from a single pdfplumber page."""
-        try:
-            tables = page.extract_tables()
-            if not tables:
-                return ""
-            table_text = ""
-            for table_idx, table in enumerate(tables, 1):
-                if not table:
-                    continue
-                table_text += f"\n[Table {table_idx} on page {page_num}]\n"
-                table_text += self._format_table_rows(table)
-                table_text += "\n"
-            return table_text
-        except Exception:
-            logger.exception("  Page %s: Error extracting tables", page_num)
-            return ""
-
-    def _load_pages_pdfplumber(self, pdfplumber_module: ModuleType, file_path: str) -> list[dict[str, Any]]:
-        """Load per-page data with metadata using pdfplumber."""
+    def _extract_pdf_pages(self, file_path: str) -> list[dict[str, Any]]:
+        """Each page's text, stopped as soon as the document is too long to take in."""
+        if _pypdf is None:
+            raise AssertionError("caller must check PDF_AVAILABLE before calling")
+        # Pages can share one stream, so a small file can hold any amount of text.
+        limit = config.MAX_DOCUMENT_CHUNKS * config.CHUNK_SIZE
+        total = 0
         pages_data = []
-        with pdfplumber_module.open(file_path) as pdf:
-            num_pages = len(pdf.pages)
-            logger.info(f"PDF has {num_pages} pages")
-            for page_num, page in enumerate(pdf.pages, 1):
-                page_text = (page.extract_text() or "") + self._extract_pdfplumber_table_text(page, page_num)
+        with open(file_path, 'rb') as f:
+            pdf_reader = _pypdf.PdfReader(f)
+            logger.info(f"PDF has {len(pdf_reader.pages)} pages")
+            for page_num, page in enumerate(pdf_reader.pages, 1):
+                page_text = page.extract_text() or ""
+                total += len(page_text)
+                if total > limit:
+                    raise ValueError(f"The document is too long: more than {limit} characters")
                 if page_text.strip():
                     pages_data.append({
                         'page_number': page_num,
@@ -163,25 +144,6 @@ class Loader:
                     })
                 else:
                     logger.warning(f"  Page {page_num}: No text extracted")
-        return pages_data
-
-    def _load_pages_pypdf2(self, file_path: str) -> list[dict[str, Any]]:
-        """Load per-page data with metadata using pypdf."""
-        if _pypdf is None:
-            raise AssertionError("caller must check PDF_AVAILABLE before calling")
-        pages_data = []
-        with open(file_path, 'rb') as f:
-            pdf_reader = _pypdf.PdfReader(f)
-            num_pages = len(pdf_reader.pages)
-            logger.info(f"PDF has {num_pages} pages (pypdf)")
-            for page_num, page in enumerate(pdf_reader.pages, 1):
-                page_text = page.extract_text() or ""
-                if page_text.strip():
-                    pages_data.append({
-                        'page_number': page_num,
-                        'text': page_text,
-                        'section_title': self._extract_section_title(page_text)
-                    })
         return pages_data
 
     def load_pdf_pages(
@@ -202,13 +164,7 @@ class Loader:
 
         try:
             logger.info(f"Loading PDF with page tracking: {file_path}")
-            pdfplumber = self._try_pdfplumber_import()
-
-            if pdfplumber is not None:
-                pages_data = self._load_pages_pdfplumber(pdfplumber, file_path)
-            else:
-                logger.warning("pdfplumber not available, using pypdf")
-                pages_data = self._load_pages_pypdf2(file_path)
+            pages_data = self._extract_pdf_pages(file_path)
 
             logger.info(f"Extracted {len(pages_data)} pages with metadata")
 
@@ -338,7 +294,7 @@ class Loader:
         parts: list[str] = []
         for shape in slide.shapes:
             # A table is a GraphicFrame, not a text frame, so the has_text_frame test
-            # below would skip it and lose its text silently. Same treatment as a PDF table.
+            # below would skip it and lose its text silently.
             if shape.has_table:
                 rows = [[cell.text for cell in row.cells] for row in shape.table.rows]
                 formatted = self._format_table_rows(rows).strip()

@@ -1,8 +1,7 @@
 """
 Tests for text chunking algorithms in Chunker.
 
-Each test targets a specific algorithm — table splitting with header
-preservation, overlap creation, chunk filtering, and metadata propagation —
+Each test targets a specific algorithm — overlap creation, chunk filtering, and metadata propagation —
 rather than line coverage.
 """
 
@@ -28,8 +27,6 @@ def _patch_config(**overrides):
     defaults = {
         "CHUNK_SIZE": 10_000,
         "CHUNK_OVERLAP": 0,
-        "TABLE_CHUNK_SIZE": 20_000,
-        "KEEP_TABLES_INTACT": True,
         "CHUNK_SEPARATORS": ["\n\n", "\n", " ", ""],
     }
     defaults.update(overrides)
@@ -60,49 +57,6 @@ class TestFilterValidChunks:
     def test_strips_surrounding_whitespace_before_length_check(self, chunker):
         # "  hi  " → stripped "hi" → 2 chars → dropped
         assert chunker._filter_valid_chunks(["  hi  "]) == []
-
-
-# ---------------------------------------------------------------------------
-# _split_large_table
-# ---------------------------------------------------------------------------
-
-class TestSplitLargeTable:
-    def _make_table(self, n_rows=10):
-        header = "| Col1 | Col2 |"
-        rows = [f"| val{i:02d} | dat{i:02d} |" for i in range(n_rows)]
-        return header, "\n".join([header] + rows)
-
-    def test_small_table_returns_single_chunk(self, chunker):
-        header, table = self._make_table(n_rows=2)
-        chunks = chunker._split_large_table(table, header, max_size=10_000)
-        assert len(chunks) == 1
-
-    def test_oversized_table_is_split_into_multiple_chunks(self, chunker):
-        header, table = self._make_table(n_rows=20)
-        row_size = len("| val00 | dat00 |") + 1
-        # Allow only header + one row per chunk
-        max_size = len(header) + row_size + 2
-        chunks = chunker._split_large_table(table, header, max_size=max_size)
-        assert len(chunks) > 1
-
-    def test_every_chunk_starts_with_table_header(self, chunker):
-        header, table = self._make_table(n_rows=20)
-        row_size = len("| val00 | dat00 |") + 1
-        max_size = len(header) + row_size + 2
-        chunks = chunker._split_large_table(table, header, max_size=max_size)
-        for i, chunk in enumerate(chunks):
-            assert chunk.startswith(header), (
-                f"Chunk {i} is missing the header:\n{chunk[:60]}"
-            )
-
-    def test_all_rows_appear_across_chunks(self, chunker):
-        n_rows = 15
-        header, table = self._make_table(n_rows=n_rows)
-        max_size = len(header) + 40
-        chunks = chunker._split_large_table(table, header, max_size=max_size)
-        combined = "\n".join(chunks)
-        for i in range(n_rows):
-            assert f"val{i:02d}" in combined, f"Row {i} missing from output"
 
 
 # ---------------------------------------------------------------------------

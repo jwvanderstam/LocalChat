@@ -6,6 +6,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from .. import config
 from .chunking import Chunker
 from .loaders import Loader
 
@@ -62,7 +63,7 @@ class _Recipe(NamedTuple):
 
 
 _RECIPES: dict[DocType, _Recipe] = {
-    DocType.PDF:         _Recipe(Loader.load_pdf_pages,  Chunker.chunk_pages_with_metadata, "pdf-v1"),
+    DocType.PDF:         _Recipe(Loader.load_pdf_pages,  Chunker.chunk_pages_with_metadata, "pdf-v2"),
     DocType.DOCX:        _Recipe(Loader.load_docx_file,  _chunk_plain,                "docx-v1", 10),
     DocType.TXT:         _Recipe(Loader.load_text_file,  _chunk_plain,                "text-v1", 10),
     DocType.MD:          _Recipe(Loader.load_text_file,  _chunk_plain,                "text-v1", 10),
@@ -110,4 +111,8 @@ def load_chunks(file_path: str, progress: Progress | None = None) -> LoadedDocum
     chunks = recipe.chunk(Chunker(), content)
     if not chunks:
         raise CannotIngest(f"No chunks generated from {path.name}")
+    if len(chunks) > config.MAX_DOCUMENT_CHUNKS:
+        raise CannotIngest(
+            f"{path.name} is too long: {len(chunks)} chunks, the limit is {config.MAX_DOCUMENT_CHUNKS}"
+        )
     return LoadedDocument(chunks, text, doc_type, recipe.version)

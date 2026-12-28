@@ -163,6 +163,9 @@ class DocumentProcessor:
 
         file_hash = _compute_file_hash(file_path)
         exists, current = self._db.documents.exists(filename, workspace_id)
+        # A connector picks a name nothing holds, but an upload can take it before this runs.
+        if exists and source_id and not current.get('source_id'):
+            raise CannotIngest(f"'{filename}' was uploaded by a user; a connector does not replace it")
         # A document without chunks is one whose ingest died half-way: its hash matches, and
         # skipping it would leave it empty for good.
         if exists and current.get('content_hash') == file_hash and current.get('chunk_count', 0) > 0:

@@ -15,8 +15,7 @@ Expected POST body:
         "source_id":  "<opaque identifier>",
         "filename":   "<basename used for storage>",
         "content_type": "<mime type>",          // optional
-        "fetch_url":  "<URL to download doc>",  // required for added/modified
-        "metadata":   {}                         // optional
+        "fetch_url":  "<URL to download doc>"   // required for added/modified
     }
 
 Config keys:
@@ -27,7 +26,6 @@ Config keys:
 from __future__ import annotations
 
 import queue
-import threading
 from typing import Any
 
 from ..utils.logging_config import get_logger
@@ -40,14 +38,16 @@ logger = get_logger(__name__)
 #: memory; safe_fetch enforces it while the body streams.
 _MAX_FETCH_BYTES = 25 * 1024 * 1024
 
+#: Events waiting for the next sync, per connector. A sender past this is told to retry.
+_MAX_QUEUED = 1000
+
 
 class WebhookConnector(BaseConnector):
     """Receives push events from external systems."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         super().__init__(config)
-        self._queue: queue.Queue[DocumentEvent] = queue.Queue()
-        self._lock = threading.Lock()
+        self._queue: queue.Queue[DocumentEvent] = queue.Queue(maxsize=_MAX_QUEUED)
 
     @property
     def connector_type(self) -> str:
@@ -60,7 +60,7 @@ class WebhookConnector(BaseConnector):
     def push_event(self, payload: dict[str, Any]) -> list[str]:
         """Called by the route handler when a POST arrives.
 
-        Returns a list of validation errors (empty = accepted).
+        Returns a list of validation errors (empty = accepted). Raises ``queue.Full``.
         """
         errors = self._validate_payload(payload)
         if errors:
@@ -76,12 +76,9 @@ class WebhookConnector(BaseConnector):
             source_id=payload["source_id"],
             filename=payload.get("filename") or payload["source_id"],
             content_type=payload.get("content_type", "application/octet-stream"),
-            metadata={
-                **payload.get("metadata", {}),
-                "fetch_url": payload.get("fetch_url", ""),
-            },
+            metadata={"fetch_url": payload.get("fetch_url", "")},
         )
-        self._queue.put(DocumentEvent(event_type, source))
+        self._queue.put_nowait(DocumentEvent(event_type, source))
         logger.info(f"[Webhook] Queued {event_type.value} event for {source.filename}")
         return []
 

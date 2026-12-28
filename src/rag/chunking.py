@@ -35,69 +35,8 @@ class Chunker:
     """
     Splits loaded text, pages, slides, code and email into chunks.
 
-    Supports recursive character splitting with table preservation
-    and metadata tracking for enhanced citations.
+    Supports recursive character splitting and metadata tracking for enhanced citations.
     """
-
-    def _split_large_table(
-        self, table_text: str, table_header: str, max_size: int
-    ) -> list[str]:
-        """Split an oversized table into row-bounded chunks."""
-        table_lines = table_text.split('\n')
-        chunks: list[str] = []
-        current: list[str] = [table_header]
-        current_size = len(table_header)
-        for line in table_lines[1:]:
-            line_size = len(line) + 1
-            if current_size + line_size > max_size and current:
-                chunks.append('\n'.join(current))
-                current = [table_header, line]
-                current_size = len(table_header) + line_size
-            else:
-                current.append(line)
-                current_size += line_size
-        if current:
-            chunks.append('\n'.join(current))
-        return chunks
-
-    def _process_tables_in_text(
-        self,
-        text: str,
-        table_matches: list[re.Match[str]],
-        chunk_size: int,
-        overlap: int,
-        keep_tables_intact: bool,
-        table_chunk_size: int,
-    ) -> list[str]:
-        """Process text that contains table markers, returning chunks with tables preserved."""
-        chunks: list[str] = []
-        current_pos = 0
-        max_table_chunk = table_chunk_size if keep_tables_intact else chunk_size
-
-        for match in table_matches:
-            if match.start() > current_pos:
-                before = text[current_pos:match.start()].strip()
-                if before:
-                    chunks.extend(self._chunk_text_standard(before, chunk_size, overlap))
-
-            table_text = match.group(0).strip()
-            if len(table_text) <= max_table_chunk:
-                chunks.append(table_text)
-                logger.debug(f"Table kept intact ({len(table_text)} chars)")
-            else:
-                table_header = table_text.split('\n')[0]
-                split_chunks = self._split_large_table(table_text, table_header, max_table_chunk)
-                chunks.extend(split_chunks)
-                logger.debug(f"Large table split into {len(split_chunks)} chunks")
-
-            current_pos = match.end()
-
-        if current_pos < len(text):
-            after = text[current_pos:].strip()
-            if after:
-                chunks.extend(self._chunk_text_standard(after, chunk_size, overlap))
-
-        return chunks
 
     @staticmethod
     def _filter_valid_chunks(chunks: list[str]) -> list[str]:
@@ -111,9 +50,6 @@ class Chunker:
         """
         Chunk text using recursive character splitting for better semantic preservation.
 
-        Keeps tables together as single chunks when possible, using the larger
-        TABLE_CHUNK_SIZE for them.
-
         Args:
             text: The input text to chunk
             chunk_size: Maximum size of each chunk (in characters)
@@ -124,9 +60,6 @@ class Chunker:
         """
         chunk_size = chunk_size or config.CHUNK_SIZE
         overlap = overlap or config.CHUNK_OVERLAP
-        table_chunk_size = getattr(config, 'TABLE_CHUNK_SIZE', chunk_size * 2)
-        keep_tables_intact = getattr(config, 'KEEP_TABLES_INTACT', True)
-
         text = text.strip()
         if len(text) <= chunk_size:
             return [text] if text else []
@@ -135,19 +68,8 @@ class Chunker:
             logger.debug("CJK-dominant text — using character-level split")
             return self._filter_valid_chunks(self._character_split(text, chunk_size, overlap))
 
-        table_pattern = r'\[Table \d+ on page \d+\].*?(?=\[Table \d+ on page \d+\]|\Z)'  # NOSONAR
-        table_matches = list(re.finditer(table_pattern, text, re.DOTALL))
-
-        if table_matches:
-            logger.debug(f"Found {len(table_matches)} table(s) in text")
-            chunks = self._process_tables_in_text(
-                text, table_matches, chunk_size, overlap, keep_tables_intact, table_chunk_size
-            )
-        else:
-            chunks = self._chunk_text_standard(text, chunk_size, overlap)
-
-        valid_chunks = self._filter_valid_chunks(chunks)
-        logger.info(f"Chunked text into {len(valid_chunks)} valid chunks (standard_size={chunk_size}, table_size={table_chunk_size})")
+        valid_chunks = self._filter_valid_chunks(self._chunk_text_standard(text, chunk_size, overlap))
+        logger.info(f"Chunked text into {len(valid_chunks)} valid chunks (chunk_size={chunk_size})")
         return valid_chunks
 
     def _character_split(self, text: str, chunk_size: int, overlap: int) -> list[str]:

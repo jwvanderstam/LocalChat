@@ -683,7 +683,7 @@ class DocumentsRepository:
         filename: str,
         workspace_id: str | None = None,
     ) -> tuple[bool, dict[str, Any]]:
-        """Return ``(exists, doc_info)``; doc_info has id, created_at, chunk_count, content_hash.
+        """Return ``(exists, doc_info)``; doc_info has id, created_at, chunk_count, content_hash, source_id.
 
         Scoped to ``workspace_id`` — filename uniqueness is per-workspace, not
         global. ``IS NOT DISTINCT FROM`` matches NULL-workspace_id documents
@@ -698,13 +698,13 @@ class DocumentsRepository:
         with self._db.get_connection(scope=workspace_id or ALL_WORKSPACES) as conn:
             with conn.cursor() as cursor:
                 cursor.execute("""
-                    SELECT d.id, d.created_at, COUNT(dc.id) AS chunk_count, d.content_hash
+                    SELECT d.id, d.created_at, COUNT(dc.id) AS chunk_count, d.content_hash, d.source_id
                     FROM documents d
                     LEFT JOIN document_chunks dc ON d.id = dc.document_id AND dc.deleted_at IS NULL
                     WHERE d.filename = %s AND d.deleted_at IS NULL
                       AND d.workspace_id IS NOT DISTINCT FROM %s
                       AND d.contributed_at IS NULL
-                    GROUP BY d.id, d.created_at, d.content_hash
+                    GROUP BY d.id, d.created_at, d.content_hash, d.source_id
                 """, (filename, workspace_id))
                 row = cursor.fetchone()
                 if row:
@@ -713,6 +713,7 @@ class DocumentsRepository:
                         'created_at': row[1].isoformat() if row[1] else None,
                         'chunk_count': row[2],
                         'content_hash': row[3],
+                        'source_id': row[4],
                     }
                     logger.debug(f"Document exists: {filename} (ID: {row[0]})")
                     return True, doc_info

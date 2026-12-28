@@ -36,7 +36,6 @@ cffi==2.1.1
     # via cryptography
 charset-normalizer==3.5.1
     # via
-    #   pdfminer-six
     #   reportlab
     #   requests
 click==8.5.0
@@ -47,7 +46,6 @@ click==8.5.0
 cryptography==51.0.1
     # via
     #   -r requirements.in
-    #   pdfminer-six
     #   pyjwt
 ddgs==9.16.1
     # via -r requirements.in
@@ -163,15 +161,8 @@ packaging==26.3
     #   kernels
     #   limits
     #   transformers
-pdfminer-six==20260107
-    # via
-    #   -r requirements.in
-    #   pdfplumber
-pdfplumber==0.11.11
-    # via -r requirements.in
 pillow==13.0.0
     # via
-    #   pdfplumber
     #   python-pptx
     #   reportlab
 primp==2.0.0
@@ -202,8 +193,6 @@ pyjwt[crypto]==2.15.1
     #   mcp
 pypdf==7.4.2
     # via -r requirements.in
-pypdfium2==5.15.2
-    # via pdfplumber
 python-docx==1.2.0
     # via -r requirements.in
 python-dotenv==1.2.4

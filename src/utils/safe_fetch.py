@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import threading
+import time
 from dataclasses import dataclass
 
 import requests
@@ -46,6 +48,8 @@ _BLOCKED_HOSTNAMES = frozenset({
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_TIMEOUT = 10
 DEFAULT_MAX_REDIRECTS = 3
+# Seconds for a whole body. ``timeout`` alone bounds only the silence between two reads.
+_DEADLINE = 60.0
 
 
 class UnsafeUrlError(ValueError):
@@ -135,6 +139,24 @@ def _read_capped(response: requests.Response, max_bytes: int) -> bytearray:
     return body
 
 
+def _read_in_time(response: requests.Response, max_bytes: int) -> bytearray:
+    """``_read_capped``, given up after ``_DEADLINE`` however steadily the bytes arrive."""
+    # A read returns only once it has a full piece, so the clock cannot be checked
+    # between reads: the connection is shut down from outside instead.
+    timer = threading.Timer(_DEADLINE, response.raw.shutdown)
+    timer.daemon = True
+    ends = time.monotonic() + _DEADLINE
+    timer.start()
+    try:
+        body = _read_capped(response, max_bytes)
+    finally:
+        timer.cancel()
+    # A body without a declared length ends quietly when cut, and must not pass as whole.
+    if time.monotonic() >= ends:
+        raise UnsafeUrlError("response took too long")
+    return body
+
+
 def safe_fetch(
     url: str,
     *,
@@ -170,7 +192,7 @@ def safe_fetch(
             if allowed_content_types and content_type not in allowed_content_types:
                 raise UnsafeUrlError(f"unexpected content type {content_type!r}")
 
-            body = _read_capped(response, max_bytes)
+            body = _read_in_time(response, max_bytes)
             return FetchResult(
                 url=current,
                 status_code=response.status_code,

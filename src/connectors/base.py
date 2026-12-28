@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+MAX_FILE_BYTES = 50 * 1024 * 1024  # a connector's file larger than this is not ingested
+
 
 class EventType(enum.StrEnum):
     ADDED = "added"

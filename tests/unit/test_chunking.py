@@ -2,9 +2,8 @@
 Tests for src/rag/chunking.py
 
 Covers:
-  - Chunker.chunk_text: short text, long text, table markers
+  - Chunker.chunk_text: short text, long text
   - _chunk_text_standard / _split_text_recursive: overlap, separators
-  - _split_large_table: oversized table row-bounded split
   - chunk_pages_with_metadata: metadata propagation
   - chunk_slides: slide-per-chunk logic
   - chunk_code_python: AST-boundary chunking and SyntaxError fallback
@@ -57,46 +56,11 @@ class TestChunkText:
         assert isinstance(result, list)
         assert len(result) >= 1
 
-    def test_text_with_table_marker_kept_intact(self, chunker):
-        table = (
-            "[Table 1 on page 2]\n"
-            "| Col A | Col B |\n"
-            "| ----- | ----- |\n"
-            "| val1  | val2  |\n"
-        )
-        result = chunker.chunk_text(table, chunk_size=2000, overlap=0)
-        # The table should appear as (at most) one chunk
-        assert any("Table 1 on page 2" in c for c in result)
-
     def test_chunks_have_minimum_length(self, chunker):
         text = ("Hello world. " * 50).strip()
         result = chunker.chunk_text(text, chunk_size=50, overlap=5)
         for chunk in result:
             assert len(chunk) >= 10
-
-
-# ===========================================================================
-# _split_large_table
-# ===========================================================================
-
-
-class TestSplitLargeTable:
-    def test_single_row_table_returns_one_chunk(self, chunker):
-        header = "| A | B |"
-        table = header + "\n| 1 | 2 |"
-        result = chunker._split_large_table(table, header, max_size=1000)
-        assert len(result) == 1
-
-    def test_many_rows_splits_on_size_boundary(self, chunker):
-        header = "| Col |"
-        rows = [f"| {'x' * 20} |" for _ in range(20)]
-        table = header + "\n" + "\n".join(rows)
-        # Small max_size forces splits
-        result = chunker._split_large_table(table, header, max_size=60)
-        assert len(result) > 1
-        # Every split chunk starts with the header
-        for chunk in result:
-            assert chunk.startswith(header)
 
 
 # ===========================================================================

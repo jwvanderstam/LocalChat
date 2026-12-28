@@ -35,7 +35,13 @@ from typing import TYPE_CHECKING, Any
 from .. import config as app_config
 from ..utils.logging_config import get_logger
 from ..utils.scope import ALL_WORKSPACES
-from .base import BaseConnector, DocumentEvent, DocumentSource, EventType
+from .base import (
+    MAX_FILE_BYTES,
+    BaseConnector,
+    DocumentEvent,
+    DocumentSource,
+    EventType,
+)
 
 if TYPE_CHECKING:
     from ..db import Database
@@ -46,7 +52,6 @@ logger = get_logger(__name__)
 
 _TICK = 5              # seconds between "is it time for this connector?" checks
 _RETRY = 900           # seconds until a connector that could not sync is tried again
-_MAX_FILE_MB = 50      # reject fetched files larger than this
 _REINGEST_TICK = 3600  # re-ingest loop check interval (1 hour)
 
 
@@ -75,6 +80,7 @@ class SyncWorker:
         self._thread: threading.Thread | None = None
         self._reingest_thread: threading.Thread | None = None
         self._next_run: dict[str, float] = {}   # connector_id → epoch seconds
+        self._requested: set[str] = set()       # due now, at a user's request
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -114,12 +120,21 @@ class SyncWorker:
                         logger.exception("[SyncWorker] Sync of %s failed", connector.connector_id)
             self._stop_event.wait(timeout=_TICK)
 
+    def request_sync(self, connector_id: str) -> None:
+        """Have the worker sync this connector on its next tick.
+
+        Only the worker's own thread syncs, so no two syncs ever run at once.
+        """
+        self._requested.add(connector_id)
+
     def _is_due(self, connector: BaseConnector) -> bool:
-        now = time.monotonic()
-        return now >= self._next_run.get(connector.connector_id, 0)
+        if connector.connector_id in self._requested:
+            return True
+        return time.monotonic() >= self._next_run.get(connector.connector_id, 0)
 
     def _sync_one(self, connector: BaseConnector) -> None:
         connector_id = connector.connector_id
+        self._requested.discard(connector_id)
         self._next_run[connector_id] = time.monotonic() + _RETRY
         for removed in self._db.connectors.remove_abandoned():
             self._registry.remove(removed)
@@ -169,10 +184,10 @@ class SyncWorker:
             )
             return
 
-        if len(data) > _MAX_FILE_MB * 1024 * 1024:
+        if len(data) > MAX_FILE_BYTES:
             logger.warning(
                 f"[SyncWorker] Skipping {event.source.filename}: "
-                f"size {len(data) // 1024 // 1024}MB exceeds {_MAX_FILE_MB}MB limit"
+                f"larger than the {MAX_FILE_BYTES // 1024 // 1024}MB limit"
             )
             return
 

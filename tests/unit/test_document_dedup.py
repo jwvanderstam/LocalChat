@@ -254,3 +254,17 @@ class TestIngestDocumentDedup:
             processor.ingest_document(txt_file, progress_callback=progress_calls.append)
 
         assert any("Replacing" in m for m in progress_calls)
+
+
+class TestAConnectorAndAnUpload:
+
+    def test_a_connector_does_not_replace_a_document_a_user_uploaded(self, processor, txt_file):
+        """The name was free when the connector picked it, and an upload took it since."""
+        processor._db.documents.exists.return_value = (
+            True, {"id": 7, "chunk_count": 1, "content_hash": "other", "source_id": None})
+
+        success, message, doc_id = processor.ingest_document(txt_file, workspace_id="ws-1", source_id="c-1")
+
+        assert (success, doc_id) == (False, None)
+        assert "uploaded by a user" in message
+        processor._db.documents.retire_chunks.assert_not_called()

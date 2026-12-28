@@ -561,9 +561,8 @@ class TestSyncWorker:
         mock_processor = MagicMock()
         w = self._make_worker(processor=mock_processor)
         connector = MagicMock()
-        # Return more than _MAX_FILE_MB megabytes
-        from src.connectors.worker import _MAX_FILE_MB
-        connector.fetch.return_value = b"x" * (_MAX_FILE_MB * 1024 * 1024 + 1)
+        from src.connectors.base import MAX_FILE_BYTES
+        connector.fetch.return_value = b"x" * (MAX_FILE_BYTES + 1)
         source = DocumentSource(source_id="huge.pdf", filename="huge.pdf")
         event = DocumentEvent(EventType.ADDED, source)
         w._handle_event(connector, event, {"added": 0, "updated": 0, "deleted": 0})
@@ -579,3 +578,18 @@ class TestSyncWorker:
         # Should not raise
         w._handle_event(connector, event, {"added": 0, "updated": 0, "deleted": 0})
         mock_processor.ingest_document.assert_not_called()
+
+
+class TestManualSync:
+
+    def test_a_requested_sync_is_due_at_once_and_only_once(self):
+        w = SyncWorker(MagicMock(), MagicMock(), MagicMock())
+        w._db.connectors.remove_abandoned.return_value = []
+        w._db.connectors.interval.return_value = 900
+        connector = MagicMock(connector_id="c-1")
+        connector.poll.return_value = []
+        w._sync_one(connector)
+        w.request_sync("c-1")
+        due = w._is_due(connector)
+        w._sync_one(connector)
+        assert (due, w._is_due(connector)) == (True, False)

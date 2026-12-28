@@ -83,7 +83,7 @@ def create_app(config_override: dict[str, Any] | None = None) -> FastAPI:
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=config.MAX_CONTENT_LENGTH,
-        exempt_paths=frozenset({"/api/documents/upload"}),
+        path_limits={"/api/documents/upload": 10 * config.MAX_CONTENT_LENGTH},
     )
     # Next, so that it answers inside every middleware added below.
     answer_errors(app)
