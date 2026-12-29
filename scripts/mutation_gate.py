@@ -57,6 +57,11 @@ MODULES: dict[str, list[str]] = {
         "tests/unit/test_security_headers.py",
         # GKB-3: check_knowledge_scope_access refuses the global tier to an API key.
         "tests/unit/test_chat_knowledge_scope.py",
+        # The cross-origin write check, the application-wide rate limit and what a
+        # password change ends: built through create_app, against the real module.
+        "tests/unit/test_same_origin_writes.py",
+        "tests/unit/test_general_rate_limit.py",
+        "tests/unit/test_password_change_ends_sessions.py",
     ],
     "src/utils/workspace.py": [
         "tests/unit/test_workspace_scope_pinning.py",
