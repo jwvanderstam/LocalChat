@@ -201,8 +201,9 @@ class TestTheSchemaIsPartOfInitialize:
         from src.db import Database
 
         db = Database()
+        migration = MagicMock(side_effect=RuntimeError("boom"))
         with pytest.raises(RuntimeError, match="boom"):
-            self._initialize(db, MagicMock(side_effect=RuntimeError("boom")))
+            self._initialize(db, migration)
         assert db.is_connected is False
 
 

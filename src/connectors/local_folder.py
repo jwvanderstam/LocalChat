@@ -18,6 +18,7 @@ Config keys:
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -110,6 +111,13 @@ class LocalFolderConnector(BaseConnector):
     def _is_watched(self, path: str) -> bool:
         return Path(path).suffix.lower() in self._watched_extensions()
 
+    def _watched_files(self, root: str, onerror: Callable[[OSError], None]) -> Iterator[str]:
+        recursive = self.config.get("recursive", True)
+        for dirpath, dirs, filenames in os.walk(root, onerror=onerror):
+            if not recursive:
+                dirs.clear()
+            yield from filter(self._is_watched, (os.path.join(dirpath, name) for name in filenames))
+
     def _build_source(self, file_path: str) -> DocumentSource:
         stat = os.stat(file_path)
         return DocumentSource(
@@ -139,7 +147,6 @@ class LocalFolderConnector(BaseConnector):
         """
         root = self._allowed_folder()
         snapshot: _Snapshot = {}
-        recursive = self.config.get("recursive", True)
 
         def keep(error: OSError) -> None:
             unread = str(error.filename)
@@ -153,20 +160,16 @@ class LocalFolderConnector(BaseConnector):
                 if path == unread or path.startswith(os.path.join(unread, ""))
             })
 
-        for dirpath, dirs, filenames in os.walk(root, onerror=keep):
-            if not recursive:
-                dirs.clear()
-            for path in (os.path.join(dirpath, name) for name in filenames):
-                if self._is_watched(path):
-                    try:
-                        mtime = os.stat(path).st_mtime
-                    except OSError as error:
-                        keep(error)
-                        continue
-                    if _resolves_inside(path, root):
-                        snapshot[path] = mtime
-                    else:
-                        logger.warning(f"[LocalFolder] Skipping a link out of the folder: {path}")
+        for path in self._watched_files(root, keep):
+            try:
+                mtime = os.stat(path).st_mtime
+            except OSError as error:
+                keep(error)
+                continue
+            if _resolves_inside(path, root):
+                snapshot[path] = mtime
+            else:
+                logger.warning(f"[LocalFolder] Skipping a link out of the folder: {path}")
         return snapshot
 
     # ------------------------------------------------------------------

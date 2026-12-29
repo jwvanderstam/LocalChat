@@ -41,9 +41,11 @@ def _retriever_without_embeddings() -> Retriever:
 
 @pytest.mark.parametrize("plan", [None, MULTI_HOP], ids=["one query", "sub-questions"])
 def test_retrieval_for_chat_refuses_when_nothing_could_be_embedded(plan):
+    retriever = _retriever_without_embeddings()
+
     with pytest.raises(ServiceError) as refused:
         chat.retrieve_contexts(
-            FIELDS, _retriever_without_embeddings(), MagicMock(), [0], plan=plan, scope="ws-1",
+            FIELDS, retriever, MagicMock(), [0], plan=plan, scope="ws-1",
         )
 
     assert (refused.value.status_code, refused.value.message) == (503, UNANSWERED)

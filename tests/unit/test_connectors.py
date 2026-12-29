@@ -369,9 +369,10 @@ class TestWebhookConnector:
             url="https://example.com/f.txt", status_code=404,
             content_type="text/html", content=b"Not found",
         )
+        connector = self._make()
         with patch("src.connectors.webhook.safe_fetch", return_value=fetched):
             with pytest.raises(ValueError, match="404"):
-                self._make().fetch(source)
+                connector.fetch(source)
 
     def test_fetch_raises_if_no_url(self):
         c = self._make()

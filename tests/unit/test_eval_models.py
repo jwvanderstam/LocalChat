@@ -45,8 +45,9 @@ def test_paired_counts_only_the_questions_the_arms_disagree_on():
 
 
 def test_paired_refuses_arms_that_scored_different_cases():
+    arm, baseline = [_case(1, True)], [_case(2, True)]
     with pytest.raises(ValueError, match="same cases"):
-        em.paired([_case(1, True)], [_case(2, True)])
+        em.paired(arm, baseline)
 
 
 def test_render_puts_the_best_pair_first_and_compares_it_with_what_ships():

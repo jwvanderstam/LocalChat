@@ -72,7 +72,9 @@ def _failing_retriever(model: str | None) -> Retriever:
 
 @pytest.mark.parametrize("model", [None, "embedder"])
 def test_a_search_that_could_not_run_is_not_reported_as_empty(model):
+    service = SearchService(_failing_retriever(model))
+
     with pytest.raises(ServiceError) as refused:
-        SearchService(_failing_retriever(model)).passages("q", "ws-1")
+        service.passages("q", "ws-1")
 
     assert refused.value.status_code == 503
