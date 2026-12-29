@@ -220,7 +220,9 @@ main > .d-flex.border-bottom {
     /* 0, not a fixed floor: a floor taller than the space left by the toolbar
      * pushes the composer below the fold on short viewports. */
     min-height: 0;
-    padding: 1.5rem 0 !important;
+    padding: 1.5rem 0.75rem !important;
+    /* Both edges, so the scrollbar does not pull the column off the composer's centre. */
+    scrollbar-gutter: stable both-edges;
 }
 
 /* The transcript scrolls on its own; the composer stays in view.
@@ -240,8 +242,12 @@ main > .d-flex.border-bottom {
     flex-shrink: 0;
 }
 
-.message {
-    animation: none;
+/* One centred column: the questions, the answers and the composer. */
+.message,
+#chat-form {
+    width: 100%;
+    max-width: 680px;
+    margin-inline: auto;
 }
 
 /* The reading measure. Long grounded answers are what this app is for, and
@@ -261,12 +267,11 @@ main > .d-flex.border-bottom {
     margin-bottom: 1.75rem !important;
 }
 
-/* The question is a box on the right; the answer is open prose on the left. */
+/* The question is a box on the column's right edge; the answer is open prose. */
 .user-message {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    padding-right: 0.75rem;
 }
 
 .user-message .message-content {
