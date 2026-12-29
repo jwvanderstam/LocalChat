@@ -55,7 +55,8 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   now ranked together by position. Their scores used to be added up, and hits on common words then
   took nearly every place before the reranker. On 120 questions about public Dutch documents the
   passage with the answer reached the model 68 times instead of 32; on 144 English questions, 108
-  instead of 95. **Upgrading:** the setting `SEMANTIC_WEIGHT` is gone and can be removed from an
+  instead of 95. A question that is split into parts now gives each part its share of the context.
+  **Upgrading:** the setting `SEMANTIC_WEIGHT` is gone and can be removed from an
   `.env`; `POST /api/settings/rag` refuses it. A chat answer no longer carries
   `answer_confidence`, nor its sources `combined_score`; no page used them.
 - **One setting runs the Docker stack without Redis:** [how](docs/CONFIGURATION.md#redis). Redis
