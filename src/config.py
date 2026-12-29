@@ -12,7 +12,7 @@ Classes:
 Constants:
     Database configuration (PG_HOST, PG_PORT, DB_POOL_MIN_CONN, DB_POOL_MAX_CONN)
     Ollama configuration (OLLAMA_BASE_URL, OLLAMA_NUM_GPU)
-    RAG configuration (CHUNK_SIZE, TOP_K_RESULTS, SEMANTIC_WEIGHT, etc.)
+    RAG configuration (CHUNK_SIZE, TOP_K_RESULTS, etc.)
     Application settings (SECRET_KEY, UPLOAD_FOLDER, APP_VERSION, etc.)
     Observability (METRICS_TOKEN)
 
@@ -356,16 +356,12 @@ RERANK_MIN_SCORE: float = float(os.environ.get('RERANK_MIN_SCORE', '-5.0'))
 # returning nothing — an answer with weak sources, marked as weak, beats an answer
 # with no sources and no explanation.
 RERANK_LOW_RELEVANCE_LIMIT: int = int(os.environ.get('RERANK_LOW_RELEVANCE_LIMIT', '3'))
-RERANK_RESULTS: bool = True                  # Always re-rank for precision
 RERANK_TOP_K: int = int(os.environ.get("RERANK_TOP_K", "12"))   # 12 chunks cover multi-chapter docs
 # How many candidates the cross-encoder scores before RERANK_TOP_K are kept. The
-# hybrid blend that picks them ranks less well than the cross-encoder, so more candidates
+# fused order that picks them ranks less well than the cross-encoder, so more candidates
 # put the answer in the context more often (67 of 105 questions with 36, against 57 with
 # 12), for more CPU time per question.
 RERANK_CANDIDATES: int = int(os.environ.get("RERANK_CANDIDATES", "36"))
-
-# Hybrid Search Configuration
-SEMANTIC_WEIGHT: float = float(os.environ.get("SEMANTIC_WEIGHT", "0.70"))  # Semantic similarity weight in hybrid
 
 # Diversity filtering
 ENABLE_DIVERSITY_FILTER: bool = True         # Remove near-duplicate chunks
@@ -610,7 +606,7 @@ SHARED_POOL_OS_RESERVE_MB: int = int(os.environ.get('SHARED_POOL_OS_RESERVE_MB',
 
 
 _RAG_PARAM_KEYS: frozenset[str] = frozenset(
-    {"TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD", "SEMANTIC_WEIGHT"}
+    {"TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD"}
 )
 
 

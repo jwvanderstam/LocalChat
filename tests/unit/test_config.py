@@ -177,11 +177,11 @@ class TestRagParams:
         """set_rag_param writes through to the JSON state file."""
         state_file = os.path.join(temp_dir, "test.json")
         state = AppState(state_file=state_file)
-        state.set_rag_param("SEMANTIC_WEIGHT", 0.5)
+        state.set_rag_param("DIVERSITY_THRESHOLD", 0.5)
 
         with open(state_file) as f:
             saved = json.load(f)
-        assert saved['rag_params']['SEMANTIC_WEIGHT'] == 0.5
+        assert saved['rag_params']['DIVERSITY_THRESHOLD'] == 0.5
 
     def test_rag_param_override_survives_reload(self, temp_dir):
         """A new AppState instance loading the same file sees the override."""
@@ -334,8 +334,8 @@ class TestAppStateEdgeCases:
     def test_handles_rag_param_float_value(self, temp_dir):
         """Should store and return float RAG param values correctly."""
         state = AppState(state_file=os.path.join(temp_dir, "test.json"))
-        state.set_rag_param("SEMANTIC_WEIGHT", 0.85)
-        assert abs(state.get_rag_param("SEMANTIC_WEIGHT") - 0.85) < 1e-9
+        state.set_rag_param("DIVERSITY_THRESHOLD", 0.85)
+        assert abs(state.get_rag_param("DIVERSITY_THRESHOLD") - 0.85) < 1e-9
 
     def test_handles_unicode_in_state(self, temp_dir):
         """Should handle Unicode characters."""
@@ -375,7 +375,7 @@ class TestEnvironmentVariables:
 
 class TestEnvConfigurableRagParams:
     """
-    Verify that CHUNK_SIZE, CHUNK_OVERLAP, TOP_K_RESULTS, and SEMANTIC_WEIGHT
+    Verify that CHUNK_SIZE, CHUNK_OVERLAP and TOP_K_RESULTS
     are read from environment variables when present.
 
     Because config.py is loaded at import time, we use importlib.reload()
@@ -402,17 +402,13 @@ class TestEnvConfigurableRagParams:
         cfg = self._reload_config_with_env({"TOP_K_RESULTS": "20", "RERANK_TOP_K": "10"})
         assert cfg.TOP_K_RESULTS == 20
 
-    def test_semantic_weight_from_env(self):
-        cfg = self._reload_config_with_env({"SEMANTIC_WEIGHT": "0.55"})
-        assert abs(cfg.SEMANTIC_WEIGHT - 0.55) < 1e-9
-
     def test_a_port_that_is_no_number_falls_back_to_the_default(self):
         assert self._reload_config_with_env({"PG_PORT": "not-a-port"}).PG_PORT == 5432
 
     def test_defaults_used_when_env_absent(self):
         """Without env overrides, defaults must be the documented values."""
         # Strip the keys in case the test runner has them set
-        stripped = {k: "" for k in ("CHUNK_SIZE", "CHUNK_OVERLAP", "TOP_K_RESULTS", "SEMANTIC_WEIGHT")}
+        stripped = {k: "" for k in ("CHUNK_SIZE", "CHUNK_OVERLAP", "TOP_K_RESULTS")}
         import importlib
 
         import src.config as cfg_module
@@ -424,4 +420,3 @@ class TestEnvConfigurableRagParams:
             assert cfg_module.CHUNK_SIZE == 1200
             assert cfg_module.CHUNK_OVERLAP == 150
             assert cfg_module.TOP_K_RESULTS == 30
-            assert abs(cfg_module.SEMANTIC_WEIGHT - 0.70) < 1e-9

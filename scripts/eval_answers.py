@@ -224,7 +224,7 @@ def pin_retrieval_settings(config: Any) -> dict[str, Any]:
     is not touched.
     """
     config.app_state.state.pop("rag_params", None)
-    keys = ("TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD", "SEMANTIC_WEIGHT")
+    keys = ("TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD")
     settings = {k: config.app_state.get_rag_param(k) for k in keys}
     settings.update({
         k: getattr(config, k)

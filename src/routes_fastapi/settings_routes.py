@@ -29,7 +29,6 @@ _RAG_LIMITS: dict[str, dict[str, Any]] = {
     "TOP_K_RESULTS":       {"min": 10,   "max": 50,   "type": int,   "default": 30},
     "RERANK_TOP_K":        {"min": 4,    "max": 20,   "type": int,   "default": 12},
     "DIVERSITY_THRESHOLD": {"min": 0.50, "max": 0.90, "type": float, "default": 0.70},
-    "SEMANTIC_WEIGHT":     {"min": 0.30, "max": 0.90, "type": float, "default": 0.70},
 }
 
 

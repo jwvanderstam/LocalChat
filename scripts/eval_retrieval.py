@@ -33,7 +33,7 @@ It has two uses, and they answer different questions.
       python scripts/eval_retrieval.py --fake-ollama --ingest --check
 
   The stub embeds text as a bag of words, so with the model held fixed any
-  movement in the score was caused by the diff — the hybrid blend, chunking,
+  movement in the score was caused by the diff — the rank fusion, chunking,
   the lexical arm, filters. The comparison against
   tests/eval/baseline.json is exact. Blind to semantics beyond word overlap and
   to embedding-model changes, which stay with P2-3.

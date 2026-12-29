@@ -235,7 +235,6 @@ async function loadRagParams() {
         set('input-top-k',      'badge-top-k',      p.TOP_K_RESULTS.value,       null);
         set('input-rerank-k',   'badge-rerank-k',   p.RERANK_TOP_K.value,        null);
         set('input-diversity',  'badge-diversity',  p.DIVERSITY_THRESHOLD.value,  2);
-        set('input-semantic-w', 'badge-semantic-w', p.SEMANTIC_WEIGHT.value,      2);
     } catch (e) { console.warn('RAG params load failed', e); }
 }
 
@@ -248,7 +247,6 @@ async function saveRagParams() {
             TOP_K_RESULTS:       parseInt(document.getElementById('input-top-k').value),
             RERANK_TOP_K:        parseInt(document.getElementById('input-rerank-k').value),
             DIVERSITY_THRESHOLD: parseFloat(document.getElementById('input-diversity').value),
-            SEMANTIC_WEIGHT:     parseFloat(document.getElementById('input-semantic-w').value),
         };
         const res = await fetch('/api/settings/rag', {
             method: 'POST',

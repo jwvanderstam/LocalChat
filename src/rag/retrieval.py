@@ -33,6 +33,9 @@ _SearchRow = tuple[str, str, int, float, dict[str, Any], int]
 #: A chunk on its way through ranking, with the scores gathered so far.
 _Candidate = dict[str, Any]
 
+#: Damping of reciprocal rank fusion; 60 is the value of the paper that introduced it.
+_RRF_K = 60
+
 
 class RetrievalResult(NamedTuple):
     chunk_text: str
@@ -135,7 +138,7 @@ class Retriever:
         missing = [row[5] for row in lexical_results if row[5] not in returned]
         try:
             return self._db.documents.similarity_for_chunks(query_embedding, missing, scope=scope)
-        except Exception as sim_exc:  # noqa: BLE001 — without it a lexical-only hit blends as semantic 0.0
+        except Exception as sim_exc:  # noqa: BLE001 — without it a lexical-only hit is shown with similarity 0.0
             logger.debug(f"[RAG] Similarity of lexical-only hits skipped: {sim_exc}")
             return {}
 
@@ -143,47 +146,42 @@ class Retriever:
         self,
         semantic_results: list[_SearchRow],
         lexical_results: list[_SearchRow],
-        lexical_only_similarity: dict[int, float] | None = None,
+        lexical_only_similarity: dict[int, float],
     ) -> dict[int, _Candidate]:
-        """Merge two independently-retrieved candidate sets into a new one, by chunk id.
+        """Both arms' rows as one set of candidates by chunk id, each with the score of either arm.
 
-        A chunk found only by lexical search is kept, and blended with its real
-        similarity from *lexical_only_similarity*: scored 0.0 it would rank below
-        every semantic hit and never reach the context.
+        A chunk only the lexical arm returned gets its similarity from *lexical_only_similarity*.
+        That similarity is shown to the user, and earns it no place in the semantic ranking.
         """
-        filled = lexical_only_similarity or {}
         merged: dict[int, _Candidate] = {}
-
-        for chunk_text, filename, chunk_index, similarity, metadata, chunk_id in semantic_results:
-            merged[chunk_id] = {
-                'chunk_text': chunk_text, 'filename': filename, 'chunk_index': chunk_index,
-                'semantic_score': similarity, 'lexical_score': 0.0,
-                'combined_score': similarity,
-                'metadata': metadata or {}, 'chunk_id': chunk_id,
-            }
-
-        for chunk_text, filename, chunk_index, lexical_score, metadata, chunk_id in lexical_results:
-            if chunk_id in merged:
-                merged[chunk_id]['lexical_score'] = lexical_score
-            else:
-                semantic_score = filled.get(chunk_id, 0.0)
-                merged[chunk_id] = {
+        for rows, in_semantic_arm in ((semantic_results, True), (lexical_results, False)):
+            for chunk_text, filename, chunk_index, score, metadata, chunk_id in rows:
+                candidate = merged.setdefault(chunk_id, {
                     'chunk_text': chunk_text, 'filename': filename, 'chunk_index': chunk_index,
-                    'semantic_score': semantic_score, 'lexical_score': lexical_score,
-                    'combined_score': semantic_score,
+                    'semantic_score': score if in_semantic_arm else lexical_only_similarity.get(chunk_id, 0.0),
+                    'in_semantic_arm': in_semantic_arm, 'lexical_score': 0.0,
                     'metadata': metadata or {}, 'chunk_id': chunk_id,
-                }
-
-        if lexical_results:
-            semantic_weight = config.app_state.get_rag_param("SEMANTIC_WEIGHT")
-            lexical_weight = 1.0 - semantic_weight
-            for data in merged.values():
-                data['combined_score'] = (
-                    semantic_weight * data['semantic_score'] + lexical_weight * data['lexical_score']
-                )
-            logger.debug("[RAG] Applied hybrid semantic+lexical blend")
-
+                })
+                if not in_semantic_arm:
+                    candidate['lexical_score'] = score
         return merged
+
+    def _fuse_ranks(self, candidates: dict[int, _Candidate]) -> None:
+        """Set each candidate's combined_score from its place in the two arms (reciprocal rank fusion).
+
+        The arms' scores are on unrelated scales, so only their order is used. Blending the
+        scores let lexical hits on common words fill nearly the whole pool, and the answer never
+        reached the cross-encoder.
+        """
+        arms = (
+            ('semantic_score', [c for c in candidates.values() if c['in_semantic_arm']]),
+            ('lexical_score', [c for c in candidates.values() if c['lexical_score'] > 0]),
+        )
+        for candidate in candidates.values():
+            candidate['combined_score'] = 0.0
+        for score, hits in arms:
+            for rank, hit in enumerate(sorted(hits, key=lambda c: (-c[score], c['chunk_id'])), 1):
+                hit['combined_score'] += 1.0 / (_RRF_K + rank)
 
     def _deduplicate_results(self, sorted_results: list[_Candidate]) -> list[_Candidate]:
         """Remove exact duplicates and adjacent chunks (within 2 positions)."""
@@ -258,16 +256,9 @@ class Retriever:
         all_results = self._merge_semantic_and_lexical(semantic_results, lexical_results, lexical_only_similarity)
         logger.debug(f"[RAG] Merged into {len(all_results)} candidate results")
 
-        # Survival is decided per-arm, never by the blended score: semantic_score
-        # already cleared min_similarity at the SQL level (search_similar
-        # applies it), and lexical_score > 0 means the row survived chunk_tsv @@
-        # tsquery's boolean match. combined_score is a weighted average of a
-        # cosine similarity and a ts_rank_cd score on an unrelated scale. A
-        # lexical-only chunk carries its own similarity, usually below
-        # min_similarity since vector search did not return it (0.0 when it could
-        # not be read), so filtering on the blend would drop the exact chunks the
-        # lexical arm exists to surface, and punish pure-semantic matches whenever
-        # any lexical result exists. combined_score only ranks what survives.
+        # Survival is decided per arm, before the two are ranked together: a semantic hit cleared
+        # min_similarity in SQL, and lexical_score > 0 means the chunk matched. A lexical-only
+        # chunk usually has a similarity below min_similarity, and must survive all the same.
         filtered = {
             k: {**v, 'origin': 'global' if global_tier else str(scope)} for k, v in all_results.items()
             if v['semantic_score'] >= min_similarity or v['lexical_score'] > 0
@@ -287,8 +278,8 @@ class Retriever:
                 if ce_scores:
                     w = config.RERANKER_WEIGHT
                     for r, ce in zip(deduped, ce_scores, strict=False):
-                        # Kept alongside the blend, not only folded into it. Blending
-                        # -11.4 with a 0.61 similarity yields one number that hides the
+                        # Kept alongside the final score, not only folded into it. Blending
+                        # -11.4 with a rank score yields one number that hides the
                         # cross-encoder's verdict, which the relevance floor needs.
                         r['rerank_score'] = float(ce)
                         r['combined_score'] = (1.0 - w) * r['combined_score'] + w * ce
@@ -337,20 +328,17 @@ class Retriever:
         query_clean: str,
         filtered_results: dict[int, _Candidate],
     ) -> list[RetrievalResult]:
-        """Apply diversity filter, re-ranking, deduplication, and convert to output tuples.
+        """Apply diversity filter, deduplication, cross-encoder, and convert to output tuples.
 
         Returns:
             Final list of RetrievalResult named tuples.
         """
         final_top_k = config.app_state.get_rag_param("RERANK_TOP_K")
-        # The cross-encoder ranks better than the blend, so it chooses from more than it keeps.
+        # The cross-encoder ranks better than the fused order, so it chooses from more than it keeps.
         pool = max(final_top_k, config.RERANK_CANDIDATES) if config.RERANKER_ENABLED else final_top_k
         if config.ENABLE_DIVERSITY_FILTER:
             filtered_results = self._apply_diversity_filter_dict(filtered_results, pool)
             logger.debug(f"[RAG] After diversity filter: {len(filtered_results)} chunks")
-        if config.RERANK_RESULTS and len(filtered_results) > 1:
-            filtered_results = self._rerank_with_signals(query_clean, filtered_results)
-            logger.debug("[RAG] Applied multi-signal re-ranking")
         sorted_results = sorted(
             filtered_results.values(),
             key=lambda x: (x['combined_score'], -(x['chunk_index'])),
@@ -404,7 +392,7 @@ class Retriever:
             query: User's question
             top_k: Number of chunks to retrieve (default from config)
             use_hybrid_search: Enable the independent full-text lexical search
-                arm, merged with semantic search (see _merge_semantic_and_lexical)
+                arm, ranked together with semantic search (see _fuse_ranks)
             knowledge_scope: ``local`` reads *scope*'s documents, ``global`` the global
                 tier, ``hybrid`` both, ranked together. The global tier is skipped when a
                 filename or source filter names the documents to answer from.
@@ -460,6 +448,7 @@ class Retriever:
             return []
 
         logger.info(f"[RAG] {len(filtered_results)} chunks passed threshold")
+        self._fuse_ranks(filtered_results)
         output = self._rank_and_finalize(query_clean, filtered_results)
 
         total_time = time.time() - start_time
@@ -523,57 +512,6 @@ class Retriever:
                     break
 
         return diverse_results
-
-    def _score_term_coverage(self, query_terms: set[str], chunk_words: set[str]) -> float:
-        """Query term coverage bonus: up to 5% for overlapping terms."""
-        if not query_terms:
-            return 0.0
-        return len(query_terms & chunk_words) / len(query_terms) * 0.05
-
-    def _score_position_bonus(self, chunk_index: int) -> float:
-        """Position bonus: early chunks are more likely to contain key info."""
-        return max(0, 0.03 - (chunk_index * 0.002))
-
-    def _score_length_bonus(self, chunk_len: int) -> float:
-        """Length preference: prefer 200-800 char chunks."""
-        if 200 <= chunk_len <= 800:
-            return 0.02
-        if chunk_len < 100:
-            return -0.02
-        return 0.0
-
-    def _rerank_with_signals(
-        self,
-        query: str,
-        results: dict[int, _Candidate]
-    ) -> dict[int, _Candidate]:
-        """
-        Re-rank results using multiple relevance signals.
-
-        Args:
-            query: Query text
-            results: Dictionary of chunk_id -> result data
-
-        Returns:
-            Re-ranked results dictionary
-        """
-        if not results:
-            return results
-
-        query_terms = set(query.lower().split())
-
-        for _chunk_id, data in results.items():
-            chunk_text = data['chunk_text']
-            chunk_words = set(chunk_text.lower().split())
-            score = (
-                data['combined_score']
-                + self._score_term_coverage(query_terms, chunk_words)
-                + self._score_position_bonus(data['chunk_index'])
-                + self._score_length_bonus(len(chunk_text))
-            )
-            data['combined_score'] = score
-
-        return results
 
     def _append_chunks_for_doc(
         self,

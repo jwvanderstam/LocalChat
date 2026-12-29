@@ -369,7 +369,6 @@ class TestSettingsRoutesExtended:
             mc.TOP_K_RESULTS = 20
             mc.RERANK_TOP_K = 10
             mc.DIVERSITY_THRESHOLD = 0.70
-            mc.SEMANTIC_WEIGHT = 0.70
             resp = client.get("/api/settings/rag")
         assert resp.status_code == 200
         data = resp.json()
@@ -395,7 +394,6 @@ class TestSettingsRoutesExtended:
             mc.TOP_K_RESULTS = 20
             mc.RERANK_TOP_K = 10
             mc.DIVERSITY_THRESHOLD = 0.70
-            mc.SEMANTIC_WEIGHT = 0.70
             mc.CHUNK_SIZE = 1200
             mc.CHUNK_OVERLAP = 200
             mc.APP_VERSION = "1.0.0"
