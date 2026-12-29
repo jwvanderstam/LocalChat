@@ -266,6 +266,10 @@ def retrieve_contexts(
     return local_context, web_context, sources
 
 
+def _score(result: RetrievalResult) -> float:
+    return float(result.metadata["combined_score"])
+
+
 def get_rag_context_multi_hop(
     sub_questions: list[str],
     doc_processor: Any,
@@ -279,7 +283,8 @@ def get_rag_context_multi_hop(
 ) -> tuple[str, list[dict[str, Any]]]:
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    all_results: list[RetrievalResult] = []
+    #: Each chunk with its place in its sub-question's ranking.
+    ranked: list[tuple[int, RetrievalResult]] = []
     failure: Exception | None = None
     with ThreadPoolExecutor(max_workers=min(len(sub_questions), 4)) as executor:
         futures = {
@@ -295,20 +300,21 @@ def get_rag_context_multi_hop(
         }
         for future in as_completed(futures):
             try:
-                all_results.extend(future.result())
+                ranked.extend(enumerate(sorted(future.result(), key=_score, reverse=True)))
             except Exception as exc:  # noqa: BLE001 — one sub-question of a plan; the others still contribute
                 logger.warning("[Planner] Sub-question retrieval failed: %s", exc)
                 failure = exc
 
-    if failure is not None and not all_results:
+    if failure is not None and not ranked:
         raise failure
 
     seen: dict[int, RetrievalResult] = {}
-    for r in all_results:
-        if r.chunk_id not in seen or r.similarity > seen[r.chunk_id].similarity:
+    # In turns, the best of every sub-question first: what the limits cut is then the tail of
+    # each, never the whole answer to one. By similarity they cut keyword-only finds first.
+    for _, r in sorted(ranked, key=lambda entry: (entry[0], -_score(entry[1]))):
+        if r.chunk_id not in seen or _score(r) > _score(seen[r.chunk_id]):
             seen[r.chunk_id] = r
-
-    merged = sorted(seen.values(), key=lambda r: r.similarity, reverse=True)[:config.TOP_K_RESULTS]
+    merged = list(seen.values())[:config.TOP_K_RESULTS]
 
     if not merged:
         return "", []

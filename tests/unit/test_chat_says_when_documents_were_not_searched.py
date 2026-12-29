@@ -53,7 +53,7 @@ def test_one_failed_sub_question_leaves_the_passages_of_the_other():
     def _retrieve(question: str, **_: object) -> list[RetrievalResult]:
         if question == "first part?":
             raise EmbeddingGenerationError("The query could not be embedded")
-        return [RetrievalResult("text", "found.md", 0, 0.9, {}, 7)]
+        return [RetrievalResult("text", "found.md", 0, 0.9, {"combined_score": 1.0}, 7)]
 
     processor = MagicMock()
     processor.retrieve_context.side_effect = _retrieve
