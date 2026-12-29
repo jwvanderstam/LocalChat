@@ -461,8 +461,8 @@ class DocumentsRepository:
 
         Returns the same (chunk_text, filename, chunk_index, score, metadata,
         chunk_id) shape as search_similar_chunks so callers can merge both sets.
-        score is ts_rank_cd normalized to [0, 1) via rank-normalization option 32,
-        comparable in scale to search_similar_chunks' cosine similarity.
+        score is ts_rank_cd normalized to [0, 1) via rank-normalization option 32.
+        It is on another scale than a cosine similarity: compare the order, not the values.
 
         Many chunks tie on that score, so the id decides between them. Without it the
         chunks at the LIMIT changed whenever any other document was added.

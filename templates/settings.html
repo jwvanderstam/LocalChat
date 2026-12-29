@@ -519,19 +519,6 @@
                             <div class="text-muted small mt-1 mb-0 setting-doc">{{ setting_docs['diversity-threshold-diversity_threshold'] | safe }}</div>
                         </div>
 
-                        <!-- SEMANTIC_WEIGHT -->
-                        <div class="mb-4">
-                            <label class="form-label fw-semibold" for="input-semantic-w">
-                                Semantic weight <code>SEMANTIC_WEIGHT</code>
-                                <span class="badge bg-primary ms-1" id="badge-semantic-w">0.70</span>
-                            </label>
-                            <input type="range" class="form-range" id="input-semantic-w"
-                                   min="0.30" max="0.90" step="0.05" value="0.70"
-                                   data-badge="badge-semantic-w" data-badge-decimals="2">
-                            <div class="d-flex justify-content-between text-muted small"><span>0.30 (keyword-heavy)</span><span>0.90 (semantic-heavy)</span></div>
-                            <div class="text-muted small mt-1 mb-0 setting-doc">{{ setting_docs['semantic-weight-semantic_weight'] | safe }}</div>
-                        </div>
-
                         <div class="d-flex gap-2 align-items-center">
                             <button class="btn btn-primary" id="save-rag-params-btn">
                                 <i class="bi bi-check-circle me-1"></i>Apply

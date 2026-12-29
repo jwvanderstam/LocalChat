@@ -471,7 +471,6 @@ class TestSettingsRouteEndpoints:
         assert "TOP_K_RESULTS" in rag
         assert "RERANK_TOP_K" in rag
         assert "DIVERSITY_THRESHOLD" in rag
-        assert "SEMANTIC_WEIGHT" in rag
         assert "CHUNK_SIZE" in rag
         assert "CHUNK_OVERLAP" in rag
 
@@ -491,7 +490,6 @@ class TestRagParamsEndpoints:
             "TOP_K_RESULTS":       config.TOP_K_RESULTS,
             "RERANK_TOP_K":        config.RERANK_TOP_K,
             "DIVERSITY_THRESHOLD": config.DIVERSITY_THRESHOLD,
-            "SEMANTIC_WEIGHT":     config.SEMANTIC_WEIGHT,
         }
         yield
         for k, v in saved.items():
@@ -503,7 +501,7 @@ class TestRagParamsEndpoints:
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
-        for key in ("TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD", "SEMANTIC_WEIGHT"):
+        for key in ("TOP_K_RESULTS", "RERANK_TOP_K", "DIVERSITY_THRESHOLD"):
             assert key in data["params"]
             p = data["params"][key]
             assert "value" in p

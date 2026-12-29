@@ -66,7 +66,6 @@ _SETTING_DOC_SLUGS = [
     "retrieval-candidates-top_k_results",
     "chunks-sent-to-llm-rerank_top_k",
     "diversity-threshold-diversity_threshold",
-    "semantic-weight-semantic_weight",
 ]
 
 

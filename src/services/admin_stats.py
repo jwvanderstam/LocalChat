@@ -102,7 +102,6 @@ def gather_admin_stats(app_state: Any) -> dict[str, Any]:
             "TOP_K_RESULTS":       config.app_state.get_rag_param("TOP_K_RESULTS"),
             "RERANK_TOP_K":        config.app_state.get_rag_param("RERANK_TOP_K"),
             "DIVERSITY_THRESHOLD": config.app_state.get_rag_param("DIVERSITY_THRESHOLD"),
-            "SEMANTIC_WEIGHT":     config.app_state.get_rag_param("SEMANTIC_WEIGHT"),
             "CHUNK_SIZE":          config.CHUNK_SIZE,
             "CHUNK_OVERLAP":       config.CHUNK_OVERLAP,
         },

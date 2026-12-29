@@ -123,7 +123,7 @@ If a port is taken (a native Ollama is the usual culprit), move it:
 ## What it does
 
 - **Retrieval.** Hybrid search: a semantic arm (pgvector) and a lexical arm (PostgreSQL
-  full-text), blended and then reranked by a cross-encoder.
+  full-text), ranked together by position and then reranked by a cross-encoder.
 - **Answers.** Streamed, with citations, tool calling, optional web search and long-term
   memory from earlier conversations.
 - **Workspaces and access.** Documents, conversations and memories belong to a workspace,

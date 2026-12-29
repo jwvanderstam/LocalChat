@@ -1,15 +1,14 @@
 {
   "n": 20,
   "metrics": {
-    "recall@1": 0.65,
-    "recall@5": 1.0,
+    "recall@1": 0.7,
+    "recall@5": 0.95,
     "mrr": 0.825
   },
   "settings": {
     "TOP_K_RESULTS": 30,
     "RERANK_TOP_K": 12,
     "DIVERSITY_THRESHOLD": 0.7,
-    "SEMANTIC_WEIGHT": 0.7,
     "RERANKER_ENABLED": true,
     "RERANKER_WEIGHT": 0.3,
     "RERANK_CANDIDATES": 36,

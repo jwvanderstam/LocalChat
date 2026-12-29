@@ -227,34 +227,6 @@ class TestRetrieval:
 
 
 # ============================================================================
-# RE-RANKING TESTS
-# ============================================================================
-
-
-@pytest.mark.unit
-@pytest.mark.rag
-class TestReranking:
-    """Tests for result re-ranking."""
-
-    def test_rerank_with_signals(self):
-        """Should re-rank results using multiple signals."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        # _rerank_with_signals expects Dict[str, Dict[str, Any]]
-        results = {
-            "doc1_0": {"chunk_text": "chunk about cats", "filename": "doc1.pdf", "chunk_index": 0, "combined_score": 0.8},
-            "doc2_0": {"chunk_text": "chunk about dogs", "filename": "doc2.pdf", "chunk_index": 0, "combined_score": 0.9},
-            "doc3_0": {"chunk_text": "chunk about cats and dogs", "filename": "doc3.pdf", "chunk_index": 0, "combined_score": 0.7},
-        }
-
-        reranked = processor.retriever._rerank_with_signals("cats", results)
-
-        assert isinstance(reranked, dict)
-        assert len(reranked) == len(results)
-
-
-# ============================================================================
 # INTEGRATION TESTS
 # ============================================================================
 
@@ -307,12 +279,3 @@ class TestRAGEdgeCases:
         ollama.generate_embedding.return_value = (False, [])
 
         assert DocumentProcessor(db=Mock(), ollama_client=ollama).retrieve_context(query, scope=ALL_WORKSPACES) == []
-
-    def test_rerank_empty_results(self):
-        """Should handle empty results."""
-        from src.rag import DocumentProcessor
-        processor = DocumentProcessor()
-
-        reranked = processor.retriever._rerank_with_signals("query", {})
-
-        assert reranked == {}

@@ -58,101 +58,75 @@ def _lexical_row(filename, chunk_index, score, chunk_id=1, text="some chunk cont
 # ---------------------------------------------------------------------------
 
 class TestMergeSemanticAndLexical:
-    def test_semantic_only_when_lexical_empty(self, retriever):
-        """With no lexical results, combined_score stays exactly the semantic score
-        (preserves non-hybrid ranking) — proves the blend is skipped, not applied
-        with a zero lexical contribution."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6, chunk_id=2)]
+    def test_a_chunk_in_both_arms_keeps_the_score_of_each(self, retriever):
+        merged = retriever._merge_semantic_and_lexical(
+            [_semantic_row("a.pdf", 0, 0.8)], [_lexical_row("a.pdf", 0, 0.4)], {}
+        )
 
-        merged = retriever._merge_semantic_and_lexical(semantic, [])
+        assert (merged[1]["semantic_score"], merged[1]["lexical_score"]) == (0.8, 0.4)
+        assert merged[1]["in_semantic_arm"] is True
 
-        assert merged[1]["combined_score"] == 0.8
-        assert merged[2]["combined_score"] == 0.6
+    def test_a_lexical_only_chunk_carries_its_similarity_but_not_a_semantic_place(self, retriever):
+        merged = retriever._merge_semantic_and_lexical(
+            [_semantic_row("a.pdf", 0, 0.8)], [_lexical_row("code.pdf", 3, 0.9, chunk_id=9)], {9: 0.6}
+        )
 
-    def test_lexical_only_chunk_is_included(self, retriever):
-        """A chunk found ONLY by lexical search (never returned by vector search
-        at all) must survive into the merged set — this is the fix for hybrid
-        search only ever reordering vector search's own candidates."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8)]
-        lexical = [_lexical_row("rare-code.pdf", 3, 0.9, chunk_id=9)]
-
-        merged = retriever._merge_semantic_and_lexical(semantic, lexical)
-
-        assert 9 in merged
-        assert merged[9]["semantic_score"] == 0.0
-        assert merged[9]["lexical_score"] == 0.9
-        assert merged[9]["combined_score"] > 0.0
-
-    def test_combined_score_blends_at_configured_semantic_weight(self, retriever):
-        """combined_score = SEMANTIC_WEIGHT * semantic + (1 - SEMANTIC_WEIGHT) * lexical."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.6, chunk_id=2)]
-        lexical = [_lexical_row("a.pdf", 0, 0.5), _lexical_row("b.pdf", 0, 1.0, chunk_id=2)]
-
-        with patch("src.rag.retrieval.config") as cfg:
-            cfg.app_state.get_rag_param.return_value = 0.7
-            merged = retriever._merge_semantic_and_lexical(semantic, lexical)
-
-        expected_a = 0.7 * 0.8 + 0.3 * 0.5
-        expected_b = 0.7 * 0.6 + 0.3 * 1.0
-        assert abs(merged[1]["combined_score"] - expected_a) < 1e-9
-        assert abs(merged[2]["combined_score"] - expected_b) < 1e-9
-
-    def test_chunk_in_both_arms_records_both_scores(self, retriever):
-        """A chunk present in both result sets keeps its real semantic_score
-        and gets lexical_score populated (not left at the semantic-only default)."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8)]
-        lexical = [_lexical_row("a.pdf", 0, 0.4)]
-
-        with patch("src.rag.retrieval.config") as cfg:
-            cfg.app_state.get_rag_param.return_value = 0.7
-            merged = retriever._merge_semantic_and_lexical(semantic, lexical)
-
-        assert merged[1]["semantic_score"] == 0.8
-        assert merged[1]["lexical_score"] == 0.4
-
-    def test_semantic_only_chunk_gets_discounted_when_hybrid_active(self, retriever):
-        """Once the lexical arm contributes anything, a chunk with NO lexical
-        match must still go through the same blend formula (semantic_weight *
-        semantic + 0), not keep its full undiluted semantic score — otherwise
-        chunks with zero lexical evidence would rank artificially higher than
-        chunks with some lexical evidence."""
-        semantic = [_semantic_row("a.pdf", 0, 0.8), _semantic_row("b.pdf", 0, 0.8, chunk_id=2)]
-        lexical = [_lexical_row("b.pdf", 0, 1.0, chunk_id=2)]  # only b.pdf:0 has a lexical match
-
-        with patch("src.rag.retrieval.config") as cfg:
-            cfg.app_state.get_rag_param.return_value = 0.7
-            merged = retriever._merge_semantic_and_lexical(semantic, lexical)
-
-        expected_a = 0.7 * 0.8 + 0.3 * 0.0
-        assert abs(merged[1]["combined_score"] - expected_a) < 1e-9
+        assert (merged[9]["semantic_score"], merged[9]["lexical_score"]) == (0.6, 0.9)
+        assert merged[9]["in_semantic_arm"] is False
 
 
-class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
-    """A lexical-only chunk blended as semantic 0.0 ranked below every semantic hit, so on the
-    P2-3 corpus none reached the context; 20 of the 29 answers lost before reranking were such
-    chunks (2026-11-21)."""
+# ---------------------------------------------------------------------------
+# _fuse_ranks — each arm counts by the place it gives a chunk, never by its score
+# ---------------------------------------------------------------------------
 
-    def test_a_lexical_only_chunk_blends_its_real_similarity(self, retriever):
-        lexical = [_lexical_row("sheet.xlsx", 4, 0.8, chunk_id=9)]
+def _fused(retriever, semantic, lexical, similarity=None) -> dict[int, float]:
+    merged = retriever._merge_semantic_and_lexical(semantic, lexical, similarity or {})
+    retriever._fuse_ranks(merged)
+    return {chunk_id: c["combined_score"] for chunk_id, c in merged.items()}
 
-        with patch("src.rag.retrieval.config") as cfg:
-            cfg.app_state.get_rag_param.return_value = 0.7
-            merged = retriever._merge_semantic_and_lexical([], lexical, {9: 0.6})
 
-        assert merged[9]["semantic_score"] == 0.6
-        assert abs(merged[9]["combined_score"] - (0.7 * 0.6 + 0.3 * 0.8)) < 1e-9
+class TestFuseRanks:
+    def test_a_chunk_scores_the_sum_of_its_reciprocal_ranks(self, retriever):
+        scores = _fused(
+            retriever,
+            [_semantic_row("a.pdf", 0, 0.8, chunk_id=1), _semantic_row("b.pdf", 0, 0.6, chunk_id=2)],
+            [_lexical_row("b.pdf", 0, 0.9, chunk_id=2), _lexical_row("c.pdf", 0, 0.5, chunk_id=3)],
+        )
 
-    def test_a_strong_lexical_only_chunk_now_outranks_a_weaker_semantic_hit(self, retriever):
-        semantic = [_semantic_row("deck.pdf", 0, 0.65, chunk_id=1)]
-        lexical = [_lexical_row("sheet.xlsx", 4, 0.8, chunk_id=9)]
+        assert scores == pytest.approx({1: 1 / 61, 2: 1 / 62 + 1 / 61, 3: 1 / 62})
 
-        with patch("src.rag.retrieval.config") as cfg:
-            cfg.app_state.get_rag_param.return_value = 0.7
-            merged = retriever._merge_semantic_and_lexical(semantic, lexical, {9: 0.6})
+    def test_a_lexical_only_chunk_gets_no_semantic_place_for_its_similarity(self, retriever):
+        scores = _fused(
+            retriever,
+            [_semantic_row("a.pdf", 0, 0.5, chunk_id=1)],
+            [_lexical_row("b.pdf", 0, 0.9, chunk_id=2)],
+            {2: 0.7},
+        )
 
-        # 0.7 * 0.6 + 0.3 * 0.8 = 0.66 against 0.7 * 0.65 = 0.455; scored 0.0 it was 0.24.
-        assert merged[9]["combined_score"] > merged[1]["combined_score"]
+        assert scores == pytest.approx({1: 1 / 61, 2: 1 / 61})
 
+    def test_many_lexical_hits_do_not_crowd_out_the_best_semantic_ones(self, retriever):
+        """The defect: 60 hits on common words with high lexical scores took nearly every
+        place in the pool, so the passage with the answer never met the cross-encoder."""
+        semantic = [_semantic_row(f"s{i}.pdf", 0, 0.6 - i / 1000, chunk_id=i) for i in range(1, 61)]
+        lexical = [_lexical_row(f"l{i}.pdf", 0, 0.99, chunk_id=100 + i) for i in range(1, 61)]
+
+        scores = _fused(retriever, semantic, lexical, {100 + i: 0.55 for i in range(1, 61)})
+
+        pool = sorted(scores, key=lambda c: -scores[c])[:36]
+        assert set(pool) == set(range(1, 19)) | set(range(101, 119))
+
+    def test_equal_lexical_scores_are_ranked_by_chunk_id_as_in_sql(self, retriever):
+        scores = _fused(
+            retriever,
+            [_semantic_row("b.pdf", 0, 0.8, chunk_id=8)],
+            [_lexical_row("a.pdf", 0, 0.5, chunk_id=7), _lexical_row("b.pdf", 0, 0.5, chunk_id=8)],
+        )
+
+        assert scores == pytest.approx({7: 1 / 61, 8: 1 / 61 + 1 / 62})
+
+
+class TestSimilarityOfLexicalOnlyChunks:
     def test_the_pipeline_asks_only_for_chunks_vector_search_did_not_return(self, retriever):
         retriever._db = MagicMock()
         retriever._db.documents.search_similar.return_value = [_semantic_row("a.pdf", 0, 0.7, chunk_id=1)]
@@ -185,22 +159,12 @@ class TestLexicalOnlyChunksAreBlendedWithTheirSimilarity:
 
 
 # ---------------------------------------------------------------------------
-# _run_retrieval_pipeline — the threshold must gate on each arm's own score,
-# never on the blended combined_score. Regression coverage for a bug where
-# _merge_semantic_and_lexical was tested in isolation but the pipeline-level
-# filter that runs immediately after it was not: a lexical-only chunk's
-# semantic_score is 0.0, so combined_score = lexical_weight * lexical_score,
-# and ts_rank_cd's rank/(rank+1) normalization is always < 1.0 — at default
-# weights (0.70/0.30) and threshold (0.30), no lexical-only chunk could ever
-# reach 0.30, and any query with even one lexical hit silently shrank every
-# pure-semantic result by 30%, dropping previously-passing matches.
+# _run_retrieval_pipeline — each arm's own score decides survival: a lexical-only chunk has a
+# similarity below the threshold, and must reach the ranking all the same.
 # ---------------------------------------------------------------------------
 
 class TestRunRetrievalPipelineThreshold:
     def test_lexical_only_chunk_survives_the_pipeline_filter(self, retriever):
-        """At default weights this chunk's combined_score (0.30 * 0.9 = 0.27)
-        is below min_similarity (0.30) — it must survive anyway, on
-        lexical_score > 0, not on the blended score."""
         retriever._db = MagicMock()
         retriever._db.documents.search_similar.return_value = []
         retriever._db.documents.search_lexical.return_value = [
@@ -219,11 +183,6 @@ class TestRunRetrievalPipelineThreshold:
         assert 1 in filtered
 
     def test_pure_semantic_chunk_not_punished_by_unrelated_lexical_hit(self, retriever):
-        """A chunk found only by vector search, already above min_similarity
-        (search_similar_chunks applies the threshold at the SQL level), must
-        survive even though the lexical arm returned results — for a
-        different chunk entirely — for this query. Diluting this chunk's
-        own score by the blend (0.70 * 0.40 = 0.28 < 0.30) must not drop it."""
         retriever._db = MagicMock()
         retriever._db.documents.search_similar.return_value = [
             _semantic_row("semantic_only.pdf", 0, 0.40, chunk_id=2),
@@ -419,7 +378,6 @@ def _finalize(retriever, candidates: dict, *, reranker_enabled: bool, pool: int,
     with patch("src.rag.retrieval.config") as cfg, \
          patch("src.rag.reranker.get_reranker", return_value=_cross_encoder_preferring("passage 20 ")):
         cfg.ENABLE_DIVERSITY_FILTER = True
-        cfg.RERANK_RESULTS = False
         cfg.RERANKER_ENABLED = reranker_enabled
         cfg.RERANKER_WEIGHT = 0.3
         cfg.RERANK_MIN_SCORE = -5.0
@@ -490,9 +448,17 @@ def test_nothing_found_is_an_empty_list(searched):
     assert searched[0].retrieve_context("query", scope=ALL_WORKSPACES) == []
 
 
-@pytest.mark.parametrize(
-    ("length", "bonus"),
-    [(99, -0.02), (100, 0.0), (199, 0.0), (200, 0.02), (800, 0.02), (801, 0.0)],
-)
-def test_the_length_bonus_favours_a_paragraph_over_a_fragment(length, bonus):
-    assert Retriever(MagicMock(), MagicMock())._score_length_bonus(length) == bonus
+def test_several_workspaces_are_ranked_as_one_search(searched):
+    """Ranked apart, the best chunk of a workspace with nothing relevant would tie for first."""
+    retriever, _, db = searched
+    rows = {
+        "ws-1": [_semantic_row("a.pdf", i, 0.9 - i / 100, chunk_id=i + 1, text=f"passage{i}") for i in range(0, 9, 3)],
+        "ws-2": [_semantic_row("weak.pdf", 0, 0.4, chunk_id=50)],
+    }
+    db.documents.search_similar.side_effect = lambda *_, scope, **__: rows[scope]
+
+    with patch("src.rag.retrieval.config.RERANKER_ENABLED", False):
+        results = retriever.retrieve_context("query", scope="ws-1", additional_workspace_ids=["ws-2"])
+
+    scores = {r.chunk_id: r.metadata["combined_score"] for r in results}
+    assert scores == pytest.approx({1: 1 / 61, 4: 1 / 62, 7: 1 / 63, 50: 1 / 64})
