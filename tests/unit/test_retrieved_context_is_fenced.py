@@ -131,3 +131,14 @@ class TestTheSystemPromptSaysWhatTheFencesMean:
         _, final = _build_context_prompt("q", context, "", [], True, False)
 
         assert _fences(final, "document") == ["a.pdf"]
+
+
+@pytest.mark.parametrize("room", [0, 1])
+def test_the_limit_counts_the_fences_and_not_the_passages_alone(room):
+    results = [RetrievalResult("x" * 50, f"doc{i}.md", 0, 0.9, {}, i) for i in range(2)]
+    formatter = Retriever(db=None, ollama_client=None)
+    whole = len(formatter.format_context_for_llm(results))
+
+    context = formatter.format_context_for_llm(results, max_length=whole - room)
+
+    assert ("doc1.md" in context, len(context) <= whole - room) == (room == 0, True)
