@@ -279,3 +279,16 @@ class TestTheExtractedScriptsAreActuallyLoaded:
             for match in re.finditer(r"\son(?:click|change|submit|input)=", html):
                 offenders.append(f"{path.name}:{html[:match.start()].count(chr(10)) + 1}")
         assert not offenders, offenders
+
+
+@pytest.mark.parametrize(("base_url", "expected"), [
+    ("https://testserver", "max-age=31536000; includeSubDomains"),
+    ("http://testserver", None),  # over HTTP it would pin a development server to HTTPS
+])
+def test_hsts_is_sent_over_tls_only(base_url, expected):
+    app = FastAPI()
+    setup_security_headers(app)
+
+    response = TestClient(app, base_url=base_url).get("/")
+
+    assert response.headers.get("strict-transport-security") == expected

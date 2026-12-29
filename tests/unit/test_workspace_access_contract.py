@@ -196,3 +196,47 @@ class TestDenialMessages:
         assert check_workspace_access(
             _request(token=_user_token(), db=_member_db(None)), _WS, "viewer"
         ) == (403, "Access denied: not a workspace member")
+
+
+class TestWhoTheRequestIsRecordedAs:
+    """Tools and plugins are checked against what the guard records on the request."""
+
+    def test_an_api_key_is_recorded_with_its_own_role_and_no_user(self):
+        request = _request(db=_key_db(role="viewer"))
+
+        assert _check_api_key_access(request, "lcw_key", _WS, "viewer") is None
+
+        assert request.state.resolved_role == "viewer"
+        assert request.state.resolved_user_id is None
+        assert request.state.resolved_via_api_key is True
+
+    def test_an_administrator_is_recorded_as_one(self):
+        db = _member_db()
+        db.users.get_role.return_value = "admin"
+        request = _request(token=_user_token(), db=db)
+
+        assert check_workspace_access(request, _WS, "owner") is None
+
+        assert request.state.resolved_role == "admin"
+        assert request.state.resolved_user_id == _USER
+
+    def test_a_member_is_recorded_with_the_role_held_in_this_workspace(self):
+        db = _member_db("viewer")
+        db.users.get_role.return_value = "user"
+        request = _request(token=_user_token(), db=db)
+
+        assert check_workspace_access(request, _WS, "viewer") is None
+
+        assert request.state.resolved_role == "viewer"
+        assert request.state.resolved_user_id == _USER
+
+
+def test_an_api_key_is_not_looked_up_in_a_disconnected_database():
+    db = _key_db()
+    db.is_connected = False
+
+    denial = _check_api_key_access(_request(db=db), "lcw_key", _WS, "viewer")
+
+    assert denial is not None
+    assert denial[0] == 503
+    db.api_keys.resolve.assert_not_called()
