@@ -1,17 +1,5 @@
 {% extends "base.html" %}
 
-{% block extra_head %}
-<style>
-    .assistant-message .message-content:has(.table-responsive) {
-        max-width: 95%;
-    }
-    .message-text .table-responsive {
-        margin-left: -0.25rem;
-        margin-right: -0.25rem;
-    }
-</style>
-{% endblock %}
-
 {% block content %}
 <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom">
     <h1 class="h2">Chat Interface</h1>
@@ -110,13 +98,11 @@
 
 <!-- Message Templates -->
 <template id="user-message-template">
-    <div class="message user-message mb-3">
-        <div class="d-flex justify-content-end">
-            <div class="message-content bg-primary text-white p-3 rounded" style="max-width: 75%;">
-                <div class="message-text"></div>
-                <small class="message-time text-white-50 d-block mt-1"></small>
-            </div>
+    <div class="message user-message">
+        <div class="message-content">
+            <div class="message-text"></div>
         </div>
+        <small class="message-time"></small>
     </div>
 </template>
 

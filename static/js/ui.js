@@ -45,38 +45,98 @@ function renderTable(lines) {
     const rows = lines.map(l =>
         l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim())
     );
-    const header = rows[0];
-    const body   = rows.slice(2);
-    const ths = header.map(h => `<th>${escapeHtml(h)}</th>`).join('');
-    const trs = body.map(row => {
-        const tds = row.map(c => `<td>${escapeHtml(c)}</td>`).join('');
-        return `<tr>${tds}</tr>`;
-    }).join('');
-    return `<div class="table-responsive my-2"><table class="table table-sm table-bordered table-striped mb-0"><thead class="table-light"><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+    const ths = rows[0].map(h => `<th>${formatInline(h)}</th>`).join('');
+    const trs = rows.slice(2)
+        .map(row => `<tr>${row.map(c => `<td>${formatInline(c)}</td>`).join('')}</tr>`)
+        .join('');
+    return `<div class="message-table"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
 }
 
+// Escapes first, so the only tags in the result are the ones added here. Code spans are
+// split off before emphasis: `a ** b` is code, not bold.
 function formatInline(text) {
-    text = text.replace(/[<>&]/g, (char) => {
-        switch (char) {
-            case '<': return '&lt;';
-            case '>': return '&gt;';
-            case '&': return '&amp;';
-            default:  return char;
-        }
-    });
-    text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    text = text.replace(/\*(.+?)\*/g,     '<em>$1</em>');
-    text = text.replace(/`(.+?)`/g,       '<code>$1</code>');
-    return text;
+    return escapeHtml(text).split(/(`[^`]+`)/).map((part, i) => (i % 2
+        ? `<code>${part.slice(1, -1)}</code>`
+        : part.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>')
+    )).join('');
 }
 
+const HEADING   = /^\s{0,3}(#{1,6})\s+(.*)$/;
+const FENCE     = /^(\s*)```/;
+const RULE      = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const LIST_ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+(.*)$/;
+
+function startsTable(lines, i) {
+    return lines[i].includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]);
+}
+
+function startsBlock(lines, i) {
+    return [HEADING, FENCE, RULE, LIST_ITEM].some(re => re.test(lines[i])) || startsTable(lines, i);
+}
+
+// Deeper indentation than the first item nests under the item above it.
+function renderList(items) {
+    const { indent, number } = items[0];
+    let html = '';
+    for (let i = 0, next; i < items.length; i = next) {
+        next = i + 1;
+        while (next < items.length && items[next].indent > indent) next++;
+        const children = items.slice(i + 1, next);
+        html += `<li>${items[i].lines.map(formatInline).join('<br>')}`
+            + `${children.length ? renderList(children) : ''}</li>`;
+    }
+    // The model's own numbering survives a list interrupted by a paragraph or a code block.
+    return number === undefined ? `<ul>${html}</ul>` : `<ol start="${Number(number)}">${html}</ol>`;
+}
+
+// Returns the items of the list that starts at lines[i], and the first line after it.
+function readList(lines, i) {
+    const items = [];
+    while (i < lines.length) {
+        const match = !RULE.test(lines[i]) && lines[i].match(LIST_ITEM);
+        if (match) {
+            const [, space, number, text] = match;
+            const first = items[0];
+            if (first && space.length <= first.indent && (number === undefined) !== (first.number === undefined)) break;
+            items.push({ indent: space.length, number, lines: [text] });
+        } else if (/^\s+\S/.test(lines[i]) && !FENCE.test(lines[i])) {
+            items[items.length - 1].lines.push(lines[i].trim());
+        } else if (lines[i].trim() !== '' || !LIST_ITEM.test(lines[i + 1] ?? '')) {
+            break;
+        }
+        i++;
+    }
+    return [items, i];
+}
+
+// The Markdown that models actually write: headings, lists, tables, code blocks and rules.
 export function formatMessageText(text) {
-    const lines  = text.replace(/\r\n?/g, '\n').split('\n');
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
     const output = [];
     let i = 0;
 
     while (i < lines.length) {
-        if (lines[i].includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+        const line = lines[i];
+        const heading = line.match(HEADING);
+        const fence = line.match(FENCE);
+        if (line.trim() === '') {
+            i++;
+        } else if (fence) {
+            // An unclosed fence runs to the end, which is what a streaming answer looks like.
+            const code = [];
+            for (i++; i < lines.length && !FENCE.test(lines[i]); i++) {
+                code.push(lines[i].startsWith(fence[1]) ? lines[i].slice(fence[1].length) : lines[i]);
+            }
+            i++;
+            output.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+        } else if (heading) {
+            const level = Math.min(heading[1].length, 3) + 2;
+            output.push(`<h${level}>${formatInline(heading[2].trim())}</h${level}>`);
+            i++;
+        } else if (RULE.test(line)) {
+            output.push('<hr>');
+            i++;
+        } else if (startsTable(lines, i)) {
             const tableLines = [];
             while (i < lines.length) {
                 if (lines[i].includes('|')) {
@@ -88,12 +148,20 @@ export function formatMessageText(text) {
                 }
             }
             output.push(renderTable(tableLines));
+        } else if (LIST_ITEM.test(line)) {
+            const [items, next] = readList(lines, i);
+            output.push(renderList(items));
+            i = next;
         } else {
-            output.push(formatInline(lines[i++]));
+            const paragraph = [];
+            do {
+                paragraph.push(formatInline(lines[i++]));
+            } while (i < lines.length && lines[i].trim() !== '' && !startsBlock(lines, i));
+            output.push(`<p>${paragraph.join('<br>')}</p>`);
         }
     }
 
-    return output.join('<br>');
+    return output.join('');
 }
 
 export function updateModeBadge() {

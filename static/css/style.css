@@ -250,15 +250,10 @@ main > .d-flex.border-bottom {
     max-width: 680px !important;
 }
 
-.user-message .message-content,
 .assistant-message .message-content {
     background: transparent !important;
-    background-color: transparent !important;
     border: 0 !important;
-    box-shadow: none !important;
-    border-radius: 0;
     padding: 0 !important;
-    color: var(--lc-text) !important;
 }
 
 .user-message,
@@ -266,44 +261,31 @@ main > .d-flex.border-bottom {
     margin-bottom: 1.75rem !important;
 }
 
-/* The user turn is right-aligned in the template (.d-flex.justify-content-end,
- * a Bootstrap utility carrying !important). Both turns start at the same left
- * margin here, so the transcript reads as one column rather than a chat app's
- * two. Specificity, not !important-stacking, is what wins this. */
-.user-message > .d-flex {
-    justify-content: flex-start !important;
+/* The question is a box on the right; the answer is open prose on the left. */
+.user-message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding-right: 0.75rem;
 }
 
-/* .text-white-50 on the user timestamp, likewise a utility with !important. */
-.user-message .message-time,
-.assistant-message .message-time {
-    color: var(--lc-text-3) !important;
+.user-message .message-content {
+    max-width: min(75%, 560px) !important;
+    background: var(--lc-surface);
+    border: 1px solid var(--lc-border);
+    border-radius: 14px 14px 4px 14px;
+    padding: 0.6rem 0.95rem;
 }
 
-/* Speaker is a small label above the text rather than a coloured bubble, so
- * both turns start at the same left margin and the answer reads as prose. */
-.user-message .message-content::before,
 .assistant-message .message-content::before {
+    content: "LocalChat";
     display: block;
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     margin-bottom: 0.4rem;
-}
-
-.user-message .message-content::before {
-    content: "You";
-    color: var(--lc-text-3);
-}
-
-.assistant-message .message-content::before {
-    content: "LocalChat";
     color: var(--lc-accent);
-}
-
-.user-message .message-text {
-    color: var(--lc-text-2);
 }
 
 .message-text {
@@ -313,6 +295,81 @@ main > .d-flex.border-bottom {
     font-size: 0.9375rem;
     text-wrap: pretty;
 }
+/* pre-wrap is for the question, which is plain text; an answer is rendered blocks. */
+.message-text > :last-child { margin-bottom: 0; }
+
+.message-text p,
+.message-text ul,
+.message-text ol,
+.message-text pre,
+.message-table { margin-bottom: 0.85rem; }
+
+.message-text h3,
+.message-text h4,
+.message-text h5 {
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    margin: 1.5rem 0 0.5rem;
+}
+.message-text > :first-child { margin-top: 0; }
+.message-text h3 { font-size: 1.125rem; }
+.message-text h4 { font-size: 1rem; }
+.message-text h5 { font-size: 0.9375rem; }
+
+.message-text ul,
+.message-text ol { padding-left: 1.25rem; }
+.message-text li { margin-bottom: 0.3rem; }
+.message-text li > ul,
+.message-text li > ol { margin: 0.3rem 0 0; }
+.message-text li::marker { color: var(--lc-accent); }
+
+.message-text hr {
+    margin: 1.25rem 0;
+    border-color: var(--lc-border);
+    opacity: 1;
+}
+
+.message-text pre {
+    background-color: var(--lc-surface);
+    border: 1px solid var(--lc-border);
+    border-radius: var(--lc-radius-lg);
+    padding: 0.75rem 0.9rem;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+
+.message-table {
+    overflow-x: auto;
+    border: 1px solid var(--lc-border);
+    border-radius: var(--lc-radius-lg);
+    background-color: var(--lc-surface);
+}
+
+.message-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.message-table th,
+.message-table td {
+    padding: 0.55rem 0.85rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.message-table th {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--lc-accent);
+    background-color: var(--lc-accent-bg);
+}
+
+.message-table tbody tr + tr { border-top: 1px solid var(--lc-hairline); }
+.message-table tbody tr:hover { background-color: var(--lc-selected); }
 
 .message-text code {
     background-color: var(--lc-selected);
@@ -320,6 +377,12 @@ main > .d-flex.border-bottom {
     padding: 1px 5px;
     border-radius: 3px;
     font-size: 0.875em;
+}
+
+.message-text pre code {
+    background: none !important;
+    padding: 0;
+    font-size: inherit;
 }
 
 .message-time {
