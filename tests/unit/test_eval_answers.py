@@ -242,8 +242,9 @@ class TestAnswerRetry:
             self._answer([self.TIMEOUT, self.TIMEOUT])
 
     def test_another_error_is_not_asked_again(self):
+        replies = [RuntimeError("model not found"), "never reached"]
         with pytest.raises(RuntimeError, match="model not found"):
-            self._answer([RuntimeError("model not found"), "never reached"])
+            self._answer(replies)
 
 
 class TestOneCaseFailing:

@@ -55,7 +55,7 @@ change anything. The global knowledge tier is closed to it, as it is to every ke
 |---|---|
 | 401 | The key is missing, mistyped or revoked |
 | 403 "Use a workspace API key" | A login token was sent instead of a key |
-| 403 "Browser requests are not accepted" | The client runs in a web page; the endpoint is for programs |
+| 403 "Cross-origin request refused" or "Browser requests are not accepted" | The client runs in a web page, on another site or on LocalChat's own; the endpoint is for programs |
 | 429 | More than `RATELIMIT_GENERAL` requests (60 a minute) from one address |
 | "Search is busy: try again in a moment" | Other searches are still waiting for the embedding model; if it persists, Ollama is not answering |
 | "Search is unavailable: the embedding model did not answer" | Ollama is down, or has no embedding model |
