@@ -9,13 +9,14 @@ global contribution in a multi-hop answer was cited as a workspace document (GKB
 
 from __future__ import annotations
 
+from threading import Event
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from src.rag.planner import QueryPlan
-from src.rag.retrieval import RetrievalResult
+from src.rag.retrieval import RetrievalResult, Retriever
 from src.services import chat
 
 pytestmark = pytest.mark.unit
@@ -150,3 +151,35 @@ class TestSubQuestionsShareTheContext:
         assert [(s["chunk_id"], s["low_relevance"]) for s in _retrieve(processor, MULTI_HOP)] == [
             (2, False), (1, False),
         ]
+
+    def test_three_parts_that_each_fill_one_document_all_reach_the_context(self):
+        questions = ["first part?", "second part?", "third part?"]
+        processor = _answers({
+            question: [
+                RetrievalResult(f"part {part} place {i} ".ljust(1200, "x"), f"doc{part}.md", i * 3, 0.5,
+                                {"combined_score": 9.0 - i}, part * 100 + i)
+                for i in range(12)
+            ]
+            for part, question in enumerate(questions)
+        })
+        processor.format_context_for_llm.side_effect = Retriever(MagicMock(), MagicMock()).format_context_for_llm
+
+        # The default limit of 24,576 characters holds 20 of these 36 passages.
+        context, _ = chat.get_rag_context_multi_hop(questions, processor, [], scope=WS)
+
+        assert [
+            [i for i in range(12) if f"part {part} place {i} " in context] for part in range(3)
+        ] == [list(range(7)), list(range(7)), list(range(6))]
+
+    def test_equal_scores_follow_the_order_of_the_parts_not_of_finishing(self):
+        def _slow_first(question: str, **_: Any) -> list[RetrievalResult]:
+            if question == "first part?":
+                second_done.wait(5)
+                return [_scored(1, 0.5, 1.0)]
+            second_done.set()
+            return [_scored(2, 0.5, 1.0)]
+
+        second_done = Event()
+        processor = _processor([])
+        processor.retrieve_context.side_effect = _slow_first
+        assert [s["chunk_id"] for s in _retrieve(processor, MULTI_HOP)] == [1, 2]

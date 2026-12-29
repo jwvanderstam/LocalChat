@@ -281,13 +281,13 @@ def get_rag_context_multi_hop(
     scope: Scope,
     knowledge_scope: KnowledgeScope = "local",
 ) -> tuple[str, list[dict[str, Any]]]:
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import ThreadPoolExecutor
 
     #: Each chunk with its place in its sub-question's ranking.
     ranked: list[tuple[int, RetrievalResult]] = []
     failure: Exception | None = None
     with ThreadPoolExecutor(max_workers=min(len(sub_questions), 4)) as executor:
-        futures = {
+        futures = [
             executor.submit(
                 doc_processor.retrieve_context, q,
                 filename_filter=filename_filter,
@@ -295,10 +295,10 @@ def get_rag_context_multi_hop(
                 source_ids=source_ids or [],
                 scope=scope,
                 knowledge_scope=knowledge_scope,
-            ): q
+            )
             for q in sub_questions
-        }
-        for future in as_completed(futures):
+        ]
+        for future in futures:
             try:
                 ranked.extend(enumerate(sorted(future.result(), key=_score, reverse=True)))
             except Exception as exc:  # noqa: BLE001 — one sub-question of a plan; the others still contribute

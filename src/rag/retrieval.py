@@ -9,7 +9,6 @@ context formatting for LLM prompts.
 
 import re
 import time
-from collections import defaultdict
 from typing import Any, Literal, NamedTuple
 
 from .. import config
@@ -61,6 +60,10 @@ _CONTRACTIONS: dict[str, str] = {
     "they've": "they have", "i'll": "i will", "you'll": "you will",
     "we'll": "we will", "they'll": "they will",
 }
+
+
+def _document_opening(filename: str) -> str:
+    return "\n" + fence_open("document", filename)
 
 
 class Retriever:
@@ -513,37 +516,16 @@ class Retriever:
 
         return diverse_results
 
-    def _append_chunks_for_doc(
-        self,
-        doc_num: int,
-        chunks: list[tuple[str, int, float, dict[str, Any]]],
-        formatted_parts: list[str],
-        current_length: int,
-        max_length: int,
-    ) -> tuple[int, int]:
-        """Append formatted chunk passages for one document into formatted_parts.
-
-        Returns:
-            (new_current_length, chunks_added)
-        """
-        chunks_added = 0
-        for chunk_text, _chunk_index, _similarity, metadata in chunks:
-            formatted_chunk = self._format_single_chunk(chunk_text, metadata)
-            if current_length + len(formatted_chunk) > max_length:
-                logger.info(f"Context size limit reached: {chunks_added} chunks from doc {doc_num}")
-                return current_length, chunks_added
-            formatted_parts.append(formatted_chunk)
-            current_length += len(formatted_chunk)
-            chunks_added += 1
-        return current_length, chunks_added
-
     def format_context_for_llm(
         self,
         results: list[RetrievalResult],
         max_length: int = 30000
     ) -> str:
         """
-        Format retrieved context with rich presentation for LLM prompts.
+        Format retrieved context for LLM prompts, grouped by document.
+
+        The length limit applies in the order *results* come in, before the grouping: a long
+        document must not take the room of a better-placed passage from another one.
 
         Args:
             results: List of (chunk_text, filename, chunk_index, similarity, metadata) tuples
@@ -557,32 +539,27 @@ class Retriever:
 
         logger.debug(f"Formatting {len(results)} chunks for LLM (max length: {max_length})")
 
-        doc_chunks = defaultdict(list)
-        for chunk_text, filename, chunk_index, similarity, metadata, *_ in results:
-            doc_chunks[filename].append((chunk_text, chunk_index, similarity, metadata))
-
-        formatted_parts = []
-        current_length = 0
-        chunks_included = 0
-
         closing = fence_close("document")
-        for doc_num, (filename, chunks) in enumerate(doc_chunks.items(), 1):
-            opening = "\n" + fence_open("document", filename)
-            if current_length + len(opening) + len(closing) > max_length:
-                break
-            passages: list[str] = []
-            length_after, added = self._append_chunks_for_doc(
-                doc_num, chunks, passages, current_length + len(opening),
-                max_length - len(closing),
-            )
-            if not added:
+        passages: dict[str, list[str]] = {}
+        length = included = 0
+        for chunk_text, filename, _, _, metadata, _ in results:
+            passage = self._format_single_chunk(chunk_text, metadata)
+            added = len(passage)
+            if filename not in passages:
+                added += len(_document_opening(filename)) + len(closing)
+            if length + added > max_length:
                 continue
-            formatted_parts += [opening, *passages, closing]
-            current_length = length_after + len(closing)
-            chunks_included += added
+            passages.setdefault(filename, []).append(passage)
+            length += added
+            included += 1
 
-        final_context = "".join(formatted_parts)
-        logger.info(f"Formatted context: {len(final_context):,} chars from {chunks_included} chunks across {len(doc_chunks)} documents")
+        final_context = "".join(
+            _document_opening(filename) + "".join(parts) + closing for filename, parts in passages.items()
+        )
+        logger.info(
+            "Formatted context: %d characters from %d of %d chunks across %d documents",
+            len(final_context), included, len(results), len(passages),
+        )
         return final_context
 
     def _format_single_chunk(self, chunk_text: str, metadata: dict[str, Any]) -> str:
