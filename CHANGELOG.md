@@ -8,6 +8,36 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 
 ## [Unreleased]
 
+## [4.0.0] — 2026-12-30
+
+A major release: an upgrade asks you to act. Search finds far more answers, most of all in
+Dutch; other AI assistants can search a workspace over MCP; and an outside security audit, with
+a separate review, led to a long list of fixes. A lot is gone: the cloud connectors, the old MCP
+servers, two caches, three tables and a second PDF reader.
+
+### Upgrading from 3.9.0
+
+Do these in order. The entries below say why.
+
+1. **Make a backup** ([how](docs/OPERATIONS.md)). The upgrade embeds every document again and
+   deletes three tables.
+2. If you ran the `mcp` compose profile, remove its containers **before you pull**:
+   `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`
+3. With an NVIDIA card, add `COMPOSE_PATH_SEPARATOR=,` and
+   `COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml` to `.env`, or the models run on the CPU.
+4. In `.env`, remove `OLLAMA_EMBEDDING_MODEL` if it names `nomic-embed-text`, and remove
+   `REDIS_ENABLED=False` unless you want Redis off.
+5. Pull the new version, start it, then run
+   `docker compose exec ollama ollama pull qwen3-embedding:0.6b`. Chat and upload refuse until
+   the model is there.
+6. If you used the Google Drive, OneDrive or SharePoint connector, delete it and withdraw
+   LocalChat's access in your Google or Microsoft account.
+
+If you call the API, or run a bot: more than 60 requests a minute to one path now gets a 429,
+refused requests carry `message` instead of `error`, a refused chat field answers 400 instead of
+422, and a question that cannot be searched answers 503. A reverse proxy in front of a
+plain-HTTP installation must pass the `Host` header through.
+
 ### Security
 
 - **A browser's write from another origin is refused** with a 403. Scripts and other clients
@@ -34,70 +64,6 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   never run at once.
 - **A connector made before its creator was recorded is removed,** like one whose creator left.
   Make it again if you still want it. Imported documents stay.
-
-### Added
-
-- **A stronger judge for the answer evaluation, only when you ask for it.**
-  `eval_answers.py rejudge --judge-url` lets a model on an OpenAI-compatible service grade
-  whether answers are correct. It shows what it would send and sends nothing until you type the
-  key. The documents and the retrieved passages stay on the machine.
-- **[Measure and improve answers](docs/ANSWER_QUALITY.md),** a guide to the evaluation.
-- **Other AI assistants can search a workspace, over MCP.** `POST /mcp` offers one read-only
-  tool, `search_documents`, to any Model Context Protocol client that holds a workspace API
-  key. It runs inside the application, on the existing retrieval and permissions: no extra
-  container, setting or credential. It is unrelated to the servers removed below, which
-  LocalChat used to call itself. How to connect, and when passages leave the machine:
-  [docs/MCP.md](docs/MCP.md).
-
-### Changed
-
-- **Search finds far more answers, most of all in Dutch.** Meaning search and keyword search are
-  now ranked together by position. Their scores used to be added up, and hits on common words then
-  took nearly every place before the reranker. On 120 questions about public Dutch documents the
-  passage with the answer reached the model 68 times instead of 32; on 144 English questions, 108
-  instead of 95. A question that is split into parts now gives each part its share of the context.
-  **Upgrading:** the setting `SEMANTIC_WEIGHT` is gone and can be removed from an
-  `.env`; `POST /api/settings/rag` refuses it. A chat answer no longer carries
-  `answer_confidence`, nor its sources `combined_score`; no page used them.
-- **One setting runs the Docker stack without Redis:** [how](docs/CONFIGURATION.md#redis). Redis
-  stays on by default and keeps the counters of the rate limits. `.env.example` no longer carries
-  `REDIS_ENABLED=False`, which started the container and left it unused. **Upgrading:** that line
-  still means off in an existing `.env`; delete it to let the app use Redis.
-- **A Redis password may hold `/`, `?`, `#` and `%`.** They broke the address.
-
-### Removed
-
-- **`PDF_LOADER` and the extractor it was meant to choose.** The setting never did anything: every
-  uploaded PDF went through `pdfplumber`, page by page. `pymupdf` and
-  `onnxruntime` leave the image with it, and five packages they brought. Remove the line from
-  your `.env`; one left behind is ignored.
-- **The two caches that kept nothing.** An embedding cache and a query cache were created at the
-  start and never read or written. Gone with them are their cards on the Settings page and `cache`
-  in the replies of `/api/status`, `/api/health` and `/api/settings/stats`.
-- **The Google Drive, OneDrive and SharePoint connectors,** with the `/api/oauth/*` and
-  `/api/connectors/available` routes and the `GOOGLE_*` and `MICROSOFT_*` settings. Google Drive
-  imported files from outside the folder you chose. OneDrive asked for the whole drive from its
-  second sync, SharePoint always read the whole library, both missed files deleted in a business
-  account, and a failed sync showed as successful. None was ever tested against a real account.
-  Local folders and webhooks stay. **Upgrading:** if you used one, delete the connector through
-  `DELETE /api/connectors/{id}` and withdraw LocalChat's access in your Google or Microsoft
-  account. The upgrade deletes the stored tokens. Imported documents stay; look through them for
-  files you did not mean to share.
-- **The tables `oauth_tokens`, `entities` and `entity_relations`,** which nothing used any more.
-  Migration `0026` deletes them with their rows. **Upgrading:** make a backup first if you want
-  to keep those.
-- **The MCP servers.** Compose handed two of the three the database owner's password, a
-  superuser, and all three the application's signing keys. None of them worked there:
-  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
-  could not load the configuration without a password it was not given. Chat fell back to
-  searching in-process every time, so nothing it does changes. Gone with them are
-  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
-  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
-  profile, remove its containers before you pull, or they keep running with those credentials:
-  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
-
-### Security
-
 - **Ollama's cloud models are switched off in the Docker setup** (`OLLAMA_NO_CLOUD`). With an
   Ollama account signed in, a model tagged `cloud` sent the question and its passages to
   Ollama's servers. If you use one, remove that line from `docker-compose.yml`.
@@ -119,20 +85,48 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
 - **Migrations connect with `PG_SSLMODE`.** They opened a connection of their own without it,
   so an installation set to `require` ran its schema upgrade over whatever the server offered.
 - **A connector stops when its creator loses access.** Decided with CONN-1 and never enforced:
-  a connector kept syncing, on its creator's OAuth token, after that user left the workspace or
-  was retired. Each sync now checks first. A connector whose creator is retired or no
-  longer a member is deleted, with its sync log and the OAuth token it used, unless another
-  connector of theirs needs that token; a retired account keeps none. Deactivating an account
-  only pauses its connectors until it is active again. The application log records a removal,
-  and the documents stay. A global admin needs no membership. To resume, an owner creates the connector again: it takes over each of those documents when it
-  next syncs the file, instead of importing it twice. Google Drive reports only changes made
-  after connecting, so there a document is taken over when its file next changes.
+  a connector kept syncing after that user left the workspace or was retired. Each sync now checks
+  first. A connector whose creator is retired or no longer a member is deleted, with its sync log.
+  Deactivating an account only pauses its
+  connectors until it is active again. The application log records a removal, and the documents
+  stay. A global admin needs no membership. To resume, an owner creates the connector again: it
+  takes over each of those documents when it next syncs the file, instead of importing it twice.
+
+### Added
+
+- **A stronger judge for the answer evaluation, only when you ask for it.**
+  `eval_answers.py rejudge --judge-url` lets a model on an OpenAI-compatible service grade
+  whether answers are correct. It shows what it would send and sends nothing until you type the
+  key. The documents and the retrieved passages stay on the machine.
+- **[Measure and improve answers](docs/ANSWER_QUALITY.md),** a guide to the evaluation.
+- **Other AI assistants can search a workspace, over MCP.** `POST /mcp` offers one read-only
+  tool, `search_documents`, to any Model Context Protocol client that holds a workspace API
+  key. It runs inside the application, on the existing retrieval and permissions: no extra
+  container, setting or credential. It is unrelated to the servers removed below, which
+  LocalChat used to call itself. How to connect, and when passages leave the machine:
+  [docs/MCP.md](docs/MCP.md).
+- **Chat answers show their formatting.** Headings, lists, tables and code are rendered instead
+  of shown as Markdown signs, and your question stands in its own box.
 
 ### Changed
 
+- **Search finds far more answers, most of all in Dutch.** Meaning search and keyword search are
+  now ranked together by position. Their scores used to be added up, and hits on common words then
+  took nearly every place before the reranker. On 120 questions about public Dutch documents the
+  passage with the answer reached the model 68 times instead of 32; on 144 English questions, 108
+  instead of 95. A question that is split into parts now gives each part its share of the context.
+  **Upgrading:** the setting `SEMANTIC_WEIGHT` is gone and can be removed from an
+  `.env`; `POST /api/settings/rag` refuses it. A chat answer no longer carries
+  `answer_confidence`, nor its sources `combined_score`; no page used them.
+- **One setting runs the Docker stack without Redis:** [how](docs/CONFIGURATION.md#redis). Redis
+  stays on by default and keeps the counters of the rate limits. `.env.example` no longer carries
+  `REDIS_ENABLED=False`, which started the container and left it unused. **Upgrading:** that line
+  still means off in an existing `.env`; delete it to let the app use Redis.
+- **A Redis password may hold `/`, `?`, `#` and `%`.** They broke the address.
 - **Search understands Dutch much better: the embedding model is now Qwen3** (`qwen3-embedding:0.6b`,
   was `nomic-embed-text`). On 120 questions about public Dutch documents the passage with the
-  answer reached the model 32 times instead of 9; on 144 English questions, 95 instead of 88.
+  answer reached the model 32 times instead of 9; on 144 English questions, 95 instead of 88. Both this and the ranking change above were measured on test versions;
+  the released code was not run on the full question set.
   Every stored vector now names the model that made it, and search compares only vectors of the
   same model. The limit for using a long-term memory moved with the model, from 0.55 to 0.30.
   After a change of model, stored documents and memories are embedded again in the
@@ -167,13 +161,12 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   start, as a failed migration does, where the app used to start without its database.
 - **Faster start.** Documentation pages are rendered when someone opens them. All 33 were
   rendered at every start, about three seconds.
-- **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption, for the
-  OAuth tokens stored at rest; 500 tokens encrypted under 50.0.2 all decrypted under 51.0.1.
+- **cryptography 51.0.1 (#585),** a major. LocalChat uses only its Fernet encryption; 500 tokens encrypted under 50.0.2 all decrypted under 51.0.1.
   Version 51.0.0 refused some existing Fernet keys and tokens, which 51.0.1 fixes.
 - **Dependencies: minor and patch updates (#583, #586, #588),** FastAPI 0.167, uvicorn 0.56,
   psycopg 3.3.10, psycopg-pool 3.3.4, SQLAlchemy 2.1.10, pypdf 7.3.1, reportlab 5.1.3 and
   filelock 4.3.0. FastAPI and uvicorn are `0.x` minors, which the drift report counts as
-  breaking; the full CI set passed.
+  breaking; the full CI set passed. A later group of twelve (#625) followed.
 - **CI actions (#587):** the three `codeql-action` steps together to 4.39.6.
 - **Current documents describe only today.** The roadmap lists open, parked and accepted items
   in about 130 lines instead of 2,340; the v3 plan is kept whole in
@@ -182,6 +175,37 @@ reasoning attached, in [docs/history/LESSONS_LEARNED.md](docs/history/LESSONS_LE
   were only noted beside resolved findings are now items 13 and 15. The decision records say
   what holds now, in 240 lines instead of 630, and the Scaleway guide is steps instead of a
   diary, in 270 lines instead of 1,060; both link their earlier full text.
+
+### Removed
+
+- **`PDF_LOADER` and the extractor it was meant to choose.** The setting never did anything: every
+  uploaded PDF went through `pdfplumber`, page by page. `pymupdf` and
+  `onnxruntime` leave the image with it, and five packages they brought. Remove the line from
+  your `.env`; one left behind is ignored.
+- **The two caches that kept nothing.** An embedding cache and a query cache were created at the
+  start and never read or written. Gone with them are their cards on the Settings page and `cache`
+  in the replies of `/api/status`, `/api/health` and `/api/settings/stats`.
+- **The Google Drive, OneDrive and SharePoint connectors,** with the `/api/oauth/*` and
+  `/api/connectors/available` routes and the `GOOGLE_*` and `MICROSOFT_*` settings. Google Drive
+  imported files from outside the folder you chose. OneDrive asked for the whole drive from its
+  second sync, SharePoint always read the whole library, both missed files deleted in a business
+  account, and a failed sync showed as successful. None was ever tested against a real account.
+  Local folders and webhooks stay. **Upgrading:** if you used one, delete the connector through
+  `DELETE /api/connectors/{id}` and withdraw LocalChat's access in your Google or Microsoft
+  account. The upgrade deletes the stored tokens. Imported documents stay; look through them for
+  files you did not mean to share.
+- **The tables `oauth_tokens`, `entities` and `entity_relations`,** which nothing used any more.
+  Migration `0026` deletes them with their rows. **Upgrading:** make a backup first if you want
+  to keep those.
+- **The MCP servers.** Compose handed two of the three the database owner's password, a
+  superuser, and all three the application's signing keys. None of them worked there:
+  `local-docs` and `cloud-connectors` never opened a database connection, and `web-search`
+  could not load the configuration without a password it was not given. Chat fell back to
+  searching in-process every time, so nothing it does changes. Gone with them are
+  `src/mcp_client.py`, the `mcp` compose profile, every `MCP_*` setting, and `mcp` and
+  `mcp_servers` in the `/api/status` reply. **Upgrading:** if you ran that
+  profile, remove its containers before you pull, or they keep running with those credentials:
+  `docker compose --profile mcp rm -sf mcp-local-docs mcp-web-search mcp-cloud-connectors`.
 
 ### Fixed
 
@@ -1867,7 +1891,8 @@ eighth closed on 2026-08-27 and the gate was lifted on 2026-08-31.
   of three carrying a runtime dependency.
 - **`requirements.lock.txt`**, which neither Docker nor CI installed and nothing validated.
 
-[Unreleased]: https://github.com/jwvanderstam/LocalChat/compare/v3.9.0...HEAD
+[Unreleased]: https://github.com/jwvanderstam/LocalChat/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.9.0...v4.0.0
 [3.9.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.8.0...v3.9.0
 [3.8.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/jwvanderstam/LocalChat/compare/v3.6.0...v3.7.0

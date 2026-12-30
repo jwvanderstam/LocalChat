@@ -20,7 +20,7 @@ which also holds the measurements behind the choices below.
   nothing here deletes itself.
 - Install `scw`, sign in with `scw login`, and have Python 3. On Windows, run the scripts in Git Bash.
 - **Deploy a fixed image tag, never `latest`,** which moves on every push to `main`. A release
-  is `3.9.0`; a commit on `main` is `sha-<commit>`.
+  is `4.0.0`; a commit on `main` is `sha-<commit>`.
 - Never run `scw config info` where the output is recorded: it prints your secret key.
 
 ---

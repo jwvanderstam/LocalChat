@@ -97,11 +97,11 @@ services:
     restart: unless-stopped
     environment:
       # MM-2 (runtime resource isolation): cap concurrent loaded models at 2.
-      # RAG needs a dedicated embedding model (nomic-embed-text) resident
+      # RAG needs a dedicated embedding model (qwen3-embedding) resident
       # alongside the active chat model on every retrieval turn -- capping
       # at 1 forces a full model swap (evict + reload) on every single
       # message (confirmed: ~5s of pure reload overhead per chat turn).
-      # 2 lets that pair coexist (~1.8GB + ~3-6GB, well within a 12GB card)
+      # 2 lets that pair coexist, where the card holds both,
       # while still stopping unbounded stacking if several large chat
       # models get manually tested back-to-back via /models. 10m keep-alive
       # frees VRAM after a period of inactivity instead of pinning forever (-1).
@@ -166,7 +166,7 @@ services:
     environment:
       # ── Application ──────────────────────────────────────
       APP_ENV:         ${APP_ENV:-production}
-      APP_VERSION:     ${APP_VERSION:-3.9.0}
+      APP_VERSION:     ${APP_VERSION:-4.0.0}
       SECRET_KEY:      ${SECRET_KEY:?SECRET_KEY must be set}
       JWT_SECRET_KEY:  ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set}
       ADMIN_PASSWORD:  ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}

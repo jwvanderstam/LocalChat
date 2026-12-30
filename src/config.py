@@ -466,7 +466,7 @@ MAX_CONTEXT_LENGTH: int = int(os.environ.get("MAX_CONTEXT_LENGTH", str(OLLAMA_NU
 # Bump on release, together with docker-compose.yml's default and the row in
 # docs/CONFIGURATION.md — tests/unit/test_app_version_is_consistent.py holds the
 # three together.
-APP_VERSION: str = os.environ.get('APP_VERSION', '3.9.0')
+APP_VERSION: str = os.environ.get('APP_VERSION', '4.0.0')
 
 # Supported file types
 SUPPORTED_IMAGE_EXTENSIONS: list[str] = ['.png', '.jpg', '.jpeg', '.gif', '.webp']
