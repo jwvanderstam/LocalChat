@@ -90,6 +90,9 @@ jobs:
           image: ghcr.io/jwvanderstam/localchat@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
+          # The action would also attach the file to a release for the tag, which the job's
+          # read-only token cannot do: publishing the release first stopped both attestations.
+          upload-release-assets: false
 
       - name: Attest the SBOM
         if: github.event_name != 'pull_request'
